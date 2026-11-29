@@ -7,34 +7,6 @@ import { minute } from "@sora/shared";
 import { config } from "../config";
 import { heavyWork } from "../heavy-work";
 
-/** A Real-ESRGAN model shipped with the upscaler, and how many times larger it makes a picture. */
-export interface Model {
-	name: string;
-	scale: number;
-}
-
-/** The models backdrops are upscaled with, both trained on anime. */
-export const models = {
-	/**
-	 * Light, trained on anime video: sharpens a picture that already has its
-	 * detail without painting over it.
-	 */
-	cleanup: {
-		name: "realesr-animevideov3",
-		scale: 2,
-	},
-	/**
-	 * Heavier, trained on anime art: redraws the lines and edges a soft
-	 * picture lost, but smooths away fine texture, such as hatching, that a
-	 * sharp one has. Costs about three times as much per pixel as
-	 * {@link models.cleanup}.
-	 */
-	restore: {
-		name: "realesrgan-x4plus-anime",
-		scale: 4,
-	},
-} as const satisfies Record<string, Model>;
-
 /** Upscaling failed: the upscaler is not set up, or it exited with an error. */
 export class UpscaleError extends Error {
 	constructor(message: string) {
@@ -44,18 +16,22 @@ export class UpscaleError extends Error {
 }
 
 /**
- * Upscales a picture with `realesrgan-ncnn-vulkan` and one of {@link models},
- * and returns it as a PNG `model.scale` times larger. Waits, and pauses,
- * while the machine's battery cannot carry it; see {@link heavyWork}.
+ * Upscales a picture to a PNG four times larger with `realesrgan-ncnn-vulkan`
+ * and `realesrgan-x4plus-anime`, Real-ESRGAN's model trained on anime art. It
+ * redraws the lines and edges a soft or compressed picture lost and clears
+ * JPEG blocks and noise, but paints fine texture, such as hatching, a little
+ * flatter. The lighter `realesr-animevideov3` sharpened the blocks and noise
+ * along with the picture. Waits, and pauses, while the machine's battery
+ * cannot carry it; see {@link heavyWork}.
  *
  * @throws {UpscaleError} when `REALESRGAN_BINARY` is not set or the upscaler fails.
  */
-export const upscale = async (picture: Uint8Array, model: Model): Promise<Uint8Array> => {
+export const upscale = async (picture: Uint8Array): Promise<Uint8Array> => {
 	/**
-	 * Upscaling runs on a processor when there is no graphics card, which
-	 * takes minutes, and on the homelab's two processors more than 40 minutes
-	 * for some backdrops. So this only catches an upscaler that hangs. Counts
-	 * only the time it runs; see {@link heavyWork}.
+	 * Upscaling runs on a processor when there is no graphics card it can use,
+	 * and a 1080p picture then takes about an hour on the homelab's two
+	 * processors. So this only catches an upscaler that hangs. Counts only the
+	 * time it runs; see {@link heavyWork}.
 	 */
 	const timeoutMinutes = 120;
 
@@ -78,9 +54,9 @@ export const upscale = async (picture: Uint8Array, model: Model): Promise<Uint8A
 				"-o",
 				output,
 				"-n",
-				model.name,
+				"realesrgan-x4plus-anime",
 				"-s",
-				String(model.scale),
+				"4",
 				"-f",
 				"png",
 				"-m",

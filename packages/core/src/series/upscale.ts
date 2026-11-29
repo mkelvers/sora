@@ -11,8 +11,7 @@ import { hasLiveUpscale, isUpscaling, requestUpscale } from "../scheduler/queue"
 import { collage } from "./collage";
 import { trueWidth } from "./detail";
 import { edges } from "./edges";
-import { models, upscale } from "./realesrgan";
-import type { Model } from "./realesrgan";
+import { upscale } from "./realesrgan";
 import { upscaledBackdropUrl } from "./upscaled-backdrop";
 
 /**
@@ -21,12 +20,14 @@ import { upscaledBackdropUrl } from "./upscaled-backdrop";
  * the scheduler makes every older upscale again; see
  * {@link upscales.remakeOutdated}.
  *
- * 2 shrinks a picture to the size its detail was drawn at (see
- * {@link trueWidth}) and redraws it four times larger with
- * `models.restore` when that is at most 1080p; a picture with more detail
- * than that gets the 2× `models.cleanup` pass of 1.
+ * 3 shrinks every picture to the size its detail was drawn at (see
+ * {@link trueWidth}), at most 1080p, and redraws it four times larger with
+ * `realesrgan-x4plus-anime`; see {@link upscale}. 2 did the same for
+ * pictures with up to 1080p of detail, and gave the rest the 2×
+ * `realesr-animevideov3` pass of 1, which sharpened their compression noise
+ * along with them.
  */
-const currentMethod = 2;
+const currentMethod = 3;
 
 /**
  * Where each upscale stands, by the original's URL. A pending row is
@@ -125,6 +126,19 @@ class Upscale {
 		}
 
 		return kept !== null;
+	}
+
+	/**
+	 * Marks the picture made before as made by the current upscaling, for one
+	 * that would come out the same. Its URL stays, since the picture does.
+	 */
+	async markCurrent() {
+		await db
+			.update(titleBackdropUpscale)
+			.set({
+				method: currentMethod,
+			})
+			.where(eq(titleBackdropUpscale.id, this.#id));
 	}
 
 	/** Chooses the upscaled backdrop for its title, unless another backdrop has been chosen since. */
@@ -372,12 +386,12 @@ export const upscales = {
 		const maxUpscaledWidth = 3840;
 
 		/**
-		 * The widest a picture's detail may be to be redrawn with `models.restore`:
-		 * 1080p, which it makes 4K. A picture with more detail of its own keeps
-		 * it better with `models.cleanup`, which also costs a processor a third
-		 * as much per pixel.
+		 * The widest a picture is upscaled from: 1080p, which the upscaler makes
+		 * twice {@link maxUpscaledWidth}. A picture with more detail is shrunk to
+		 * this first. Upscaling from wider costs a processor hours, and what it
+		 * would keep is mostly compression noise, which the upscaler clears anyway.
 		 */
-		const restoreUpTo = 1920;
+		const maxSourceWidth = 1920;
 
 		const [row] = await db
 			.select({
@@ -414,22 +428,27 @@ export const upscales = {
 			}
 
 			const original = new Uint8Array(await response.arrayBuffer());
-			const width = await trueWidth(original);
-			let model: Model = models.cleanup;
-			let source = original;
+			const detailWidth = await trueWidth(original);
 
-			if (width <= restoreUpTo) {
-				model = models.restore;
-				source = await sharp(original)
-					.resize({
-						kernel: "lanczos3",
-						width,
-					})
-					.png()
-					.toBuffer();
+			// Method 2 upscaled a picture with up to 1080p of detail exactly as
+			// this does, so that picture is kept rather than made again.
+			const isUnchanged = isOutdated && row.method === 2 && detailWidth <= maxSourceWidth;
+
+			if (isUnchanged) {
+				await job.markCurrent();
+
+				return;
 			}
 
-			const png = await upscale(source, model);
+			const source = await sharp(original)
+				.resize({
+					kernel: "lanczos3",
+					width: Math.min(detailWidth, maxSourceWidth),
+				})
+				.png()
+				.toBuffer();
+
+			const png = await upscale(source);
 
 			const { data, info } = await sharp(png)
 				.resize({
