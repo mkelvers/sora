@@ -112,7 +112,7 @@ export const ProgressSchema = z
 		}),
 		finished: z.boolean().meta({
 			description:
-				"Whether the profile stopped where the episode is over, as the player it watched in judged: it played to the end, or stopped in or after its ending. Playing part of a finished episode again leaves it finished. Play a finished episode from the start.",
+				"Whether the profile stopped where the episode is over, as the player it watched in judged: it played to the end, or stopped in or after its ending. Playing part of a finished episode again leaves it finished, unless the profile finished every episode of the series: then it starts a rewatch, whose progress this is from then on. Play a finished episode from the start.",
 		}),
 		position_seconds: z.number().int().meta({
 			description: "Where the profile stopped, in seconds from the start.",

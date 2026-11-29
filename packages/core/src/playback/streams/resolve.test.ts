@@ -67,6 +67,9 @@ const detections = new Map<string, StoredSkipDetection>();
 /** Episodes `requestSkipDetection` was asked for. */
 const detectionRequests: number[] = [];
 
+/** The pairs of encodes `requestRefinement` was asked to listen to, by key. */
+const refinementRequests: string[] = [];
+
 /** What `getRefinement` finds, by the key of a pair of encodes. */
 const refinements = new Map<string, Awaited<ReturnType<typeof getRefinement>>>();
 
@@ -152,7 +155,11 @@ class Fake {
 			});
 		},
 		recordSubtitleLanguages: async () => {},
-		requestRefinement: async () => {},
+		requestRefinement: (payload) => {
+			refinementRequests.push(payload.key);
+
+			return Promise.resolve();
+		},
 		requestSkipDetection: (payload) => {
 			detectionRequests.push(payload.episode);
 
@@ -296,6 +303,7 @@ beforeEach(() => {
 	detections.clear();
 	detectionRequests.length = 0;
 	refinements.clear();
+	refinementRequests.length = 0;
 });
 
 describe("streams.resolve", () => {
@@ -1053,7 +1061,7 @@ describe("streams.resolve", () => {
 		]);
 	});
 
-	test("adds the dub's own captions, shown from the start, AI transcript and signs to the sub's retimed dialogue, and puts a sub's AI track after its others", async () => {
+	test("adds the dub's own captions, shown from the start, signs and AI transcript, after the sub's retimed dialogue, to that dialogue, and puts a sub's AI track after its others", async () => {
 		fake.use([
 			{
 				extraSubtitles: {
@@ -1095,6 +1103,7 @@ describe("streams.resolve", () => {
 				true,
 				`https://anikoto.example/${encodeURIComponent("English (English Closed Captions [CR])")}.vtt`,
 			],
+			["English", null, false, false, 'https://anikoto.example/en.vtt@[{"from":0,"offset":2}]'],
 			[
 				"English (AI)",
 				null,
@@ -1109,7 +1118,6 @@ describe("streams.resolve", () => {
 				false,
 				`https://anikoto.example/${encodeURIComponent("English (AI)")}.vtt@[{"from":0,"offset":2}]`,
 			],
-			["English", null, false, false, 'https://anikoto.example/en.vtt@[{"from":0,"offset":2}]'],
 			[
 				"English (Signs)",
 				"signs",
@@ -1172,6 +1180,82 @@ describe("streams.resolve", () => {
 
 		const playback = await streams.resolve(request, options, dependencies);
 		expect(playback.media[0]?.subtitles).toEqual([]);
+	});
+
+	test("asks for a dub with its own AI transcript to be listened to, which reads the transcript, without a configured transcriber", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["English (AI)"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+
+		await streams.resolve(request, options, dependencies);
+		expect(refinementRequests).toEqual([
+			refinementKey("https://anikoto.example/sub.m3u8", "https://anikoto.example/dub.m3u8"),
+		]);
+	});
+
+	test("does not ask for a dub without a transcript to be listened to when no transcriber is configured", async () => {
+		fake.use([
+			{
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+
+		await streams.resolve(request, options, dependencies);
+		expect(refinementRequests).toEqual([]);
+	});
+
+	test("shows the sub's dialogue timed to the dub's speech before the dub's own AI transcript once it was listened to", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["English (AI)"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+		timelines.set("https://anikoto.example/sub.m3u8", new Encode(1).boundaries);
+		timelines.set("https://anikoto.example/dub.m3u8", new Encode(2).boundaries);
+
+		const key = refinementKey(
+			"https://anikoto.example/sub.m3u8",
+			"https://anikoto.example/dub.m3u8",
+		);
+
+		refinements.set(key, {
+			attemptedAt: new Date(),
+			refinement: {
+				anchors: [],
+				shifts: [
+					{
+						from: 0,
+						offset: 0,
+					},
+				],
+			},
+		});
+
+		const playback = await streams.resolve(request, options, dependencies);
+		expect(
+			playback.media[0]?.subtitles.map((track) => [track.label, track.generated, track.default]),
+		).toEqual([
+			["English", false, true],
+			["English (AI)", true, false],
+		]);
+		expect(refinementRequests).toEqual([]);
 	});
 
 	test("times a dub's subtitles to its speech once it was listened to, even when its encode does not align with the sub's", async () => {

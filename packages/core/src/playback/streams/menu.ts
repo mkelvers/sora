@@ -31,18 +31,18 @@ export class Menu {
 	 */
 	ordered(audio: "sub" | "dub") {
 		/**
-		 * Each kind's place in a subtitle menu, by how close it is to what is
-		 * said. A dub's own captions write down its speech, and so does an AI
-		 * transcript of it, with mistakes, while its dialogue is the sub's
-		 * translation moved onto its timeline, so they come first on a dub. On a
-		 * sub, a track AI made is a machine translation and comes last. Signs carry
-		 * no speech. An unclear kind counts as dialogue.
+		 * Each kind's place in a subtitle menu, by how much of what is said it
+		 * carries. A dub's own captions write down its speech, while its dialogue is
+		 * the sub's translation moved onto its timeline, so they come first on a dub.
+		 * A track AI made comes after those a person wrote of what is said: on a
+		 * dub it transcribes the speech with mistakes, on a sub it is a machine
+		 * translation. Signs carry no speech. An unclear kind counts as dialogue.
 		 */
 		const kindRanks: Record<"sub" | "dub", Record<SubtitleKind | "generated", number>> = {
 			dub: {
 				captions: 0,
-				dialogue: 2,
-				generated: 1,
+				dialogue: 1,
+				generated: 2,
 				signs: 3,
 			},
 			sub: {

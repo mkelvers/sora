@@ -1,0 +1,170 @@
+import { describe, expect, test } from "bun:test";
+
+import { and, eq } from "drizzle-orm";
+
+import { db } from "../../database/client";
+import { episodeProgress, seriesState } from "../../database/schema/library";
+import { series, titleEpisode } from "../../database/schema/series";
+import type { ProgressInput } from "../../models/library";
+import { progress } from "./progress";
+
+/** One user's first viewing of a series made up for a test. */
+class Viewing {
+	readonly seriesId = `progress-test-${crypto.randomUUID()}`;
+	readonly userId = `${this.seriesId}-user`;
+
+	/** Adds a series with an episode for each of `finished`, watched by the user as it says. */
+	async watch(finished: readonly boolean[]) {
+		await db.insert(series).values({
+			anilistId: -Math.floor(Math.random() * 1_000_000_000) - 1,
+			id: this.seriesId,
+			key: this.seriesId,
+			kind: "standalone",
+			laidOutAt: new Date(),
+			status: "FINISHED",
+			title: "Watched",
+		});
+		await db.insert(titleEpisode).values(
+			finished.map((_, index) => ({
+				number: index + 1,
+				seriesId: this.seriesId,
+			})),
+		);
+		await db.insert(episodeProgress).values(
+			finished.map((done, index) => {
+				let positionSeconds = 100;
+
+				if (done) {
+					positionSeconds = 1400;
+				}
+
+				return {
+					durationSeconds: 1400,
+					episode: index + 1,
+					finished: done,
+					positionSeconds,
+					seriesId: this.seriesId,
+					userId: this.userId,
+				};
+			}),
+		);
+	}
+
+	save(episode: number, input: ProgressInput) {
+		return progress.save(
+			this.userId,
+			{
+				episode,
+				seriesId: this.seriesId,
+			},
+			input,
+		);
+	}
+
+	async position(episode: number) {
+		const found = await progress.get(this.userId, {
+			episode,
+			seriesId: this.seriesId,
+		});
+
+		return found?.position_seconds ?? null;
+	}
+
+	rows() {
+		return db
+			.select({
+				episode: episodeProgress.episode,
+				finished: episodeProgress.finished,
+				positionSeconds: episodeProgress.positionSeconds,
+				rewatch: episodeProgress.rewatch,
+			})
+			.from(episodeProgress)
+			.where(
+				and(eq(episodeProgress.userId, this.userId), eq(episodeProgress.seriesId, this.seriesId)),
+			)
+			.orderBy(episodeProgress.rewatch, episodeProgress.episode);
+	}
+
+	async rewatchRows() {
+		const rows = await this.rows();
+
+		return rows.filter((row) => row.rewatch);
+	}
+
+	async rewatchStartedAt() {
+		const [state] = await db
+			.select({
+				rewatchStartedAt: seriesState.rewatchStartedAt,
+			})
+			.from(seriesState)
+			.where(and(eq(seriesState.userId, this.userId), eq(seriesState.seriesId, this.seriesId)));
+
+		return state?.rewatchStartedAt ?? null;
+	}
+}
+
+describe("progress.save", () => {
+	test("starts a rewatch when the user stops partway into an episode of a series they finished, as for the Slime OADs", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+
+		const saved = await viewing.save(1, {
+			duration_seconds: 1400,
+			finished: false,
+			position_seconds: 600,
+		});
+
+		expect(saved?.position_seconds).toBe(600);
+		expect(await viewing.rewatchStartedAt()).not.toBeNull();
+		expect(await viewing.rows()).toEqual([
+			{
+				episode: 1,
+				finished: true,
+				positionSeconds: 1400,
+				rewatch: false,
+			},
+			{
+				episode: 2,
+				finished: true,
+				positionSeconds: 1400,
+				rewatch: false,
+			},
+			{
+				episode: 1,
+				finished: false,
+				positionSeconds: 600,
+				rewatch: true,
+			},
+		]);
+		expect(await viewing.position(1)).toBe(600);
+	});
+
+	test("leaves a finished episode as it was when the user has not finished the series", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false]);
+
+		const saved = await viewing.save(1, {
+			duration_seconds: 1400,
+			finished: false,
+			position_seconds: 600,
+		});
+
+		expect(saved?.finished).toBe(true);
+		expect(await viewing.rewatchStartedAt()).toBeNull();
+		expect(await viewing.rewatchRows()).toEqual([]);
+	});
+
+	test("starts no rewatch when the user plays an episode of a series they finished to its end again", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+
+		await viewing.save(1, {
+			duration_seconds: 1400,
+			finished: true,
+			position_seconds: 1400,
+		});
+
+		expect(await viewing.rewatchStartedAt()).toBeNull();
+		expect(await viewing.rewatchRows()).toEqual([]);
+	});
+});
