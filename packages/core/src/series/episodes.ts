@@ -232,6 +232,16 @@ export const playableCount = async (anilistId: number): Promise<number | null> =
 };
 
 /**
+ * AniKoto's titles of an entry's episodes, by episode number; empty until it
+ * carries the entry. Matching pairs specials by them (see `alignWithPlayback`).
+ */
+export const playableTitles = async (anilistId: number): Promise<Map<number, string>> => {
+	const stored = await getStoredUnits([anilistId], [aniKoto.id]);
+
+	return new Map(stored.flatMap((entry) => entry.units.map((unit) => [unit.number, unit.title])));
+};
+
+/**
  * Whether a series lists an episode: AniKoto, the source of truth for which
  * episodes exist, carries it. An episode TMDB has no details for yet is
  * listed with what AniList knows, and gains its title, overview and still

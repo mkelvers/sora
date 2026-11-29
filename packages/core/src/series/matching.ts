@@ -39,6 +39,8 @@ export interface MatchSubject {
 	episodes: number | null;
 	/** Highest playable episode number from AniKoto, preferred over AniList's count. */
 	playbackEpisodes?: number | null;
+	/** AniKoto's episode titles by episode number, which decide how specials pair up; see {@link alignWithPlayback}. */
+	playbackTitles?: ReadonlyMap<number, string>;
 	/**
 	 * `YYYY-MM-DD` before which none of the entry's episodes aired. For an
 	 * entry AniList lists as not yet released it is the day matching runs,
@@ -1503,4 +1505,103 @@ export const continuesPastLinks = (
 				episode.season_number === last.seasonNumber && episode.episode_number > last.episodeNumber,
 		)
 	);
+};
+
+/**
+ * Re-pairs the specials among `links` with the TMDB specials they already
+ * claim, so each AniList episode gets the special whose title matches what
+ * AniKoto plays under that number.
+ *
+ * TMDB orders specials by release, and AniKoto numbers some by production:
+ * the Slime OADs' first episode was delayed past the second, so TMDB lists
+ * it second while AniKoto plays it first. A special moves only to a TMDB
+ * special whose title singles it out, and that singles it out in return; any
+ * doubt keeps the order the placement found. Regular episodes keep theirs,
+ * since both sides list them in broadcast order and continuations read the
+ * last link as the furthest one.
+ *
+ * @param playbackTitles - AniKoto's episode titles by episode number.
+ */
+export const alignWithPlayback = (
+	links: readonly EpisodeLink[],
+	tmdbEpisodes: readonly TmdbEpisode[],
+	playbackTitles: ReadonlyMap<number, string>,
+): EpisodeLink[] => {
+	/** The lowest similarity at which two titles may name the same episode. */
+	const minimumSimilarity = 0.5;
+
+	/** How much closer a pair's titles must be than either title is to any other. */
+	const minimumMargin = 0.2;
+
+	const names = new Map(
+		tmdbEpisodes.flatMap((episode) => {
+			if (episode.season_number !== 0) {
+				return [];
+			}
+
+			return [[episode.episode_number, episode.name]];
+		}),
+	);
+
+	const specials = links.filter((link) => link.seasonNumber === 0);
+
+	const similarities = specials.map((special) => {
+		const title = playbackTitles.get(special.anilistEpisode);
+
+		return specials.map((claimed) => {
+			const name = names.get(claimed.episodeNumber);
+
+			if (!title || !name) {
+				return 0;
+			}
+
+			return titleSimilarity(title, name);
+		});
+	});
+
+	const column = (index: number) => similarities.map((row) => row[index] ?? 0);
+
+	const isSingledOut = (scores: readonly number[], index: number) => {
+		const score = scores[index] ?? 0;
+		const rival = Math.max(0, ...scores.filter((_, other) => other !== index));
+
+		return score >= minimumSimilarity && score - rival >= minimumMargin;
+	};
+
+	const chosen = similarities.map((row, index) => {
+		const best = row.indexOf(Math.max(...row));
+
+		if (isSingledOut(row, best) && isSingledOut(column(best), index)) {
+			return best;
+		}
+
+		return index;
+	});
+
+	if (new Set(chosen).size !== chosen.length) {
+		return [...links];
+	}
+
+	const aligned = new Map(
+		specials.flatMap((special, index) => {
+			const claimed = specials[chosen[index] ?? index];
+
+			if (!claimed) {
+				return [];
+			}
+
+			return [
+				[
+					special.anilistEpisode,
+					{
+						anilistEpisode: special.anilistEpisode,
+						episodeNumber: claimed.episodeNumber,
+						seasonNumber: 0,
+					},
+				],
+			];
+		}),
+	);
+
+	return links.map((link) => aligned.get(link.anilistEpisode) ?? link);
 };

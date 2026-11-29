@@ -8,10 +8,12 @@ import {
 	searchMovies,
 	searchShows,
 } from "../tmdb/resources";
+import type { TmdbShow } from "../tmdb/resources";
 import type { TmdbHint } from "./hints";
 import type { TmdbMapping } from "./mapping";
 import { mappedEpisodes } from "./mapping";
 import {
+	alignWithPlayback,
 	bestSimilarity,
 	placeAfterPrequel,
 	placeAsMovie,
@@ -252,6 +254,7 @@ export class Placer {
 		);
 
 		let best: Placement | null = null;
+		let bestShow: TmdbShow | null = null;
 
 		for (const [index, candidate] of [...candidates.values()].entries()) {
 			const loaded = shows[index];
@@ -271,9 +274,28 @@ export class Placer {
 
 			if (placement && placement.score > (best?.score ?? Number.NEGATIVE_INFINITY)) {
 				best = placement;
+				bestShow = show;
 			}
 		}
 
-		return best;
+		return this.#alignedWithPlayback(best, bestShow);
+	}
+
+	/** `placement` in `show`, with its specials paired as AniKoto plays them; see `alignWithPlayback`. */
+	#alignedWithPlayback(placement: Placement | null, show: TmdbShow | null): Placement | null {
+		const titles = this.#subject.playbackTitles;
+
+		if (placement?.mediaType !== "tv") {
+			return placement;
+		}
+
+		if (!show || !titles) {
+			return placement;
+		}
+
+		return {
+			...placement,
+			episodes: alignWithPlayback(placement.episodes, show.episodes, titles),
+		};
 	}
 }
