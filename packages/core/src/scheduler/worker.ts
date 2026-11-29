@@ -1,7 +1,9 @@
-import type { Task } from "graphile-worker";
+import { attempt } from "@sora/shared";
+import type { Runner, Task } from "graphile-worker";
 
 import { aniListPriority } from "../anilist/client";
 import { config } from "../config";
+import { upscaler } from "../series/realesrgan";
 import { upscales } from "../series/upscale";
 import { fillEmptyCatalog } from "./first-start";
 import { JobPriority } from "./job-priority";
@@ -243,16 +245,26 @@ export const scheduler = {
 			}),
 		});
 
-		// Upscaling a backdrop keeps a processor busy for minutes, so one runs at
-		// a time, in a worker of its own.
-		const upscaling = await watched.run("upscaling", {
-			concurrency: 1,
-			connectionString: config.databaseUrl,
-			maxPoolSize: 2,
-			taskList: failInvalid({
-				[upscaleBackdropTask]: enlargeBackdrop,
-			}),
-		});
+		// Upscaling a backdrop keeps the graphics card busy for minutes, so one
+		// runs at a time, in a worker of its own. It never runs on the processors,
+		// which it would hold for an hour, so where no graphics card upscales
+		// correctly the worker does not start, and upscales stay queued until a
+		// scheduler that has one starts.
+		let upscaling: Runner | null = null;
+		const { error: noUpscaler } = await attempt(upscaler.test());
+
+		if (noUpscaler) {
+			console.error(`Backdrops are not upscaled here: ${noUpscaler.message}`);
+		} else {
+			upscaling = await watched.run("upscaling", {
+				concurrency: 1,
+				connectionString: config.databaseUrl,
+				maxPoolSize: 2,
+				taskList: failInvalid({
+					[upscaleBackdropTask]: enlargeBackdrop,
+				}),
+			});
+		}
 
 		await upscales.remakeOutdated();
 
@@ -266,7 +278,7 @@ export const scheduler = {
 						releases.promise,
 						listening.promise,
 						detecting.promise,
-						upscaling.promise,
+						upscaling?.promise,
 					]),
 					watched.stalled,
 				]);
@@ -280,7 +292,7 @@ export const scheduler = {
 					releases.stop(),
 					listening.stop(),
 					detecting.stop(),
-					upscaling.stop(),
+					upscaling?.stop(),
 				]);
 				await watched.stop();
 			},
