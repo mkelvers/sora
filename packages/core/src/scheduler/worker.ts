@@ -15,6 +15,7 @@ import { storeMissing, storeMissingTask } from "./jobs/edges";
 import { lookUp } from "./jobs/episodes";
 import { storeImages, storeImagesTask } from "./jobs/featured-images";
 import { syncTmdb, syncTmdbTask } from "./jobs/hints";
+import { rematchOutdated, rematchOutdatedTask } from "./jobs/mappings";
 import { pollAniKoto, watchAnikoto, watchAnikotoTask } from "./jobs/releases";
 import { backfillSeries, backfillSeriesTask, syncIndex, syncIndexTask } from "./jobs/search";
 import {
@@ -123,6 +124,7 @@ export const scheduler = {
 				// with the fields added last, then none.
 				`*/10 * * * * ${refreshStaleTask} ?priority=5`,
 				`50 * * * * ${storeFactsTask} ?priority=5`,
+				`*/10 * * * * ${rematchOutdatedTask} ?priority=5`,
 			].join("\n"),
 			taskList: failInvalid(
 				JobPriority.applyTo({
@@ -147,6 +149,7 @@ export const scheduler = {
 					[storeActivityTask]: storeActivity,
 					[refreshStaleTask]: refreshStale,
 					[storeFactsTask]: storeFacts,
+					[rematchOutdatedTask]: rematchOutdated,
 				}),
 			),
 		});

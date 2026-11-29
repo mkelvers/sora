@@ -15,6 +15,8 @@
  * anywhere TMDB's episodes have already aired.
  *
  * Nothing here performs I/O; see `mapping.ts` for how candidates are found.
+ * Stored mappings keep what an earlier version of these rules decided, so a
+ * change that can move one raises `matchingVersion` there.
  */
 import type { AnimeFormat } from "../catalog/models/anime";
 import type { TmdbEpisode, TmdbEpisodeGroup, TmdbMovieResult, TmdbShow } from "../tmdb/resources";

@@ -42,6 +42,8 @@ export const tmdbMapping = pgTable(
 		/** TMDB season of the entry's first mapped episode; `0` is TMDB's specials season. */
 		seasonNumber: integer("season_number"),
 		tmdbId: integer("tmdb_id"),
+		/** The version of the matching that made the mapping; see `matchingVersion`. */
+		version: integer("version").notNull().default(1),
 	},
 	(table) => [index("tmdb_mapping_target_idx").on(table.mediaType, table.tmdbId)],
 );
