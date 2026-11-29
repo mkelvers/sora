@@ -1,10 +1,10 @@
-import { run } from "graphile-worker";
 import type { Task } from "graphile-worker";
 
 import { aniListPriority } from "../anilist/client";
 import { config } from "../config";
 import { upscales } from "../series/upscale";
 import { fillEmptyCatalog } from "./first-start";
+import { JobPriority } from "./job-priority";
 import { reviveChecks, reviveChecksTask, track } from "./jobs/airing";
 import { checkHealth, healthTask, pruneLog, pruneLogTask } from "./jobs/calls";
 import { syncProviders, syncProvidersTask } from "./jobs/catalogs";
@@ -34,7 +34,6 @@ import { storeActivity, storeActivityTask } from "./jobs/trends";
 import { enlargeBackdrop } from "./jobs/upscale";
 import { failInvalid } from "./payload";
 import { pools } from "./pools";
-import type { PoolWatch } from "./pools";
 import {
 	detectSegmentsTask,
 	lookupNowTask,
@@ -51,7 +50,10 @@ import {
 
 /** The running scheduler. */
 export interface Scheduler {
-	/** Settles once every worker has stopped. */
+	/**
+	 * Settles once every worker has stopped. Rejects when a pool stops taking
+	 * jobs, which only a restart mends; see {@link pools.watch}.
+	 */
 	promise: Promise<void>;
 	stop: () => Promise<void>;
 }
@@ -61,32 +63,6 @@ const waitedOnTasks = {
 	[storeNowTask]: storeEntry,
 	[lookupNowTask]: lookUp,
 } satisfies Record<string, Task>;
-
-/** Wraps a scheduler's tasks so each job marks its pool alive as it starts. */
-class Prioritizer {
-	readonly #pools: PoolWatch;
-
-	constructor(watched: PoolWatch) {
-		this.#pools = watched;
-	}
-
-	/** Runs each task with its AniList requests queued at its job's priority; see {@link aniListPriority}. */
-	tasks(tasks: Record<string, Task>): Record<string, Task> {
-		return Object.fromEntries(
-			Object.entries(tasks).map(([name, task]): [string, Task] => [
-				name,
-				(payload, helpers) => {
-					this.#pools.know(helpers.job.locked_by);
-
-					return aniListPriority.run(
-						helpers.job.priority,
-						async () => await task(payload, helpers),
-					);
-				},
-			]),
-		);
-	}
-}
 
 export const scheduler = {
 	/**
@@ -108,11 +84,11 @@ export const scheduler = {
 	 * SIGTERM.
 	 */
 	async start(): Promise<Scheduler> {
-		// Pools that stop without shutting down keep their jobs locked; see pools.watch.
+		// Pools that stop without shutting down keep their jobs locked, and a pool
+		// can stop taking jobs; see pools.watch.
 		const watched = pools.watch();
-		const prioritizer = new Prioritizer(watched);
 
-		const main = await run({
+		const main = await watched.run("main", {
 			// Long jobs, such as a full catalogue sync or an airing check waiting
 			// out a provider's rate limit, must not take every slot from a layout a
 			// viewer is waiting on. AniList's limit is shared by the whole process
@@ -149,7 +125,7 @@ export const scheduler = {
 				`50 * * * * ${storeFactsTask} ?priority=5`,
 			].join("\n"),
 			taskList: failInvalid(
-				prioritizer.tasks({
+				JobPriority.applyTo({
 					[trackAiringTask]: track,
 					[reviveChecksTask]: reviveChecks,
 					[storeSeriesTask]: storeEntry,
@@ -183,12 +159,12 @@ export const scheduler = {
 		// A slot for each title of a search page lets their layouts run at once
 		// and share AniList requests, rather than a few at a time each paying
 		// their own; they spend most of their time waiting on AniList and TMDB.
-		const waitedOn = await run({
+		const waitedOn = await watched.run("waited-on", {
 			concurrency: 24,
 			connectionString: config.databaseUrl,
 			// graphile-worker opens connections as jobs need them, up to this.
 			maxPoolSize: 24,
-			taskList: failInvalid(prioritizer.tasks(waitedOnTasks)),
+			taskList: failInvalid(JobPriority.applyTo(waitedOnTasks)),
 		});
 
 		// Episode lookups ask stream providers, not AniList, so they have workers
@@ -204,25 +180,18 @@ export const scheduler = {
 		// for no later than current layouts, rather than at a backfill lookup's
 		// own priority, where they waited behind every layout queued and held up
 		// the pool while costing AniList next to nothing.
-		const lookups = await run({
+		const lookups = await watched.run("lookups", {
 			concurrency: 12,
 			connectionString: config.databaseUrl,
 			maxPoolSize: 12,
 			taskList: failInvalid({
-				[lookupEpisodesTask]: (payload, helpers) => {
-					watched.know(helpers.job.locked_by);
-
-					return aniListPriority.run(
+				[lookupEpisodesTask]: (payload, helpers) =>
+					aniListPriority.run(
 						Math.min(helpers.job.priority, seriesStorePriority("current")),
 						async () => await lookUp(payload, helpers),
-					);
-				},
+					),
 				// Asks the same sites as playback does, once per series, behind lookups.
-				[probeSubtitlesTask]: (payload, helpers) => {
-					watched.know(helpers.job.locked_by);
-
-					return probeLanguages(payload, helpers);
-				},
+				[probeSubtitlesTask]: probeLanguages,
 			}),
 		});
 
@@ -230,7 +199,7 @@ export const scheduler = {
 		// the looks on AniKoto as they air have workers of their own too. Looks
 		// at the same time share one AniKoto request, and the lists they fetch
 		// rarely wait on AniList.
-		const releases = await run({
+		const releases = await watched.run("releases", {
 			concurrency: 4,
 			connectionString: config.databaseUrl,
 			crontab: [
@@ -239,7 +208,7 @@ export const scheduler = {
 			].join("\n"),
 			maxPoolSize: 4,
 			taskList: failInvalid(
-				prioritizer.tasks({
+				JobPriority.applyTo({
 					[watchAnikotoTask]: watchAnikoto,
 					[pollAnikotoTask]: pollAniKoto,
 					[syncScheduleTask]: syncSchedule,
@@ -250,47 +219,35 @@ export const scheduler = {
 		// Listening to a dub downloads and transcribes a whole episode, which takes
 		// minutes of one processor, so one runs at a time and nothing else shares
 		// its worker.
-		const listening = await run({
+		const listening = await watched.run("listening", {
 			concurrency: 1,
 			connectionString: config.databaseUrl,
 			maxPoolSize: 2,
 			taskList: failInvalid({
-				[refineSubtitlesTask]: (payload, helpers) => {
-					watched.know(helpers.job.locked_by);
-
-					return refineCues(payload, helpers);
-				},
+				[refineSubtitlesTask]: refineCues,
 			}),
 		});
 
 		// Looking for an episode's theme songs reads several minutes of each of
 		// its videos, so one runs at a time, in a worker of its own, and never
 		// holds up dub listening or catalogue work.
-		const detecting = await run({
+		const detecting = await watched.run("detecting", {
 			concurrency: 1,
 			connectionString: config.databaseUrl,
 			maxPoolSize: 2,
 			taskList: failInvalid({
-				[detectSegmentsTask]: (payload, helpers) => {
-					watched.know(helpers.job.locked_by);
-
-					return detectSegments(payload, helpers);
-				},
+				[detectSegmentsTask]: detectSegments,
 			}),
 		});
 
 		// Upscaling a backdrop keeps a processor busy for minutes, so one runs at
 		// a time, in a worker of its own.
-		const upscaling = await run({
+		const upscaling = await watched.run("upscaling", {
 			concurrency: 1,
 			connectionString: config.databaseUrl,
 			maxPoolSize: 2,
 			taskList: failInvalid({
-				[upscaleBackdropTask]: (payload, helpers) => {
-					watched.know(helpers.job.locked_by);
-
-					return enlargeBackdrop(payload, helpers);
-				},
+				[upscaleBackdropTask]: enlargeBackdrop,
 			}),
 		});
 
@@ -298,14 +255,17 @@ export const scheduler = {
 
 		return {
 			promise: (async () => {
-				await Promise.all([
-					main.promise,
-					waitedOn.promise,
-					lookups.promise,
-					releases.promise,
-					listening.promise,
-					detecting.promise,
-					upscaling.promise,
+				await Promise.race([
+					Promise.all([
+						main.promise,
+						waitedOn.promise,
+						lookups.promise,
+						releases.promise,
+						listening.promise,
+						detecting.promise,
+						upscaling.promise,
+					]),
+					watched.stalled,
 				]);
 				await watched.stop();
 			})(),

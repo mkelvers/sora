@@ -53,9 +53,11 @@ export class UpscaleError extends Error {
 export const upscale = async (picture: Uint8Array, model: Model): Promise<Uint8Array> => {
 	/**
 	 * Upscaling runs on a processor when there is no graphics card, which
-	 * takes minutes. Counts only the time it runs; see {@link heavyWork}.
+	 * takes minutes, and on the homelab's two processors more than 40 minutes
+	 * for some backdrops. So this only catches an upscaler that hangs. Counts
+	 * only the time it runs; see {@link heavyWork}.
 	 */
-	const timeoutMinutes = 40;
+	const timeoutMinutes = 120;
 
 	if (!config.realesrganBinary) {
 		throw new UpscaleError("REALESRGAN_BINARY is not set");

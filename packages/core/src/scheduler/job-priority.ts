@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
+import type { Task } from "graphile-worker";
 
-import { viewerWaitingPriority } from "../anilist/client";
+import { aniListPriority, viewerWaitingPriority } from "../anilist/client";
 
 /** The graphile-worker priority a job is queued at, in SQL. */
 export class JobPriority {
@@ -20,6 +21,17 @@ export class JobPriority {
       ${priority}::int
     )
   )`);
+	}
+
+	/** Runs each task with its AniList requests queued at its job's priority; see {@link aniListPriority}. */
+	static applyTo(tasks: Record<string, Task>): Record<string, Task> {
+		return Object.fromEntries(
+			Object.entries(tasks).map(([name, task]): [string, Task] => [
+				name,
+				(payload, helpers) =>
+					aniListPriority.run(helpers.job.priority, async () => await task(payload, helpers)),
+			]),
+		);
 	}
 
 	get sql(): SQL {
