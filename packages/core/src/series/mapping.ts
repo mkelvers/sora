@@ -1,9 +1,20 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "../database/client";
 import { tmdbHint, tmdbMapping } from "../database/schema/series";
 import type { EpisodeLink } from "./matching";
+
+/**
+ * The version of the matching `Mapper` does, kept as `tmdbMapping.version`.
+ * Raise it when a change to matching can move a stored mapping: a mapping an
+ * older version made is never fresh, and the scheduler matches every one
+ * again over the following days; see {@link mappings.expireOutdated}.
+ *
+ * 2 pairs specials with the titles AniKoto plays them under (see
+ * `alignWithPlayback`); 1 is every mapping made before versions were kept.
+ */
+export const matchingVersion = 2;
 
 /** A stored AniList-to-TMDB mapping; `tmdbId` is `null` when no match was found. */
 export type TmdbMapping = typeof tmdbMapping.$inferSelect;
@@ -74,6 +85,40 @@ export const mappings = {
         )`,
 				),
 			)
+			.returning({
+				anilistId: tmdbMapping.anilistId,
+			});
+
+		return expired.map((row) => row.anilistId);
+	},
+
+	/**
+	 * Marks up to `limit` mappings an older version of the matching made (see
+	 * {@link matchingVersion}) to be matched again, lowest AniList ID first.
+	 * Each keeps its episodes until it is matched again. One already marked is
+	 * left for whatever lays it out next, so repeated calls work through them
+	 * all even when a match fails.
+	 *
+	 * @returns The entries whose mappings were marked.
+	 */
+	async expireOutdated(limit: number): Promise<number[]> {
+		const expiredAt = new Date(0);
+
+		const outdated = db
+			.select({
+				anilistId: tmdbMapping.anilistId,
+			})
+			.from(tmdbMapping)
+			.where(and(lt(tmdbMapping.version, matchingVersion), gt(tmdbMapping.resolvedAt, expiredAt)))
+			.orderBy(asc(tmdbMapping.anilistId))
+			.limit(limit);
+
+		const expired = await db
+			.update(tmdbMapping)
+			.set({
+				resolvedAt: expiredAt,
+			})
+			.where(inArray(tmdbMapping.anilistId, outdated))
 			.returning({
 				anilistId: tmdbMapping.anilistId,
 			});
