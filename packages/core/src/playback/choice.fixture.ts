@@ -8,6 +8,7 @@ export const track = (
 ): PlaybackMedia["subtitles"][number] => ({
 	default: isDefault,
 	format: "vtt",
+	generated: false,
 	kind,
 	label: language,
 	language,

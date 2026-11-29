@@ -24,27 +24,31 @@ export class Menu {
 
 	/**
 	 * The tracks sorted for the menu of a version with `audio`, English first,
-	 * then by how much of what is said each carries, then by label, with the
+	 * then by how close each is to what is said, then by label, with the
 	 * first, when English, marked as the one a player shows from the start.
 	 * Tracks that share a label are told apart as `English (Alternate)`,
 	 * `English (Alternate 2)` and so on.
 	 */
 	ordered(audio: "sub" | "dub") {
 		/**
-		 * Each kind's place in a subtitle menu, by how much of what is said it
-		 * carries. A dub's own captions write down its speech, while its dialogue is
-		 * the sub's translation moved onto its timeline, so they come first on a dub.
-		 * Signs carry no speech. An unclear kind counts as dialogue.
+		 * Each kind's place in a subtitle menu, by how close it is to what is
+		 * said. A dub's own captions write down its speech, and so does an AI
+		 * transcript of it, with mistakes, while its dialogue is the sub's
+		 * translation moved onto its timeline, so they come first on a dub. On a
+		 * sub, a track AI made is a machine translation and comes last. Signs carry
+		 * no speech. An unclear kind counts as dialogue.
 		 */
-		const kindRanks: Record<"sub" | "dub", Record<SubtitleKind, number>> = {
+		const kindRanks: Record<"sub" | "dub", Record<SubtitleKind | "generated", number>> = {
 			dub: {
 				captions: 0,
-				dialogue: 1,
-				signs: 2,
+				dialogue: 2,
+				generated: 1,
+				signs: 3,
 			},
 			sub: {
 				captions: 1,
 				dialogue: 0,
+				generated: 3,
 				signs: 2,
 			},
 		};
@@ -52,11 +56,19 @@ export class Menu {
 		const ranks = kindRanks[audio];
 		const named = new Map<string, number>();
 
+		const rank = (track: PlaybackSubtitle) => {
+			if (track.generated) {
+				return ranks.generated;
+			}
+
+			return ranks[track.kind ?? "dialogue"];
+		};
+
 		return this.#subtitles
 			.toSorted(
 				(left, right) =>
 					Number(isServedSubtitle(right)) - Number(isServedSubtitle(left)) ||
-					ranks[left.kind ?? "dialogue"] - ranks[right.kind ?? "dialogue"] ||
+					rank(left) - rank(right) ||
 					left.label.localeCompare(right.label),
 			)
 			.map((track, index) => {

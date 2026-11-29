@@ -537,6 +537,9 @@ class Resolution {
 			signs: "Signs",
 		};
 
+		/** A provider's name for a track AI made, such as AniKoto's `English (AI)`. */
+		const generatedLabel = /\bai\b/iu;
+
 		const accountId = this.#accountId;
 
 		const sources = [...videos]
@@ -581,17 +584,25 @@ class Resolution {
 					named = kindLabels[kind];
 				}
 
-				// A track's name in a subtitle menu: its language, and its kind unless
-				// dialogue, as `English (CC)` or `Portuguese (Brazil, CC)`.
+				const generated = generatedLabel.test(track.label);
+
+				// A track's name in a subtitle menu: its language, its kind unless
+				// dialogue, and whether AI made it, as `English (CC)`,
+				// `Portuguese (Brazil, CC)` or `English (AI)`.
 				let label = language;
 
 				if (named) {
-					label = Menu.qualify(language, named);
+					label = Menu.qualify(label, named);
+				}
+
+				if (generated) {
+					label = Menu.qualify(label, "AI");
 				}
 
 				subtitles.set(track.url, {
 					default: false,
 					format: track.format,
+					generated,
 					kind: kind ?? null,
 					label,
 					language: track.language,
@@ -868,10 +879,10 @@ class Resolution {
 
 	/**
 	 * The dub's subtitles: the sub's WebVTT ones moved onto the dub's timeline by
-	 * `shifts`, and the dub's own signs and captions, which are timed to it
-	 * already. Without `shifts`, because no sub has tracks or the encodes do not
-	 * align, the dub has only its own. With a `refinement`, cues that were
-	 * matched to the dub's speech go where it says them.
+	 * `shifts`, and the dub's own signs, captions and AI transcripts, which are
+	 * timed to it already. Without `shifts`, because no sub has tracks or the
+	 * encodes do not align, the dub has only its own. With a `refinement`, cues
+	 * that were matched to the dub's speech go where it says them.
 	 */
 	async #dubSubtitles(
 		sub: ProviderVideo[],
@@ -892,13 +903,18 @@ class Resolution {
 			);
 		}
 
-		// Signs and captions exist only on the dub, timed to it as they are. Its
-		// dialogue can be the sub's, timed to the sub, so only retiming serves that.
+		// Signs, captions and AI transcripts of the dub's audio exist only on the
+		// dub, timed to it as they are. Its other dialogue can be the sub's, timed
+		// to the sub, so only retiming serves that.
 		const own = this.#media(dub, this.#tokenUrl, dubKinds).subtitles.filter(
-			(track) => track.format === "vtt" && (track.kind === "signs" || track.kind === "captions"),
+			(track) =>
+				track.format === "vtt" &&
+				(track.kind === "signs" || track.kind === "captions" || track.generated),
 		);
 
-		return new Menu([...retimed, ...own]).ordered("dub");
+		// The dub's own tracks go first, so one wins over a retimed track the menu
+		// ranks the same, such as the sub's own `English (AI)`.
+		return new Menu([...own, ...retimed]).ordered("dub");
 	}
 }
 

@@ -1053,7 +1053,7 @@ describe("streams.resolve", () => {
 		]);
 	});
 
-	test("adds the dub's own captions, shown from the start, and signs, but not its dialogue, to the sub's retimed dialogue", async () => {
+	test("adds the dub's own captions, shown from the start, AI transcript and signs to the sub's retimed dialogue, and puts a sub's AI track after its others", async () => {
 		fake.use([
 			{
 				extraSubtitles: {
@@ -1062,6 +1062,7 @@ describe("streams.resolve", () => {
 						"English (English Signs [CR])",
 						"English (AI)",
 					],
+					sub: ["English (AI)"],
 				},
 				id: "anikoto",
 				languages: ["sub", "dub"],
@@ -1078,14 +1079,82 @@ describe("streams.resolve", () => {
 
 		const playback = await streams.resolve(request, options, dependencies);
 		const [dubbed, subbed] = playback.media;
-		expect(dubbed?.subtitles.map((track) => [track.label, track.kind, track.default])).toEqual([
-			["English (CC)", "captions", true],
-			["English", null, false],
-			["English (Signs)", "signs", false],
+		expect(
+			dubbed?.subtitles.map((track) => [
+				track.label,
+				track.kind,
+				track.generated,
+				track.default,
+				decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+			]),
+		).toEqual([
+			[
+				"English (CC)",
+				"captions",
+				false,
+				true,
+				`https://anikoto.example/${encodeURIComponent("English (English Closed Captions [CR])")}.vtt`,
+			],
+			[
+				"English (AI)",
+				null,
+				true,
+				false,
+				`https://anikoto.example/${encodeURIComponent("English (AI)")}.vtt`,
+			],
+			[
+				"English (AI, Alternate)",
+				null,
+				true,
+				false,
+				`https://anikoto.example/${encodeURIComponent("English (AI)")}.vtt@[{"from":0,"offset":2}]`,
+			],
+			["English", null, false, false, 'https://anikoto.example/en.vtt@[{"from":0,"offset":2}]'],
+			[
+				"English (Signs)",
+				"signs",
+				false,
+				false,
+				`https://anikoto.example/${encodeURIComponent("English (English Signs [CR])")}.vtt`,
+			],
 		]);
 		expect(subbed?.subtitles.map((track) => [track.label, track.default])).toEqual([
 			["English", true],
+			["English (AI)", false],
 			["Portuguese", false],
+		]);
+	});
+
+	test("gives a dub its own AI transcript, shown from the start, when its encode does not align with the sub's, as for That Time I Got Reincarnated as a Slime OAD episode 1", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["English (AI)"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+		timelines.set("https://anikoto.example/sub.m3u8", new Encode(1).boundaries);
+		timelines.set("https://anikoto.example/dub.m3u8", new Encode(2).boundaries);
+
+		const playback = await streams.resolve(request, options, dependencies);
+		expect(
+			playback.media[0]?.subtitles.map((track) => [
+				track.label,
+				track.generated,
+				track.default,
+				decodeURIComponent(track.url),
+			]),
+		).toEqual([
+			[
+				"English (AI)",
+				true,
+				true,
+				`https://sora.example/v1/streams/token:https://anikoto.example/${encodeURIComponent("English (AI)")}.vtt`,
+			],
 		]);
 	});
 
