@@ -1,0 +1,26 @@
+# The production scheduler. Dokploy deploys it as a Docker Compose service,
+# not a Swarm one like the API and web: it upscales backdrops on the graphics
+# card, and Swarm services cannot be given devices. Dokploy writes the
+# environment set in its UI to .env beside this file.
+services:
+  scheduler:
+    build:
+      context: ../..
+      target: scheduler
+    restart: unless-stopped
+    env_file:
+      - .env
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      # The host's `render` group (`getent group render`), which owns
+      # /dev/dri/renderD128; the scheduler runs as `bun`, outside it otherwise.
+      - "${RENDER_GROUP_ID:?set RENDER_GROUP_ID to the host's render group ID}"
+    # Leaves the API and websites processors to answer with while the scheduler is busy.
+    cpus: 2
+    networks:
+      - dokploy-network
+
+networks:
+  dokploy-network:
+    external: true

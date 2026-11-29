@@ -589,6 +589,13 @@
       "when": 1795597609287,
       "tag": "0083_upscale_method",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1795976878783,
+      "tag": "0084_mapping_version",
+      "breakpoints": true
     }
   ]
 }

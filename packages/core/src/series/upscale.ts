@@ -11,7 +11,7 @@ import { hasLiveUpscale, isUpscaling, requestUpscale } from "../scheduler/queue"
 import { collage } from "./collage";
 import { trueWidth } from "./detail";
 import { edges } from "./edges";
-import { upscale } from "./realesrgan";
+import { upscaler } from "./realesrgan";
 import { upscaledBackdropUrl } from "./upscaled-backdrop";
 
 /**
@@ -22,7 +22,7 @@ import { upscaledBackdropUrl } from "./upscaled-backdrop";
  *
  * 3 shrinks every picture to the size its detail was drawn at (see
  * {@link trueWidth}), at most 1080p, and redraws it four times larger with
- * `realesrgan-x4plus-anime`; see {@link upscale}. 2 did the same for
+ * `realesrgan-x4plus-anime`; see {@link upscaler}. 2 did the same for
  * pictures with up to 1080p of detail, and gave the rest the 2×
  * `realesr-animevideov3` pass of 1, which sharpened their compression noise
  * along with them.
@@ -388,8 +388,9 @@ export const upscales = {
 		/**
 		 * The widest a picture is upscaled from: 1080p, which the upscaler makes
 		 * twice {@link maxUpscaledWidth}. A picture with more detail is shrunk to
-		 * this first. Upscaling from wider costs a processor hours, and what it
-		 * would keep is mostly compression noise, which the upscaler clears anyway.
+		 * this first. Upscaling from wider costs the graphics card four times as
+		 * long, and what it would keep is mostly compression noise, which the
+		 * upscaler clears anyway.
 		 */
 		const maxSourceWidth = 1920;
 
@@ -448,7 +449,7 @@ export const upscales = {
 				.png()
 				.toBuffer();
 
-			const png = await upscale(source);
+			const png = await upscaler.upscale(source);
 
 			const { data, info } = await sharp(png)
 				.resize({

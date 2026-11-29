@@ -8,6 +8,7 @@ import { loadByIds, primaryTitlesOf, toMatchSubject } from "./entries";
 import type { FranchiseEntry } from "./entries";
 import { playableCount, playableTitles } from "./episodes";
 import { tmdbTitles } from "./hints";
+import { matchingVersion } from "./mapping";
 import type { TmdbMapping } from "./mapping";
 import { Placer } from "./placer";
 import type { Predecessor } from "./placer";
@@ -47,7 +48,7 @@ export class Mapper {
 		return Mapper.#inFlight.run(this.#entry.id, () => this.#match(new Set([this.#entry.id])));
 	}
 
-	/** The stored mapping, while it is still valid. */
+	/** The stored mapping, while it is still valid and the current matching made it. */
 	async #fresh() {
 		/**
 		 * Airing entries gain episodes, and unmatched entries may appear on TMDB
@@ -66,7 +67,7 @@ export class Mapper {
 			.where(eq(tmdbMapping.anilistId, entry.id))
 			.limit(1);
 
-		if (!stored) {
+		if (!stored || stored.version < matchingVersion) {
 			return null;
 		}
 
@@ -115,6 +116,7 @@ export class Mapper {
 			score: placement?.score ?? null,
 			seasonNumber: episodes[0]?.seasonNumber ?? null,
 			tmdbId: placement?.tmdbId ?? null,
+			version: matchingVersion,
 		};
 
 		const [row] = await db

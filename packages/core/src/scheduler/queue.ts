@@ -402,7 +402,7 @@ export const isUpscaling = (id: string | SQLWrapper) => sql<boolean>`exists (
  * An explicit retry after failure queues a new attempt even if the previous
  * job still holds its lock while reporting completion to Graphile Worker.
  *
- * Upscales run one at a time and each can take half an hour, so a remake
+ * Upscales run one at a time and each takes minutes, so a remake
  * waits behind every upscale a viewer asked for. An upscale records its own
  * failures instead of throwing, so a job only loses an attempt when the
  * scheduler stops in the middle of it, as every deploy and reboot does; it
