@@ -88,8 +88,11 @@ ENV SUBTITLE_ALIGNMENT_PYTHON=/opt/whisper/bin/python HF_HOME=/opt/whisper/model
 # only ever audio decoding from a pipe here.
 COPY --from=mwader/static-ffmpeg:9.0.2-1 /ffmpeg /usr/local/bin/ffmpeg
 
-# Upscales backdrops on request. Without a graphics card, Mesa's software
-# Vulkan driver runs it on the processor, which takes minutes per backdrop.
+# Upscales backdrops on request, on the graphics card only: the scheduler
+# needs /dev/dri, so it runs under Docker Compose, not Swarm. Trixie's Mesa
+# 25.0 hangs the homelab's Radeon Vega 8 on this model; backports' Mesa 26
+# runs it. The software Vulkan driver is removed, so without a graphics card
+# upscaling stops instead of holding every processor for an hour.
 # Real-ESRGAN only publishes an x86-64 Linux build. The download is checked
 # against its hash and unpacked with Python's zipfile, so no curl or unzip.
 FROM scratch AS realesrgan-download
@@ -99,9 +102,12 @@ ADD --checksum=sha256:e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285
 FROM dub-tools AS upscale-tools-amd64
 ARG DEBIAN_FRONTEND=noninteractive
 RUN --mount=type=bind,from=realesrgan-download,target=/tmp/realesrgan \
-	apt-get update \
-	&& apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers libgomp1 \
+	echo "deb http://deb.debian.org/debian trixie-backports main" > /etc/apt/sources.list.d/trixie-backports.list \
+	&& apt-get update \
+	&& apt-get install -y --no-install-recommends libvulkan1 libgomp1 \
+	&& apt-get install -y --no-install-recommends -t trixie-backports mesa-vulkan-drivers \
 	&& rm -rf /var/lib/apt/lists/* \
+	&& rm /usr/share/vulkan/icd.d/lvp_icd*.json \
 	&& python3 -m zipfile -e /tmp/realesrgan/realesrgan.zip /opt/realesrgan \
 	&& chmod +x /opt/realesrgan/realesrgan-ncnn-vulkan
 ENV REALESRGAN_BINARY=/opt/realesrgan/realesrgan-ncnn-vulkan
@@ -121,8 +127,8 @@ COPY packages/shared packages/shared
 COPY packages/core packages/core
 COPY apps/scheduler apps/scheduler
 USER bun
-# Migrates before it starts, as the API does, so a database the check refuses
-# fails this deploy too and Swarm keeps the scheduler that matches the API.
+# Migrates before it starts, as the API does, so on a database the check
+# refuses it exits rather than running against a schema it does not match.
 CMD ["sh", "-c", "bun packages/core/src/database/migrate.ts && exec bun apps/scheduler/src/main.ts"]
 
 FROM runtime AS web
