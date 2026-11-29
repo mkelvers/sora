@@ -1,6 +1,7 @@
 import { attempt, day, minute } from "@sora/shared";
 import { inArray, lt, sql } from "drizzle-orm";
-import { consoleLogFactory, Logger } from "graphile-worker";
+import { consoleLogFactory, Logger, run } from "graphile-worker";
+import type { Runner, RunnerOptions, TaskList } from "graphile-worker";
 
 import { db } from "../database/client";
 import { pool } from "../database/schema/scheduler";
@@ -9,21 +10,43 @@ const logger = new Logger(consoleLogFactory).scope({
 	label: "pools",
 });
 
-/** The pools a scheduler runs, kept alive; see {@link pools.watch}. */
+/** One of the pools a scheduler runs, as {@link pools.watch} sees it. */
+interface Watched {
+	concurrency: number;
+	/** Its graphile-worker ID, `null` until it starts its first job. */
+	id: string | null;
+	/** When it last started a job, or was started, in `performance.now()` milliseconds. */
+	lastStartedAt: number;
+	/** What it is called in the log. */
+	name: string;
+	/** The IDs of the jobs it runs now. */
+	running: Set<string>;
+	tasks: string[];
+}
+
+/** The pools a scheduler runs, kept alive and watched; see {@link pools.watch}. */
 export interface PoolWatch {
 	/**
-	 * Marks the pool that locked a job alive from now on. Each task calls it
-	 * with its job's `locked_by`, which graphile-worker sets to the ID of the
-	 * pool running it.
+	 * Starts a graphile-worker pool, as `run` does, and watches it under
+	 * `name`. Every pool of the scheduler starts through here.
 	 */
-	know: (poolId: string | null | undefined) => void;
+	run: (
+		name: string,
+		options: RunnerOptions & {
+			concurrency: number;
+			taskList: TaskList;
+		},
+	) => Promise<Runner>;
+	/** Rejects once a pool has stopped taking jobs; it never resolves. */
+	stalled: Promise<never>;
 	stop: () => Promise<void>;
 }
 
 export const pools = {
 	/**
 	 * Keeps the scheduler's graphile-worker pools marked alive in
-	 * `scheduler_pool`, and releases the jobs of pools that are not.
+	 * `scheduler_pool`, releases the jobs of pools that are not, and notices a
+	 * pool of its own that stops taking jobs.
 	 *
 	 * A pool that stops without a graceful shutdown keeps the jobs it had
 	 * locked for graphile-worker's four hours. That happens whenever a process
@@ -35,23 +58,89 @@ export const pools = {
 	 * have not been marked alive that long, whichever scheduler they belonged
 	 * to. It does so once at start too, so a restart releases what the process
 	 * it replaces left locked.
+	 *
+	 * A pool can also stay alive and quietly stop asking for jobs: on
+	 * 2026-11-28 the main pool's workers all finished a job at once and never
+	 * asked for another, with nothing logged, while its cron went on queueing
+	 * jobs for hours. So each heartbeat also looks at every pool with a free
+	 * slot that has started no job for {@link stallAfterMs}; if a job it runs
+	 * has been free to take for that long, {@link PoolWatch.stalled} rejects,
+	 * and the scheduler exits to be started again. graphile-worker's own
+	 * errors and shutdowns, which it logs only when debugging, are logged too.
 	 */
 	watch(): PoolWatch {
 		/** How often a scheduler says its pools are alive, and looks for dead ones. */
 		const heartbeatMs = 30_000;
 
-		const ours = new Set<string>();
+		/**
+		 * How long a pool with a free slot may start no job while one of its jobs
+		 * is free to take. Far longer than graphile-worker's polling, so a pool
+		 * between jobs is never taken for stalled.
+		 */
+		const stallAfterMs = 10 * minute;
+
+		const ours: Watched[] = [];
+		const { promise: stalled, reject: stall } = Promise.withResolvers<never>();
 
 		let running = Promise.resolve();
 
+		/** Rejects {@link stalled} when `watched` has a free slot and has left a job waiting. */
+		const look = async (watched: Watched, now: Date) => {
+			const isQuiet =
+				watched.running.size < watched.concurrency &&
+				performance.now() - watched.lastStartedAt > stallAfterMs;
+
+			if (!isQuiet) {
+				return;
+			}
+
+			const cutoff = new Date(now.getTime() - stallAfterMs);
+
+			// A job in a named queue waits while another job of that queue runs.
+			const [waiting] = await db.execute<{
+				id: string;
+				task: string;
+			}>(sql`
+    select jobs.id, jobs.task_identifier as "task"
+    from graphile_worker.jobs
+    where jobs.task_identifier in (${sql.join(
+			watched.tasks.map((task) => sql`${task}`),
+			sql`, `,
+		)})
+      and jobs.locked_at is null
+      and jobs.attempts < jobs.max_attempts
+      and jobs.run_at < ${cutoff.toISOString()}::timestamptz
+      and (
+        jobs.queue_name is null
+        or not exists (
+          select 1 from graphile_worker._private_job_queues as queues
+          where queues.queue_name = jobs.queue_name
+            and queues.locked_at is not null
+        )
+      )
+    order by jobs.run_at
+    limit 1
+  `);
+
+			if (!waiting) {
+				return;
+			}
+
+			const failure = `The ${watched.name} pool has started no job for ${stallAfterMs / minute} minutes, though ${waiting.task} job ${waiting.id} has been free to take that long`;
+
+			logger.error(`${failure}; stopping the scheduler`);
+			stall(new Error(failure));
+		};
+
 		const beat = async () => {
 			const now = new Date();
+			const ids = ours.flatMap((watched) => watched.id ?? []);
 
-			if (ours.size > 0) {
+			if (ids.length > 0) {
 				await db
 					.insert(pool)
 					.values(
-						[...ours].map((id) => ({
+						ids.map((id) => ({
 							heartbeatAt: now,
 							poolId: id,
 						})),
@@ -103,6 +192,8 @@ export const pools = {
 			}
 
 			await db.delete(pool).where(lt(pool.heartbeatAt, new Date(now.getTime() - day)));
+
+			await Promise.all(ours.map((watched) => look(watched, now)));
 		};
 
 		const beatAfter = async (previous: Promise<void>) => {
@@ -128,18 +219,60 @@ export const pools = {
 		tick();
 
 		return {
-			know: (id) => {
-				if (id && !ours.has(id)) {
-					ours.add(id);
-					tick();
-				}
+			run: async (name, options) => {
+				const watched: Watched = {
+					concurrency: options.concurrency,
+					id: null,
+					lastStartedAt: performance.now(),
+					name,
+					running: new Set(),
+					tasks: Object.keys(options.taskList),
+				};
+
+				ours.push(watched);
+
+				const runner = await run(options);
+
+				// The pool's ID is known only from the jobs it locks.
+				runner.events.on("job:start", ({ job }) => {
+					watched.running.add(job.id);
+					watched.lastStartedAt = performance.now();
+
+					if (job.locked_by && watched.id === null) {
+						watched.id = job.locked_by;
+						tick();
+					}
+				});
+				runner.events.on("job:complete", ({ job }) => {
+					watched.running.delete(job.id);
+				});
+				runner.events.on("pool:gracefulShutdown", ({ message }) => {
+					logger.info(`The ${name} pool shuts down: ${message}`);
+				});
+				runner.events.on("pool:fatalError", ({ action, error }) => {
+					logger.error(`The ${name} pool failed to ${action}: ${String(error)}`);
+				});
+				runner.events.on("pool:listen:error", ({ error }) => {
+					logger.warn(`The ${name} pool lost its LISTEN connection: ${String(error)}`);
+				});
+				runner.events.on("worker:getJob:error", ({ error }) => {
+					logger.warn(`The ${name} pool could not ask for a job: ${String(error)}`);
+				});
+				runner.events.on("worker:fatalError", ({ error }) => {
+					logger.error(`A worker of the ${name} pool failed: ${String(error)}`);
+				});
+
+				return runner;
 			},
+			stalled,
 			stop: async () => {
 				clearInterval(timer);
 				await running;
 
-				if (ours.size > 0) {
-					await db.delete(pool).where(inArray(pool.poolId, [...ours]));
+				const ids = ours.flatMap((watched) => watched.id ?? []);
+
+				if (ids.length > 0) {
+					await db.delete(pool).where(inArray(pool.poolId, ids));
 				}
 			},
 		};
