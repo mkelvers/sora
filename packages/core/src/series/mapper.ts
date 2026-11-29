@@ -6,7 +6,7 @@ import { tmdbMapping } from "../database/schema/series";
 import { InFlight } from "../in-flight";
 import { loadByIds, primaryTitlesOf, toMatchSubject } from "./entries";
 import type { FranchiseEntry } from "./entries";
-import { playableCount } from "./episodes";
+import { playableCount, playableTitles } from "./episodes";
 import { tmdbTitles } from "./hints";
 import type { TmdbMapping } from "./mapping";
 import { Placer } from "./placer";
@@ -89,6 +89,7 @@ export class Mapper {
 		const subject = {
 			...toMatchSubject(entry, new Date()),
 			playbackEpisodes: await playableCount(entry.id),
+			playbackTitles: await playableTitles(entry.id),
 		};
 
 		// Synonyms are too noisy to search with.

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+	alignWithPlayback,
 	continuesPastLinks,
 	placeAfterPrequel,
 	placeAsMovie,
@@ -12,6 +13,7 @@ import {
 	endingAt,
 	haikyu,
 	movie,
+	named,
 	range,
 	same,
 	show,
@@ -1325,5 +1327,102 @@ describe("placeInGroups", () => {
 				[groups],
 			),
 		).toBeNull();
+	});
+});
+
+describe("alignWithPlayback", () => {
+	// TMDB lists the Slime OADs by release; AniKoto plays the delayed first
+	// OAD, "Hey! Butts!", as episode 1.
+	const specials = [
+		named(1, "2019-03-26", "Veldora's Journal"),
+		named(2, "2019-07-09", "Extra: The Tragedy of M?"),
+		named(3, "2019-12-04", "Extra: Hey! Butts!"),
+		named(4, "2020-03-27", "Extra: Rimuru's Glamorous Life as a Teacher (1)"),
+		named(5, "2020-07-09", "Extra: Rimuru's Glamorous Life as a Teacher (2)"),
+		named(6, "2020-11-27", "Extra: Rimuru's Glamorous Life as a Teacher (3)"),
+		named(7, "2021-01-05", "Digression: Hinata Sakaguchi"),
+	];
+
+	const candidate = show([...weekly(1, "2018-10-02", 24), ...specials], {
+		isFranchiseShow: true,
+	});
+
+	const oads = subject({
+		durationMinutes: 24,
+		endDate: "2020-11-27",
+		episodes: 5,
+		format: "OVA",
+		startDate: "2019-07-09",
+		titles: ["That Time I Got Reincarnated as a Slime OAD"],
+	});
+
+	const playbackTitles = new Map([
+		[1, "Hey! Butts!"],
+		[2, "The Tragedy of M?"],
+		[3, "Rimuru&#39;s Glamorous Life as a Teacher, Part 1"],
+		[4, "Rimuru&#39;s Glamorous Life as a Teacher, Part 2"],
+		[5, "Rimuru&#39;s Glamorous Life as a Teacher, Part 3"],
+	]);
+
+	const aligned = (titles: ReadonlyMap<number, string>) => {
+		const placement = placeInShow(oads, candidate);
+
+		if (placement?.mediaType !== "tv") {
+			return null;
+		}
+
+		return range({
+			...placement,
+			episodes: alignWithPlayback(placement.episodes, candidate.show.episodes, titles),
+		});
+	};
+
+	test("pairs the Slime OADs by the titles AniKoto plays them under", () => {
+		expect(range(placeInShow(oads, candidate))).toEqual([
+			"1:S0E2",
+			"2:S0E3",
+			"3:S0E4",
+			"4:S0E5",
+			"5:S0E6",
+		]);
+		expect(aligned(playbackTitles)).toEqual(["1:S0E3", "2:S0E2", "3:S0E4", "4:S0E5", "5:S0E6"]);
+	});
+
+	test("keeps the placement's order when titles are generic or point nowhere clearly", () => {
+		const unchanged = ["1:S0E2", "2:S0E3", "3:S0E4", "4:S0E5", "5:S0E6"];
+		const generic = new Map([1, 2, 3, 4, 5].map((number) => [number, `Episode ${number}`]));
+
+		expect(aligned(generic)).toEqual(unchanged);
+		expect(aligned(new Map())).toEqual(unchanged);
+		expect(
+			aligned(
+				new Map([
+					[1, "Hey! Butts!"],
+					[2, "Hey! Butts!"],
+				]),
+			),
+		).toEqual(unchanged);
+	});
+
+	test("never moves regular episodes", () => {
+		const links = [1, 2].map((number) => ({
+			anilistEpisode: number,
+			episodeNumber: number,
+			seasonNumber: 1,
+		}));
+
+		const episodes = [named(1, "2020-01-01", "Second"), named(2, "2020-01-08", "First")].map(
+			(episode) => ({
+				...episode,
+				season_number: 1,
+			}),
+		);
+
+		const titles = new Map([
+			[1, "First"],
+			[2, "Second"],
+		]);
+
+		expect(alignWithPlayback(links, episodes, titles)).toEqual(links);
 	});
 });
