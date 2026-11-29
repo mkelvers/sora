@@ -385,7 +385,9 @@ export const progress = {
 	 * since stopping at the very start is not remembered, and an episode
 	 * already finished stays as it was unless the user finishes it again.
 	 * During a rewatch this is the rewatch's progress, and the first viewing is
-	 * left as it was.
+	 * left as it was. Stopping partway into an episode of a series whose every
+	 * episode the user finished starts a rewatch of it, as
+	 * {@link progress.rewatch} does, so the place is remembered.
 	 * The series' watchlist status moves on as `watchlist.followPlayback`
 	 * says, and finishing its last episode ends a rewatch of it.
 	 *
@@ -421,13 +423,25 @@ export const progress = {
 			positionSeconds: Math.min(parsed.data.position_seconds, parsed.data.duration_seconds),
 		};
 
+		let rewatch = await viewer.rewatching(address.seriesId);
+
+		// Playing part of an episode of a series the user already watched is
+		// watching it again, as pressing Rewatch would have started.
+		const replaying =
+			!rewatch && !values.finished && (await viewer.finishedFirstViewing(address.seriesId));
+
+		if (replaying) {
+			await progress.rewatch(userId, address.seriesId);
+			rewatch = true;
+		}
+
 		const [row] = await db
 			.insert(episodeProgress)
 			.values({
 				userId,
 				...address,
 				...values,
-				rewatch: await viewer.rewatching(address.seriesId),
+				rewatch,
 			})
 			.onConflictDoUpdate({
 				set: {

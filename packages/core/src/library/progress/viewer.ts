@@ -1,4 +1,4 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, count, eq, or } from "drizzle-orm";
 
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
@@ -29,6 +29,35 @@ export class Viewer {
 			.limit(1);
 
 		return !!state?.rewatchStartedAt;
+	}
+
+	/**
+	 * Whether the user finished every episode a series lists in their first
+	 * viewing, as `progress.series` tells a series watched.
+	 */
+	async finishedFirstViewing(seriesId: string): Promise<boolean> {
+		const userId = this.#userId;
+
+		const [rows, episodes] = await Promise.all([
+			db
+				.select({
+					finished: count(),
+				})
+				.from(episodeProgress)
+				.where(
+					and(
+						eq(episodeProgress.userId, userId),
+						eq(episodeProgress.seriesId, seriesId),
+						eq(episodeProgress.rewatch, false),
+						eq(episodeProgress.finished, true),
+					),
+				),
+			titles.episodes(seriesId),
+		]);
+
+		const finished = rows[0]?.finished ?? 0;
+
+		return finished > 0 && finished >= episodes.length;
 	}
 
 	/** Forgets the user's progress in their rewatch of a series. */
