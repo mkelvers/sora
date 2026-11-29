@@ -126,6 +126,12 @@ export const classifySubtitle = (content: string): SubtitleKind | null => {
 };
 
 /**
+ * Whether the name a provider gave a track says AI made it, as AniKoto's
+ * `English (AI)` does. On a dub, such a track transcribes its audio.
+ */
+export const isGeneratedSubtitle = (label: string) => /\bai\b/iu.test(label);
+
+/**
  * What a track carries, from the name its provider gave it and its cues.
  *
  * A name that says so, such as `English Signs` or `English Closed Captions`,

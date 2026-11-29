@@ -2,26 +2,21 @@ import { attempt } from "@sora/shared";
 import type { Task } from "graphile-worker";
 import { z } from "zod";
 
-import { config } from "../../config";
 import { UnknownEpisodeError, UnknownSeriesError } from "../../errors";
 import { probeSubtitleLanguages } from "../../playback/streams/resolve";
 import { recordSubtitleLanguages } from "../../playback/streams/subtitle-languages";
-import { SubtitleRefinementError } from "../../playback/subtitles/audio";
 import { hearDub } from "../../playback/subtitles/listen";
 import { getRefinement, isRefinementDue, saveRefinement } from "../../playback/subtitles/store";
 import { parseInput } from "../payload";
 
 /**
- * Times the sub's subtitles to when the dub's characters speak, by
- * transcribing the dub's audio, and stores where each cue goes; see
- * `hearDub`. Playback uses it from then on. A dub that does not speak
- * the sub's script is recorded as such and tried again in a week.
+ * Times the sub's subtitles to when the dub's characters speak, from the
+ * dub's own AI transcript or by transcribing its audio, and stores where
+ * each cue goes; see `hearDub`. Playback uses it from then on. A dub that
+ * does not speak the sub's script is recorded as such and tried again in a
+ * week.
  */
 export const refineCues: Task = async (payload) => {
-	if (!config.subtitleAlignmentPython) {
-		throw new SubtitleRefinementError("SUBTITLE_ALIGNMENT_PYTHON is not set");
-	}
-
 	const { seriesId, episode, key } = parseInput(
 		z.object({
 			episode: z.number().int().positive(),

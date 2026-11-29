@@ -37,6 +37,7 @@ import { align, shiftTime } from "./align";
 import type { TimelineShift } from "./align";
 import { hasDubAudio, probeVideos } from "./dub-audio";
 import { Menu } from "./menu";
+import { isGeneratedSubtitle } from "./subtitle-kind";
 import type { SubtitleKind } from "./subtitle-kind";
 import { subtitleKinds } from "./subtitle-kinds";
 import { LanguageTag, recordSubtitleLanguages, subtitleLanguagesOf } from "./subtitle-languages";
@@ -537,9 +538,6 @@ class Resolution {
 			signs: "Signs",
 		};
 
-		/** A provider's name for a track AI made, such as AniKoto's `English (AI)`. */
-		const generatedLabel = /\bai\b/iu;
-
 		const accountId = this.#accountId;
 
 		const sources = [...videos]
@@ -584,7 +582,7 @@ class Resolution {
 					named = kindLabels[kind];
 				}
 
-				const generated = generatedLabel.test(track.label);
+				const generated = isGeneratedSubtitle(track.label);
 
 				// A track's name in a subtitle menu: its language, its kind unless
 				// dialogue, and whether AI made it, as `English (CC)`,
@@ -848,7 +846,9 @@ class Resolution {
 	/**
 	 * What listening to the dub found for this pair of encodes, and asks the
 	 * scheduler to listen when nothing has been found yet, or a failed try is
-	 * old enough to repeat. `null` when either is not HLS.
+	 * old enough to repeat. The scheduler can listen when it may transcribe
+	 * audio, or when the dub carries its own AI transcript, which it reads
+	 * instead; see `hearDub`. `null` when either is not HLS.
 	 */
 	async #storedRefinement(sub: ProviderVideo[], dub: ProviderVideo[], request: PlaybackRequest) {
 		const subVideo = sub.find((video) => video.format === "hls");
@@ -861,7 +861,16 @@ class Resolution {
 		const key = refinementKey(subVideo.url, dubVideo.url);
 		const stored = await this.#dependencies.getRefinement(key);
 
-		if (config.subtitleAlignmentPython && isRefinementDue(stored)) {
+		const transcribed = dub.some((video) =>
+			video.subtitles.some(
+				(track) =>
+					track.format === "vtt" && isServedSubtitle(track) && isGeneratedSubtitle(track.label),
+			),
+		);
+
+		const canListen = Boolean(config.subtitleAlignmentPython) || transcribed;
+
+		if (canListen && isRefinementDue(stored)) {
 			// Playback goes on with picture-timed subtitles if the job cannot be queued.
 			await attempt(
 				this.#dependencies.requestRefinement({
