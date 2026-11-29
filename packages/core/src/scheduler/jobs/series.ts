@@ -1,5 +1,5 @@
 import { attempt, day, hour, minute, sequence } from "@sora/shared";
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, notExists, sql } from "drizzle-orm";
 import type { Task } from "graphile-worker";
 import { z } from "zod";
 
@@ -10,6 +10,7 @@ import { fuzzyDate } from "../../catalog/models/text";
 import { config } from "../../config";
 import { db } from "../../database/client";
 import { animeSearch, tmdbResponse } from "../../database/schema/catalog";
+import { episodeProgress, seriesRating, seriesState } from "../../database/schema/library";
 import { providerEpisodes } from "../../database/schema/playback";
 import { series, titleEpisode, tmdbMapping } from "../../database/schema/series";
 import { UnknownAnimeError, UpstreamUnavailableError } from "../../errors";
@@ -64,6 +65,35 @@ export const storeEntry: Task = async (rawPayload, helpers) => {
 		// left in the index would be queued again by each one. A sync puts it
 		// back should AniList serve it again.
 		await db.delete(animeSearch).where(eq(animeSearch.anilistId, anilistId));
+
+		// A series stored before AniList deleted its entry, or marked it adult,
+		// can never be laid out again, and the upkeep jobs would queue it again
+		// every hour. It goes, unless a viewer has watched, listed or rated it:
+		// deleting it would delete that too.
+		const removed = await db
+			.delete(series)
+			.where(
+				and(
+					eq(series.anilistId, anilistId),
+					notExists(
+						db.select().from(episodeProgress).where(eq(episodeProgress.seriesId, series.id)),
+					),
+					notExists(db.select().from(seriesState).where(eq(seriesState.seriesId, series.id))),
+					notExists(db.select().from(seriesRating).where(eq(seriesRating.seriesId, series.id))),
+				),
+			)
+			.returning({
+				id: series.id,
+			});
+
+		if (removed.length > 0) {
+			helpers.logger.warn(
+				`Anime ${anilistId} is gone from AniList; removed its series ${removed.map((row) => row.id).join(", ")}`,
+			);
+
+			return;
+		}
+
 		helpers.logger.warn(`Anime ${anilistId} is gone from AniList; not storing its series`);
 
 		return;
