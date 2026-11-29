@@ -151,6 +151,7 @@ const media = {
 		{
 			default: true,
 			format: "vtt",
+			generated: false,
 			kind: "dialogue",
 			label: "English",
 			language: "en",
@@ -243,6 +244,7 @@ test("resolves fresh media and uses playback metadata on retry", async () => {
 					{
 						default: true,
 						format: "vtt",
+						generated: false,
 						kind: "dialogue",
 						label: "English",
 						language: "en",
