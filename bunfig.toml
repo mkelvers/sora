@@ -1,0 +1,4 @@
+[test]
+# Integration tests need the dev database and the rollback preload, so they
+# run only through `bun run test:integration`.
+pathIgnorePatterns = ["**/*.integration.test.ts"]
