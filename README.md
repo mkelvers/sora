@@ -53,22 +53,6 @@ cd packages/core
 bun run auth:create-account yourname
 ```
 
-## Tests
-
-`bun run test` runs the unit tests without PostgreSQL. `bun run test:integration` runs the `*.integration.test.ts` suites against the development database: each test file runs inside one transaction and each test inside a savepoint, and both are rolled back, so the tests leave nothing behind and need no cleanup code.
-
-## Deployment health
-
-Both Docker images probe their own `GET /live` with a three-second HTTP deadline. Docker exposes one health status per container, which Swarm can use to replace tasks. Keep healthcheck overrides on `/live` so temporary API or PostgreSQL outages do not trigger replica replacement. The API's existing `GET /health` still provides the signed-in provider and scheduler report.
-
-## Scheduler and the graphics card
-
-The scheduler upscales backdrops on the graphics card only, so it runs under Docker Compose rather than Swarm, which cannot pass a device to a service: deploy `deploy/scheduler/compose.yaml` (a Dokploy "Docker Compose" service, not "Stack") with the scheduler's environment plus `RENDER_GROUP_ID`, the host's `render` group ID from `getent group render`. At start the scheduler upscales a test picture; if that fails, it logs `Backdrops are not upscaled here: …` and leaves upscales queued instead of running them on the processors.
-
-## Portfolio endpoint
-
-The optional portfolio endpoint `GET /v1/public/now-watching` requires `Authorization: Bearer <PORTFOLIO_TOKEN>`. Set `PORTFOLIO_TOKEN` and `NOW_WATCHING_PROFILE_ID` on the API container, as documented in `packages/core/.env.example`. Without the token it returns 404; without a profile it returns an empty list. It publishes only up to three display titles from unfinished viewing activity within 30 days, including active rewatches. Keep the token private and rotate it on both servers together.
-
 ## Credits
 
 Sora makes no anime data and hosts no video.
