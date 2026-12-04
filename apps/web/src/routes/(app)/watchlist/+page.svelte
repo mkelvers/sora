@@ -22,6 +22,10 @@
 
 	const options = [
 		{
+			empty: {
+				hint: "Everything you dropped is under Dropped.",
+				title: "Nothing left to watch here.",
+			},
 			label: "All",
 			value: "all",
 		},
@@ -32,7 +36,13 @@
 
 	const matching = $derived(
 		(watchlist.current ?? [])
-			.filter((entry) => status === "all" || entry.status === status)
+			.filter((entry) => {
+				if (status === "all") {
+					return entry.status !== "dropped";
+				}
+
+				return entry.status === status;
+			})
 			.toSorted(sort.compare),
 	);
 </script>
@@ -85,7 +95,7 @@
 				{/snippet}
 
 				{#snippet children(current)}
-					{@const empty = statuses.find((option) => option.value === current)?.empty}
+					{@const empty = options.find((option) => option.value === current)?.empty}
 					{#if empty && watchlist.current && matching.length === 0}
 						<div class="pt-6 pb-10">
 							<EmptyState mascot={mascots.emptySearch} title={empty.title} hint={empty.hint} />
