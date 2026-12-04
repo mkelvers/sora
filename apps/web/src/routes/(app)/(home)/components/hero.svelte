@@ -81,7 +81,7 @@
 			<Next class="mb-[calc(var(--hero-overlap,0rem)+var(--hero-bleed))] hidden sm:grid" />
 
 			<div
-				class="pointer-events-none z-30 col-start-1 row-start-1 mb-(--hero-bleed) grid min-w-0 self-end pb-8 sm:self-center sm:pb-0 xl:mb-[calc(clamp(0rem,58rem-100svh,9rem)+var(--hero-bleed))]"
+				class="pointer-events-none z-30 col-start-1 row-start-1 mb-[calc(var(--hero-overlap,0rem)+var(--hero-bleed))] grid min-w-0 self-end pb-8 sm:self-center sm:pb-0"
 				style:--hero-delay="{delay}ms"
 				{@attach () => carousel.autoplay(delay)}
 			>
@@ -98,7 +98,7 @@
 					>
 						<a
 							href="/series/{slide.start_id}"
-							class="pointer-events-auto flex h-[calc(clamp(5rem,8vw,11.5rem)*var(--logo-scale))] w-full max-w-xs items-end justify-center px-10 max-sm:mx-auto sm:max-w-lg sm:justify-start sm:px-10 lg:px-20 xl:w-fit"
+							class="pointer-events-auto flex h-[calc(clamp(5rem,min(7vw,14svh),10rem)*var(--logo-scale))] w-full max-w-xs items-end justify-center px-10 max-sm:mx-auto sm:max-w-lg sm:justify-start sm:px-10 lg:px-20 xl:w-fit"
 							aria-hidden="true"
 							tabindex="-1"
 							style:--logo-scale={slide.logo_scale}
@@ -108,13 +108,13 @@
 									src={tmdbImage(slide.logo_url, "w500")}
 									alt="{slide.title} logo"
 									decoding="async"
-									class="h-[calc(clamp(5rem,8vw,11.5rem)*var(--logo-scale))] max-w-[min(90vw,calc(65vw*var(--logo-scale)))] object-contain object-bottom drop-shadow-xl/50 sm:max-w-[min(90vw,calc(28rem*var(--logo-scale)))] sm:object-bottom-left xl:max-w-[min(90vw,calc(32rem*var(--logo-scale)))]"
+									class="h-[calc(clamp(5rem,min(7vw,14svh),10rem)*var(--logo-scale))] max-w-[min(90vw,calc(65vw*var(--logo-scale)))] object-contain object-bottom drop-shadow-xl/50 sm:max-w-[min(90vw,calc(28rem*var(--logo-scale)))] sm:object-bottom-left hero:max-w-[min(90vw,calc(32rem*var(--logo-scale)))]"
 								/>
 							{/if}
 						</a>
 
 						<p
-							class="mt-5 flex min-h-5 max-w-full items-center justify-center px-5 text-xs font-normal whitespace-nowrap text-muted antialiased sm:min-h-6 sm:max-w-xl sm:justify-start sm:px-10 sm:text-sm lg:mt-9 lg:min-h-7 lg:max-w-3xl lg:px-20 lg:text-base"
+							class="mt-5 flex min-h-5 max-w-full items-center justify-center px-5 text-xs font-normal whitespace-nowrap text-muted antialiased sm:min-h-6 sm:max-w-xl sm:justify-start sm:px-10 sm:text-sm lg:mt-6 lg:px-20 hero:min-h-7 hero:max-w-3xl hero:text-base"
 						>
 							{#if slide.audio.length}
 								<span class="metadata-tag shrink-0">{audioLabel(slide.audio)}</span>
@@ -139,14 +139,14 @@
 
 						{#if slide.overview}
 							<p
-								class="mt-2 hidden max-w-full px-5 text-sm leading-6 font-normal text-pretty text-muted antialiased sm:max-w-xl sm:px-10 lg:mt-3 lg:max-w-3xl lg:px-20 lg:text-base lg:leading-7 xl:line-clamp-4 short:hidden"
+								class="mt-2 hidden max-w-full px-5 text-sm leading-6 font-normal text-pretty text-muted antialiased sm:max-w-xl sm:px-10 lg:max-w-2xl lg:px-20 xl:line-clamp-3 hero:max-w-3xl hero:text-base hero:leading-7 short:hidden"
 							>
 								{slide.overview}
 							</p>
 						{/if}
 
 						<div
-							class="pointer-events-auto mt-5 flex items-center gap-2 px-5 sm:px-10 lg:mt-7 lg:px-20"
+							class="pointer-events-auto mt-5 flex items-center gap-2 px-5 sm:px-10 lg:mt-6 lg:px-20"
 						>
 							{#if slide.episode_count > 0}
 								<Button
@@ -188,7 +188,7 @@
 
 				{#if featured.length > 1}
 					<div
-						class="col-start-1 row-start-2 mt-6 flex items-center justify-center gap-2 px-5 sm:justify-start sm:px-10 lg:mt-8 lg:px-20"
+						class="col-start-1 row-start-2 mt-6 flex items-center justify-center gap-2 px-5 sm:justify-start sm:px-10 lg:px-20"
 						role="group"
 						aria-label="Featured series"
 					>
