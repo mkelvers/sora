@@ -46,7 +46,7 @@
 
 {#if items.length}
 	<div
-		class="continue-watching-section relative z-20 col-start-1 row-start-2 row-end-3 min-w-0 self-end wide:row-start-1 wide:row-end-3"
+		class="continue-watching-section relative z-20 col-start-1 row-start-2 min-w-0 wide:-mt-(--hero-overlap)"
 	>
 		<h2 id="continue-watching" class="mb-5 px-5 text-xl font-bold sm:px-10 sm:text-2xl lg:px-20">
 			Continue Watching
@@ -67,7 +67,7 @@
 						{@const progress =
 							item.duration_seconds && Math.min(1, item.position_seconds / item.duration_seconds)}
 						<Item
-							class="group relative basis-[calc((100vw-3.75rem)/1.35)] last:mr-3 xs:basis-[calc((100vw-4.75rem)/2.1)] sm:basis-[calc((100vw-8.75rem)/3.25)] sm:last:mr-8 lg:basis-[calc((100vw-20.375rem)/4.25)] lg:last:mr-18 2xl:basis-[calc((100vw-22.25rem)/5.25)]"
+							class="group relative basis-[calc((100vw-3.75rem)/1.35)] last:mr-3 xs:basis-[calc((100vw-4.75rem)/2.1)] sm:basis-[calc((100vw-8.75rem)/3.25)] sm:last:mr-8 lg:basis-[calc((100vw-20.375rem)/3.25)] lg:last:mr-18 2xl:basis-[calc((100vw-22.25rem)/4.25)] hero:basis-[calc((100vw-22.25rem)/5.25)]"
 						>
 							<article
 								class="h-full min-w-0 p-2 transition-colors group-focus-within:bg-surface group-hover:bg-surface"
@@ -87,7 +87,7 @@
 													w780: 780,
 													w1280: 1280,
 												})}
-												sizes="(min-width: 96rem) 19vw, (min-width: 64rem) 23vw, (min-width: 40rem) 30vw, (min-width: 30em) 47vw, 74vw"
+												sizes="(min-width: 120rem) 17vw, (min-width: 96rem) 19vw, (min-width: 64rem) 25vw, (min-width: 40rem) 30vw, (min-width: 30em) 47vw, 74vw"
 												alt="Backdrop from {item.series.title}"
 												aria-hidden="true"
 											/>
