@@ -17,13 +17,13 @@
 		"test:integration": "bun test --no-env-file --env-file=../../packages/core/.env --preload ../../packages/core/test/rollback.ts integration.test"
 	},
 	"dependencies": {
-		"@hono/zod-openapi": "^1.6.3",
+		"@hono/zod-openapi": "^1.6.4",
 		"@sora/core": "workspace:*",
 		"@sora/shared": "workspace:*",
-		"hono": "^4.13.16",
-		"zod": "^4.6.5"
+		"hono": "^4.13.23",
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@types/bun": "^1.4.2"
+		"@types/bun": "^1.4.5"
 	}
 }

@@ -26,6 +26,11 @@ export const zCharacterSort = z.enum(["FAVOURITES", "FAVOURITES_DESC", "ID", "ID
 /** Character sort enums */
 export type CharacterSort = z.output<typeof zCharacterSort>;
 
+/** Character and staff submission categories, also used to filter by */
+export const zCharacterStaffSubmissionCategory = z.enum(["IMAGES_ONLY", "NOTE_ONLY", "SINGLE_CHANGE", "TRUSTED_SUBMITTER"]);
+/** Character and staff submission categories, also used to filter by */
+export type CharacterStaffSubmissionCategory = z.output<typeof zCharacterStaffSubmissionCategory>;
+
 export const zExternalLinkMediaType = z.enum(["ANIME", "MANGA", "STAFF"]);
 export type ExternalLinkMediaType = z.output<typeof zExternalLinkMediaType>;
 
@@ -80,6 +85,11 @@ export const zMediaStatus = z.enum(["CANCELLED", "FINISHED", "HIATUS", "NOT_YET_
 /** The current releasing status of the media */
 export type MediaStatus = z.output<typeof zMediaStatus>;
 
+/** Media submission categories, also used to filter by */
+export const zMediaSubmissionCategory = z.enum(["CHARACTERS_ONLY", "DUB", "IMAGES_ONLY", "NEW", "NEXT_SEASON", "NOTE_ONLY", "RELEASING", "SINGLE_CHANGE", "STAFF_ONLY", "TRUSTED_SUBMITTER"]);
+/** Media submission categories, also used to filter by */
+export type MediaSubmissionCategory = z.output<typeof zMediaSubmissionCategory>;
+
 /** Media trend sort enums */
 export const zMediaTrendSort = z.enum(["DATE", "DATE_DESC", "EPISODE", "EPISODE_DESC", "ID", "ID_DESC", "MEDIA_ID", "MEDIA_ID_DESC", "POPULARITY", "POPULARITY_DESC", "SCORE", "SCORE_DESC", "TRENDING", "TRENDING_DESC"]);
 /** Media trend sort enums */
@@ -90,7 +100,7 @@ export const zMediaType = z.enum(["ANIME", "MANGA"]);
 /** Media type enum, anime or manga. */
 export type MediaType = z.output<typeof zMediaType>;
 
-export const zModActionType = z.enum(["ANON", "BAN", "DELETE", "EDIT", "EXPIRE", "NOTE", "REPORT", "RESET"]);
+export const zModActionType = z.enum(["ANON", "BAN", "DELETE", "EDIT", "EXPIRE", "NOTE", "PIN", "REPORT", "RESET"]);
 export type ModActionType = z.output<typeof zModActionType>;
 
 /** Mod role enums */
@@ -99,7 +109,7 @@ export const zModRole = z.enum(["ADMIN", "ANIME_DATA", "CHARACTER_DATA", "COMMUN
 export type ModRole = z.output<typeof zModRole>;
 
 /** Notification type enum */
-export const zNotificationType = z.enum(["ACTIVITY_LIKE", "ACTIVITY_MENTION", "ACTIVITY_MESSAGE", "ACTIVITY_REPLY", "ACTIVITY_REPLY_LIKE", "ACTIVITY_REPLY_SUBSCRIBED", "AIRING", "CHARACTER_SUBMISSION_UPDATE", "FOLLOWING", "MEDIA_DATA_CHANGE", "MEDIA_DELETION", "MEDIA_MERGE", "MEDIA_SUBMISSION_UPDATE", "RELATED_MEDIA_ADDITION", "STAFF_SUBMISSION_UPDATE", "THREAD_COMMENT_LIKE", "THREAD_COMMENT_MENTION", "THREAD_COMMENT_REPLY", "THREAD_LIKE", "THREAD_SUBSCRIBED"]);
+export const zNotificationType = z.enum(["ACTIVITY_LIKE", "ACTIVITY_MENTION", "ACTIVITY_MESSAGE", "ACTIVITY_REPLY", "ACTIVITY_REPLY_LIKE", "ACTIVITY_REPLY_SUBSCRIBED", "AIRING", "CHARACTER_SUBMISSION_UPDATE", "FOLLOWING", "FOLLOW_REQUEST", "FOLLOW_REQUEST_ACCEPTED", "MEDIA_DATA_CHANGE", "MEDIA_DELETION", "MEDIA_MERGE", "MEDIA_SUBMISSION_UPDATE", "RELATED_MEDIA_ADDITION", "STAFF_SUBMISSION_UPDATE", "THREAD_COMMENT_LIKE", "THREAD_COMMENT_MENTION", "THREAD_COMMENT_REPLY", "THREAD_LIKE", "THREAD_SUBSCRIBED"]);
 /** Notification type enum */
 export type NotificationType = z.output<typeof zNotificationType>;
 
@@ -174,7 +184,7 @@ export const zThreadSort = z.enum(["CREATED_AT", "CREATED_AT_DESC", "ID", "ID_DE
 export type ThreadSort = z.output<typeof zThreadSort>;
 
 /** User's account privacy setting */
-export const zUserPrivacy = z.enum(["PRIVATE", "PUBLIC", "SEMI_PUBLIC"]);
+export const zUserPrivacy = z.enum(["FOLLOWER_REQUESTS", "PRIVATE", "PUBLIC", "SEMI_PUBLIC"]);
 /** User's account privacy setting */
 export type UserPrivacy = z.output<typeof zUserPrivacy>;
 
@@ -240,6 +250,32 @@ export const zFuzzyDateInput = z.strictObject({
 });
 /** Date object that allows for incomplete date values (fuzzy) */
 export type FuzzyDateInput = z.output<typeof zFuzzyDateInput>;
+
+/** A height (equal min and max), height range, or initial height */
+export const zHeightInput = z.strictObject({
+	/** The height when first introduced, if it changes later. Cannot be combined with min and max. */
+	get initial() {
+		return zHeightValueInput.nullish();
+	},
+	/** The highest height in the range, required with min */
+	get max() {
+		return zHeightValueInput.nullish();
+	},
+	/** The lowest height in the range, required with max */
+	get min() {
+		return zHeightValueInput.nullish();
+	},
+});
+/** A height (equal min and max), height range, or initial height */
+export type HeightInput = z.output<typeof zHeightInput>;
+
+/** A height in centimetres */
+export const zHeightValueInput = z.strictObject({
+	/** Height in centimetres (169.5) */
+	metric: z.number(),
+});
+/** A height in centimetres */
+export type HeightValueInput = z.output<typeof zHeightValueInput>;
 
 export const zListActivityOptionInput = z.strictObject({
 	disabled: z.boolean().nullish(),
@@ -318,12 +354,16 @@ export type StaffNameInput = z.output<typeof zStaffNameInput>;
 export const zActivityReplyTextArgs = z.object({
 	/** Return the string in pre-parsed html instead of markdown */
 	asHtml: z.boolean().nullish(),
+	/** Provide 2 to use the new pre-sanitized HTML with advanced spoilers (labels, inline & nested spoilers) */
+	htmlVersion: z.int32().nullish(),
 });
 export type ActivityReplyTextArgs = z.output<typeof zActivityReplyTextArgs>;
 
 export const zCharacterDescriptionArgs = z.object({
 	/** Return the string in pre-parsed html instead of markdown */
 	asHtml: z.boolean().nullish(),
+	/** Provide 2 to use the new pre-sanitized HTML with advanced spoilers (labels, inline & nested spoilers) */
+	htmlVersion: z.int32().nullish(),
 });
 export type CharacterDescriptionArgs = z.output<typeof zCharacterDescriptionArgs>;
 
@@ -501,6 +541,8 @@ export type InternalPageAiringSchedulesArgs = z.output<typeof zInternalPageAirin
 export const zInternalPageCharacterSubmissionsArgs = z.object({
 	assigneeId: z.int32().nullish(),
 	characterId: z.int32().nullish(),
+	/** Filter by the kind of changes in the submission */
+	filter: zCharacterStaffSubmissionCategory.nullish(),
 	/** The order the results will be returned in */
 	sort: z.union([z.array(z.custom<z.input<typeof zSubmissionSort> | null | undefined>()), z.custom<z.input<typeof zSubmissionSort>>((value) => value != null && !Array.isArray(value)).transform((value): unknown[] => [value])]).pipe(z.array(zSubmissionSort.nullish())).nullish(),
 	/** Filter by the status of the submission */
@@ -762,6 +804,8 @@ export type InternalPageMediaListArgs = z.output<typeof zInternalPageMediaListAr
 
 export const zInternalPageMediaSubmissionsArgs = z.object({
 	assigneeId: z.int32().nullish(),
+	/** Filter by the kind of changes in the submission */
+	filter: zMediaSubmissionCategory.nullish(),
 	mediaId: z.int32().nullish(),
 	/** The order the results will be returned in */
 	sort: z.union([z.array(z.custom<z.input<typeof zSubmissionSort> | null | undefined>()), z.custom<z.input<typeof zSubmissionSort>>((value) => value != null && !Array.isArray(value)).transform((value): unknown[] => [value])]).pipe(z.array(zSubmissionSort.nullish())).nullish(),
@@ -946,6 +990,8 @@ export type InternalPageStaffArgs = z.output<typeof zInternalPageStaffArgs>;
 
 export const zInternalPageStaffSubmissionsArgs = z.object({
 	assigneeId: z.int32().nullish(),
+	/** Filter by the kind of changes in the submission */
+	filter: zCharacterStaffSubmissionCategory.nullish(),
 	/** The order the results will be returned in */
 	sort: z.union([z.array(z.custom<z.input<typeof zSubmissionSort> | null | undefined>()), z.custom<z.input<typeof zSubmissionSort>>((value) => value != null && !Array.isArray(value)).transform((value): unknown[] => [value])]).pipe(z.array(zSubmissionSort.nullish())).nullish(),
 	staffId: z.int32().nullish(),
@@ -1167,8 +1213,28 @@ export type MediaTitleRomajiArgs = z.output<typeof zMediaTitleRomajiArgs>;
 export const zMessageActivityMessageArgs = z.object({
 	/** Return the string in pre-parsed html instead of markdown */
 	asHtml: z.boolean().nullish(),
+	/** Provide 2 to use the new pre-sanitized HTML with advanced spoilers (labels, inline & nested spoilers) */
+	htmlVersion: z.int32().nullish(),
 });
 export type MessageActivityMessageArgs = z.output<typeof zMessageActivityMessageArgs>;
+
+export const zMutationApproveFollowRequestArgs = z.object({
+	/** The id of the user who sent the request */
+	userId: z.int32().nullish(),
+});
+export type MutationApproveFollowRequestArgs = z.output<typeof zMutationApproveFollowRequestArgs>;
+
+export const zMutationCancelFollowRequestArgs = z.object({
+	/** The id of the user the request was sent to */
+	userId: z.int32().nullish(),
+});
+export type MutationCancelFollowRequestArgs = z.output<typeof zMutationCancelFollowRequestArgs>;
+
+export const zMutationDeclineFollowRequestArgs = z.object({
+	/** The id of the user who sent the request */
+	userId: z.int32().nullish(),
+});
+export type MutationDeclineFollowRequestArgs = z.output<typeof zMutationDeclineFollowRequestArgs>;
 
 export const zMutationDeleteActivityArgs = z.object({
 	/** The id of the activity to delete */
@@ -2271,6 +2337,8 @@ export const zQueryLikeArgs = z.object({
 export type QueryLikeArgs = z.output<typeof zQueryLikeArgs>;
 
 export const zQueryMarkdownArgs = z.object({
+	/** Provide 2 to use the new pre-sanitized HTML with advanced spoilers (labels, inline & nested spoilers) */
+	htmlVersion: z.int32().nullish(),
 	/** The markdown to be parsed to html */
 	markdown: z.string(),
 });
@@ -2745,6 +2813,8 @@ export type QueryUserArgs = z.output<typeof zQueryUserArgs>;
 export const zReviewBodyArgs = z.object({
 	/** Return the string in pre-parsed html instead of markdown */
 	asHtml: z.boolean().nullish(),
+	/** Provide 2 to use the new pre-sanitized HTML with advanced spoilers (labels, inline & nested spoilers) */
+	htmlVersion: z.int32().nullish(),
 });
 export type ReviewBodyArgs = z.output<typeof zReviewBodyArgs>;
 
@@ -2833,6 +2903,8 @@ export type StaffCharactersArgs = z.output<typeof zStaffCharactersArgs>;
 export const zStaffDescriptionArgs = z.object({
 	/** Return the string in pre-parsed html instead of markdown */
 	asHtml: z.boolean().nullish(),
+	/** Provide 2 to use the new pre-sanitized HTML with advanced spoilers (labels, inline & nested spoilers) */
+	htmlVersion: z.int32().nullish(),
 });
 export type StaffDescriptionArgs = z.output<typeof zStaffDescriptionArgs>;
 
@@ -2863,24 +2935,32 @@ export type StudioMediaArgs = z.output<typeof zStudioMediaArgs>;
 export const zTextActivityTextArgs = z.object({
 	/** Return the string in pre-parsed html instead of markdown */
 	asHtml: z.boolean().nullish(),
+	/** Provide 2 to use the new pre-sanitized HTML with advanced spoilers (labels, inline & nested spoilers) */
+	htmlVersion: z.int32().nullish(),
 });
 export type TextActivityTextArgs = z.output<typeof zTextActivityTextArgs>;
 
 export const zThreadBodyArgs = z.object({
 	/** Return the string in pre-parsed html instead of markdown */
 	asHtml: z.boolean().nullish(),
+	/** Provide 2 to use the new pre-sanitized HTML with advanced spoilers (labels, inline & nested spoilers) */
+	htmlVersion: z.int32().nullish(),
 });
 export type ThreadBodyArgs = z.output<typeof zThreadBodyArgs>;
 
 export const zThreadCommentCommentArgs = z.object({
 	/** Return the string in pre-parsed html instead of markdown */
 	asHtml: z.boolean().nullish(),
+	/** Provide 2 to use the new pre-sanitized HTML with advanced spoilers (labels, inline & nested spoilers) */
+	htmlVersion: z.int32().nullish(),
 });
 export type ThreadCommentCommentArgs = z.output<typeof zThreadCommentCommentArgs>;
 
 export const zUserAboutArgs = z.object({
 	/** Return the string in pre-parsed html instead of markdown */
 	asHtml: z.boolean().nullish(),
+	/** Provide 2 to use the new pre-sanitized HTML with advanced spoilers (labels, inline & nested spoilers) */
+	htmlVersion: z.int32().nullish(),
 });
 export type UserAboutArgs = z.output<typeof zUserAboutArgs>;
 

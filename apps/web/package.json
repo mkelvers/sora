@@ -15,31 +15,31 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
 	},
 	"dependencies": {
-		"@dicebear/core": "^10.7.0",
-		"@dicebear/styles": "^10.6.0",
+		"@dicebear/core": "^11.2.0",
+		"@dicebear/styles": "^11.2.0",
 		"@fontsource-variable/dm-sans": "^5.3.0",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
 		"embla-carousel": "^8.6.0",
 		"embla-carousel-fade": "8.6.0",
 		"embla-carousel-svelte": "^8.6.0",
-		"hls.js": "^1.7.3",
+		"hls.js": "^1.7.4",
 		"melt": "^0.44.0",
-		"tailwind-merge": "^3.6.0",
-		"zod": "^4.6.5"
+		"tailwind-merge": "^3.7.3",
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@sora/sdk": "workspace:*",
 		"@sora/shared": "workspace:*",
-		"@sveltejs/adapter-node": "^6.0.1",
-		"@sveltejs/kit": "^3.1.1",
-		"@sveltejs/vite-plugin-svelte": "^7.3.0",
-		"@tailwindcss/vite": "^4.3.3",
-		"phosphor-svelte": "^3.1.0",
-		"svelte": "^5.57.2",
-		"svelte-check": "^4.7.6",
-		"tailwindcss": "^4.3.3",
+		"@sveltejs/adapter-node": "^6.0.6",
+		"@sveltejs/kit": "^3.5.0",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"@tailwindcss/vite": "^4.3.5",
+		"phosphor-svelte": "^3.1.1",
+		"svelte": "^5.60.2",
+		"svelte-check": "^4.7.9",
+		"tailwindcss": "^4.3.5",
 		"typescript": "^6.0.3",
-		"vite": "^8.2.2"
+		"vite": "^8.4.1"
 	}
 }

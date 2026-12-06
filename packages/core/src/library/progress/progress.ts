@@ -113,13 +113,11 @@ export const progress = {
 			return [];
 		}
 
-		const [cards, finishedCounts] = await Promise.all([
-			toCards(
-				await db
-					.select()
-					.from(series)
-					.where(inArray(series.id, [...next.keys()])),
-			),
+		const [rows, finishedCounts] = await Promise.all([
+			db
+				.select()
+				.from(series)
+				.where(inArray(series.id, [...next.keys()])),
 			db
 				.select({
 					finished: sql<number>`count(*)::int`,
@@ -137,6 +135,7 @@ export const progress = {
 				.groupBy(episodeProgress.seriesId),
 		]);
 
+		const cards = await toCards(rows);
 		const finished = new Map(finishedCounts.map((row) => [row.seriesId, row.finished]));
 
 		return played.flatMap(({ seriesId, rewatch }) => {

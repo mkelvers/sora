@@ -32,25 +32,25 @@
 	},
 	"dependencies": {
 		"@graphql-typed-document-node/core": "^3.2.0",
-		"@huggingface/transformers": "^4.3.1",
+		"@huggingface/transformers": "^4.3.2",
 		"@pgtyped/parser": "^2.4.2",
 		"@pgtyped/runtime": "^2.4.2",
 		"@sora/shared": "workspace:*",
 		"anime-sdk": "^1.1.0",
-		"better-auth": "^1.7.20",
-		"drizzle-orm": "^0.45.3",
-		"graphile-worker": "^0.18.0",
-		"sharp": "^0.35.5",
-		"zod": "^4.6.5"
+		"better-auth": "^1.7.29",
+		"drizzle-orm": "^0.45.4",
+		"graphile-worker": "^0.18.1",
+		"sharp": "^0.35.6",
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@graphql-codegen/cli": "^7.4.2",
-		"@graphql-codegen/typed-document-node": "^7.1.0",
-		"@graphql-codegen/typescript-operations": "^6.1.7",
+		"@graphql-codegen/cli": "^8.0.0",
+		"@graphql-codegen/typed-document-node": "^8.0.0",
+		"@graphql-codegen/typescript-operations": "^7.0.3",
 		"@nxgt/graphql-codegen-zod": "^0.4.1",
 		"@pgtyped/cli": "^2.4.3",
-		"@types/bun": "^1.4.2",
+		"@types/bun": "^1.4.5",
 		"drizzle-kit": "^0.31.11",
-		"graphql": "^17.0.2"
+		"graphql": "^17.1.0"
 	}
 }

@@ -37,7 +37,8 @@ class Picture {
 
 	get svg() {
 		const options = {
-			animationVariant: "fastest",
+			animation: true,
+			animationSpeed: 4 / 3,
 			seed: this.#seed,
 		} as const;
 

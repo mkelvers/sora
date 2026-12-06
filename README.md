@@ -33,7 +33,7 @@ The web app is one client of a versioned HTTP API. A scheduler keeps the catalog
 
 ## Getting started
 
-Needs [Bun](https://bun.com) 1.4.0+ and Docker.
+Needs [Bun](https://bun.com) 1.4.5+ and Docker.
 
 ```sh
 git clone https://github.com/mkelvers/sora.git

@@ -4,7 +4,7 @@
 # Set by BuildKit to the platform being built; picks the upscale-tools stage.
 ARG TARGETARCH
 
-FROM oven/bun:1.4.0 AS base
+FROM oven/bun:1.4.5 AS base
 WORKDIR /app
 
 # bun install reads bun.lock against every workspace, so each stage that

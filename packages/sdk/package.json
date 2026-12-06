@@ -12,12 +12,12 @@
 		"test": "bun test"
 	},
 	"dependencies": {
-		"@hono/zod-openapi": "^1.6.3",
+		"@hono/zod-openapi": "^1.6.4",
 		"@sora/api": "workspace:*",
 		"@sora/core": "workspace:*",
 		"@sora/shared": "workspace:*"
 	},
 	"devDependencies": {
-		"@types/bun": "^1.4.2"
+		"@types/bun": "^1.4.5"
 	}
 }
