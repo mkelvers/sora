@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { getLibrary } from "$routes/(app)/library.svelte";
 	import { getEpisodes, getTitleProgress } from "$routes/(app)/series/[id]/series.remote";
-	import type { FranchisePart } from "@sora/sdk";
+	import type { Episode as EpisodeData, FranchisePart } from "@sora/sdk";
 
 	import Episode from "./episode.svelte";
 
@@ -31,13 +32,29 @@
 			]),
 		),
 	);
+
+	const library = getLibrary();
+
+	const label = (episode: EpisodeData) => {
+		if (part.episode_count === 1) {
+			return part.title;
+		}
+
+		const concealed = library.hideSpoilers && !played.get(episode.number)?.finished;
+
+		if (episode.title && !concealed) {
+			return episode.title;
+		}
+
+		return `${part.title} E${episode.number}`;
+	};
 </script>
 
 {#each episodes.current ?? [] as episode (episode.number)}
 	<Episode
 		series={part.card}
 		{episode}
-		special={part.episode_count > 1 ? `${part.title} E${episode.number}` : part.title}
+		special={label(episode)}
 		progress={played.get(episode.number)}
 		options={selected === episode.number}
 		onoptions={() => onoptions(episode.number, !!played.get(episode.number)?.finished)}
