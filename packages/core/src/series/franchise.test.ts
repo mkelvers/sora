@@ -324,6 +324,56 @@ describe("Franchise", () => {
 		]);
 	});
 
+	test("lists a side story released after later seasons where it came out", () => {
+		const { parts } = new Franchise(
+			[
+				new Fixture(1, "That Time I Got Reincarnated as a Slime", "TV", "2018-10-02").title,
+				new Fixture(2, "That Time I Got Reincarnated as a Slime Season 2", "TV", "2021-01-12")
+					.title,
+				new Fixture(
+					3,
+					"That Time I Got Reincarnated as a Slime Season 2 Part 2",
+					"TV",
+					"2021-07-06",
+				).title,
+				new Fixture(
+					7,
+					"That Time I Got Reincarnated as a Slime: Visions of Coleus",
+					"OVA",
+					"2023-11-01",
+				).title,
+				new Fixture(4, "That Time I Got Reincarnated as a Slime Season 3", "TV", "2024-04-05")
+					.title,
+			],
+			[
+				[1, 7],
+				[7, 2],
+				[2, 3],
+				[3, 4],
+			],
+		);
+
+		expect(parts.filter((part) => part.role === "season").map((part) => part.title)).toEqual([
+			"Season 1",
+			"Season 2",
+			"Season 2 Part 2",
+			"Visions of Coleus",
+			"Season 3",
+		]);
+	});
+
+	test("keeps sequel order between titles that came out the same day", () => {
+		const { parts } = new Franchise(
+			[
+				new Fixture(2, "Example Season 2", "TV", "2020-01-01").title,
+				new Fixture(1, "Example", "TV", "2020-01-01").title,
+			],
+			[[1, 2]],
+		);
+
+		expect(parts.map((part) => part.title)).toEqual(["Season 1", "Season 2"]);
+	});
+
 	test("leaves a spin-off named after the franchise out of its seasons", () => {
 		const { parts } = new Franchise(
 			[
@@ -427,6 +477,38 @@ describe("Franchise", () => {
 		]);
 		expect(parts[1]?.next_series_id).toBeNull();
 		expect(parts[2]?.next_series_id).toBe("series-4");
+	});
+
+	test("does not join a chain of side stories named after the show to its seasons", () => {
+		const { parts } = new Franchise(
+			[
+				new Fixture(1, "Overlord", "TV", "2015-07-07").title,
+				new Fixture(2, "Overlord: Ple Ple Pleiades", "SPECIAL", "2015-08-04").title,
+				new Fixture(3, "Overlord II", "TV", "2018-01-09").title,
+				new Fixture(4, "Overlord: Ple Ple Pleiades 2", "ONA", "2018-01-09").title,
+				new Fixture(5, "Overlord III", "TV", "2018-07-10").title,
+				new Fixture(6, "Overlord: Ple Ple Pleiades 3", "ONA", "2018-07-10").title,
+			],
+			[
+				[1, 3],
+				[3, 5],
+				[2, 4],
+				[4, 6],
+			],
+			{
+				sideStories: [
+					[1, 2],
+					[3, 4],
+					[5, 6],
+				],
+			},
+		);
+
+		expect(parts.filter((part) => part.role === "season").map((part) => part.title)).toEqual([
+			"Season 1",
+			"II",
+			"III",
+		]);
 	});
 
 	test("does not chain an alternative adaptation as a later season", () => {

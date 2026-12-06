@@ -40,29 +40,6 @@
 		return "";
 	};
 
-	const laterLabel = (part: FranchisePart, started: number | undefined) => {
-		const movie = part.format === "MOVIE";
-		let fallback = " Next Season";
-
-		if (movie) {
-			fallback = " Next Movie";
-		}
-
-		let verb = "Start";
-
-		if (started) {
-			verb = "Continue";
-		}
-
-		const title = `${verb} Watching${seasonNumber(part) || fallback}`;
-
-		if (movie) {
-			return title;
-		}
-
-		return `${title} E${started ?? 1}`;
-	};
-
 	const done = $derived(
 		!!progress?.finished ||
 			(library.status.get(series.id) === "completed" &&
@@ -74,28 +51,41 @@
 		series.seasons.slice(series.seasons.findIndex((part) => part.series_id === series.id) + 1),
 	);
 
+	const missed = $derived.by(() => {
+		if (!done) {
+			return;
+		}
+
+		const part = series.seasons.find((season) => {
+			const status = library.status.get(season.series_id);
+
+			const unwatched =
+				season.role === "season" &&
+				season.series_id !== series.id &&
+				season.episode_count > 0 &&
+				status !== "completed" &&
+				status !== "dropped";
+
+			return unwatched;
+		});
+
+		if (!part) {
+			return;
+		}
+
+		let verb = "watched";
+
+		if (library.resume.has(part.series_id)) {
+			verb = "finished";
+		}
+
+		return {
+			part,
+			verb,
+		};
+	});
+
 	const play = $derived.by(() => {
-		let later: FranchisePart | undefined;
-
-		if (done) {
-			later = following.find(
-				(part) =>
-					part.role === "season" &&
-					part.episode_count > 0 &&
-					library.status.get(part.series_id) !== "completed",
-			);
-		}
-
-		if (later) {
-			const started = library.resume.get(later.series_id)?.episode;
-
-			return {
-				href: `/series/${later.series_id}/watch/${started ?? 1}`,
-				label: laterLabel(later, started),
-				rewatch: false,
-			};
-		}
-
 		const resume = progress?.next?.episode;
 
 		if (!resume && !series.episode_count) {
@@ -170,6 +160,8 @@
 
 		return `Next episode airs ${day} at ${time}`;
 	});
+
+	const notice = $derived(!!(next || missed || announced));
 
 	const rewatch = async (event: MouseEvent) => {
 		event.preventDefault();
@@ -257,6 +249,17 @@
 
 		{#if next}
 			<p class="mt-5 text-sm font-semibold text-[#ece1c2] sm:mt-6 sm:text-base lg:mt-8">{next}</p>
+		{:else if missed}
+			<p class="mt-5 text-sm font-semibold text-[#ece1c2] sm:mt-6 sm:text-base lg:mt-8">
+				You haven't {missed.verb}
+				<a
+					href="/series/{missed.part.series_id}"
+					class="underline underline-offset-2 transition-colors hover:text-foreground"
+				>
+					{missed.part.title}
+				</a>
+				yet.
+			</p>
 		{:else if announced}
 			<p class="mt-5 text-sm font-semibold text-[#ece1c2] sm:mt-6 sm:text-base lg:mt-8">
 				You're caught up. {announced.title} hasn't been released yet.
@@ -267,7 +270,7 @@
 			<p
 				class={cn(
 					"flex items-center justify-center gap-2 text-sm text-foreground sm:justify-start sm:text-base",
-					next || announced ? "mt-6" : "mt-5 sm:mt-10 lg:mt-11",
+					notice ? "mt-6" : "mt-5 sm:mt-10 lg:mt-11",
 				)}
 			>
 				<TrophyIcon size="1.25em" weight="fill" class="shrink-0 text-accent" />
@@ -279,8 +282,8 @@
 			class={cn(
 				"flex flex-wrap items-center justify-center gap-y-1 text-sm text-muted sm:justify-start",
 				series.current_award && "mt-4",
-				!series.current_award && (next || announced) && "mt-6",
-				!series.current_award && !(next || announced) && "mt-5 sm:mt-10 lg:mt-11",
+				!series.current_award && notice && "mt-6",
+				!series.current_award && !notice && "mt-5 sm:mt-10 lg:mt-11",
 			)}
 		>
 			{#if series.audio.length}
