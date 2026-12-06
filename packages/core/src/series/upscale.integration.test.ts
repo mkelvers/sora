@@ -180,7 +180,7 @@ describe("backdrop upscale queue", () => {
 		const running = await jobs();
 		expect(running).toHaveLength(1);
 		expect(running[0]).toMatchObject({
-			attempts: 1,
+			attempts: 3,
 			locked_by: "pool-upscale-test",
 		});
 		await request();
@@ -191,7 +191,7 @@ describe("backdrop upscale queue", () => {
 		await pools.watch().stop();
 		expect(await jobs()).toMatchObject([
 			{
-				attempts: 1,
+				attempts: 3,
 				locked_by: null,
 			},
 		]);
@@ -279,7 +279,7 @@ describe("backdrop upscale queue", () => {
 		await exhaust("injected result write failure");
 		expect(await jobs()).toMatchObject([
 			{
-				attempts: 1,
+				attempts: 3,
 				last_error: expect.stringContaining("injected result write failure"),
 				locked_by: null,
 			},
