@@ -24,7 +24,7 @@ It talks to the [Sora API](../api) through the typed `@sora/sdk`, so a change to
 
 The web app lives in the Sora monorepo as `apps/web` and takes the SDK from its Bun workspace. It needs a running [Sora API](../../README.md#getting-started).
 
-Copy `.env.example` to `.env` in this directory. The local API URL is already filled in; copy `WEB_CLIENT_KEY` from `packages/core/.env` so playback requests use the same key.
+Copy `.env.example` to `.env` in this directory. The local API URL is already filled in; copy `WEB_CLIENT_KEY` from `apps/api/.env` so playback requests use the same key.
 
 `bun run dev` from the repository root starts it together with the API.
 

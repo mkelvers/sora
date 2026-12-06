@@ -41,7 +41,9 @@ cd sora
 bun install
 cp packages/core/.env.example packages/core/.env
 cp apps/web/.env.example apps/web/.env
-# fill in both, then:
+# fill in both, then give the API and scheduler the same settings:
+cp packages/core/.env apps/api/.env
+cp packages/core/.env apps/scheduler/.env
 bun run dev
 ```
 

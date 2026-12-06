@@ -16,7 +16,8 @@
 		"./scheduler": "./src/scheduler/index.ts",
 		"./scheduler/failures": "./src/scheduler/failures.ts",
 		"./models/*": "./src/models/*.ts",
-		"./catalog/browse-query": "./src/catalog/queries/browse-query.ts"
+		"./catalog/browse-query": "./src/catalog/queries/browse-query.ts",
+		"./test/*": "./test/*.ts"
 	},
 	"scripts": {
 		"check": "tsc --noEmit -p .",
@@ -27,8 +28,8 @@
 		"db:migrate": "bun src/database/migrate.ts",
 		"auth:create-account": "bun src/auth/create-account.ts",
 		"stills:embed-labels": "bun src/tmdb/embed-still-labels.ts",
-		"test": "bun test --no-env-file --env-file=../../.env.test --path-ignore-patterns='**/*.integration.test.ts'",
-		"test:integration": "bun test --preload ./test/rollback.ts integration.test"
+		"test": "bun test --no-env-file --preload @sora/core/test/environment --path-ignore-patterns='**/*.integration.test.ts'",
+		"test:integration": "bun test --preload @sora/core/test/rollback integration.test"
 	},
 	"dependencies": {
 		"@graphql-typed-document-node/core": "^3.2.0",

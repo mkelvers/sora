@@ -17,10 +17,14 @@
 			"outputs": [".svelte-kit/output/**", "build/**"]
 		},
 		"check": {
+			"dependsOn": ["transit"],
 			"outputLogs": "errors-only"
 		},
 		"test": {
-			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.env.test"]
+			"dependsOn": ["transit"]
+		},
+		"transit": {
+			"dependsOn": ["^transit"]
 		},
 		"test:integration": {
 			"cache": false
