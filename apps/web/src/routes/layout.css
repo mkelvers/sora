@@ -73,6 +73,7 @@
 :root {
 	color-scheme: dark;
 	scrollbar-color: var(--color-border) transparent;
+	scrollbar-width: none;
 }
 
 @utility min-h-page {
