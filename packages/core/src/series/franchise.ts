@@ -32,6 +32,12 @@ export interface FranchiseOptions {
 	 */
 	spinOffs?: readonly (readonly [number, number])[];
 	/**
+	 * Pairs of a title and one AniList lists as its side story. A chain of side
+	 * stories named after the show, such as Overlord's Ple Ple Pleiades, never
+	 * joins its seasons across a gap (see `Franchise.#joinAcrossGaps`).
+	 */
+	sideStories?: readonly (readonly [number, number])[];
+	/**
 	 * Titles with nothing to watch, such as a film AniKoto does not carry yet.
 	 * They still link the titles around them into one story but are never
 	 * listed, and `next_series_id` skips over them.
@@ -254,7 +260,7 @@ export class Franchise {
 			return continuity.has(title.anilistId) && continues;
 		});
 
-		const { cyclic, seasons } = this.#inStoryOrder(candidates);
+		const { cyclic, seasons } = this.#inWatchOrder(candidates);
 
 		const others = byRelease.filter(
 			(title) => !seasons.includes(title) && !omitted.has(title.anilistId),
@@ -397,13 +403,20 @@ export class Franchise {
 	 * AniList often leaves a gap between eras of one show. A series named after
 	 * the franchise whose own seasons are linked joins the story after the latest
 	 * earlier one, by a link added to the links; a lone spin-off, an alternative
-	 * adaptation, or a recap never does.
+	 * adaptation, a recap, or a chain with a side story of the story in it never
+	 * does.
 	 */
 	#joinAcrossGaps(selected: FranchiseTitle, apart: ReadonlySet<number>) {
 		const byRelease = this.#byRelease;
 		const links = this.#links;
+		const sideStories = this.#options.sideStories ?? [];
 		const base = new Name(selected.title).plain;
 		const joined = Franchise.#component(links, selected.anilistId);
+
+		const sideChain = (title: FranchiseTitle) =>
+			Franchise.#component(links, title.anilistId)
+				.values()
+				.some((id) => sideStories.some(([parent, child]) => child === id && joined.has(parent)));
 
 		for (const title of byRelease) {
 			const separate =
@@ -411,7 +424,8 @@ export class Franchise {
 				apart.has(title.anilistId) ||
 				!links.some(([left, right]) => left === title.anilistId || right === title.anilistId) ||
 				!Franchise.#isSeason(title) ||
-				new Name(new Name(title.title).plain).without(base) === null;
+				new Name(new Name(title.title).plain).without(base) === null ||
+				sideChain(title);
 
 			if (separate) {
 				continue;
@@ -565,12 +579,17 @@ export class Franchise {
 	}
 
 	/**
-	 * `candidates` with each after the titles it is a sequel of, in the order
-	 * given otherwise. Malformed cyclic metadata can still be browsed, but is
-	 * reported as `cyclic` so it is never auto-continued.
+	 * `candidates` in the order they came out, titles out the same day each
+	 * after the titles it is a sequel of. Release order, not AniList's sequel
+	 * links, because a side story made years later is set in the story's past
+	 * but written for viewers of every season before it: AniList puts Slime's
+	 * Visions of Coleus (2023) between Season 1 and Season 2 (2021), though it
+	 * introduces characters Season 2 Part 2 first shows. Malformed cyclic
+	 * metadata can still be browsed, but is reported as `cyclic` so it is
+	 * never auto-continued.
 	 */
-	#inStoryOrder(candidates: readonly FranchiseTitle[]) {
-		const seasons: FranchiseTitle[] = [];
+	#inWatchOrder(candidates: readonly FranchiseTitle[]) {
+		const story: FranchiseTitle[] = [];
 		const pending = [...candidates];
 		let cyclic = false;
 
@@ -590,8 +609,12 @@ export class Franchise {
 				taken = 0;
 			}
 
-			seasons.push(...pending.splice(taken, 1));
+			story.push(...pending.splice(taken, 1));
 		}
+
+		const seasons = story.toSorted((left, right) =>
+			(left.startDate ?? "9999").localeCompare(right.startDate ?? "9999"),
+		);
 
 		return {
 			cyclic,

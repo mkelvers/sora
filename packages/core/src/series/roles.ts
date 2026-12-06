@@ -44,6 +44,7 @@ class MainPath {
 	static readonly #sideStoryRelations = new Set<MediaRelation>(["SIDE_STORY", "PARENT"]);
 	static readonly #spinOffRelations = new Set<MediaRelation>(["SPIN_OFF", "CHARACTER"]);
 	static readonly #recapRelations = new Set<MediaRelation>(["SUMMARY", "COMPILATION"]);
+	static readonly #showFormats = new Set<RoleTitle["format"]>(["TV", "TV_SHORT", "ONA"]);
 
 	readonly #relations: readonly RoleRelation[];
 	readonly #main: ReadonlySet<number>;
@@ -59,6 +60,9 @@ class MainPath {
 
 		/** Total runtime, in minutes, under which an unconnected title is a clip. */
 		const minimumRuntimeMinutes = 5;
+
+		/** The most episodes a series beside the story has and still counts as a special. */
+		const specialEpisodeLimit = 2;
 
 		const relations = this.#relations;
 		const main = this.#main;
@@ -139,6 +143,16 @@ class MainPath {
 			return "spin_off";
 		}
 
+		// A whole series beside the story, such as Naruto's Rock Lee & His Ninja
+		// Pals or Overlord's Ple Ple Pleiades, is a show of its own, however
+		// AniList relates it; a two-episode one is a special.
+		const isShow =
+			MainPath.#showFormats.has(title.format) && title.episodeCount > specialEpisodeLimit;
+
+		if (isShow) {
+			return "spin_off";
+		}
+
 		return "extra";
 	}
 }
@@ -158,8 +172,9 @@ class MainPath {
  * 5. Anything else, linked or not, is `noise` unless it has a real runtime and
  *    is rated or watched enough. A runtime AniList does not give is not held
  *    against the title. What passes is a `spin_off` when it shares only the
- *    world or characters, and otherwise an `extra`. How the main story lists
- *    the title decides this over how the title lists the main story.
+ *    world or characters, or is a TV or web series of more than two episodes,
+ *    and otherwise an `extra`. How the main story lists the title decides
+ *    this over how the title lists the main story.
  */
 export const classify = (
 	titles: readonly RoleTitle[],

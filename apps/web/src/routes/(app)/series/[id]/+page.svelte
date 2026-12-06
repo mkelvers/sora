@@ -119,8 +119,12 @@
 			return "Movie";
 		}
 
-		if (part.episode_count) {
-			return episodes(part.episode_count);
+		const listed = series.specials
+			.filter((special) => special.season_id === part.series_id)
+			.reduce((total, special) => total + special.episode_count, part.episode_count);
+
+		if (listed) {
+			return episodes(listed);
 		}
 
 		return "Coming soon";
