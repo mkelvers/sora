@@ -1,3 +1,4 @@
+import { navigating } from "$app/state";
 import type { HandleClientError } from "@sveltejs/kit/hooks";
 import { z } from "zod";
 
@@ -5,6 +6,18 @@ import { z } from "zod";
 z.config({ jitless: true });
 
 export const handleError: HandleClientError = (caught) => {
+	if (caught.kind === "unknown" || caught.error.status >= 500) {
+		console.error(
+			"[Sora] Browser error",
+			{
+				navigation: navigating.type,
+				path: caught.event.url.pathname,
+				route: caught.event.route.id,
+			},
+			caught.error,
+		);
+	}
+
 	if (caught.kind === "unknown") {
 		return;
 	}

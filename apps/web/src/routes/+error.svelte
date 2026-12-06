@@ -23,8 +23,9 @@
 		{:else}
 			<EmptyState
 				mascot={mascots.lost}
-				title="Something went wrong on our end."
-				hint="Give it a moment and try again."
+				title={`Error ${page.status}`}
+				hint="Reload this page to try again."
+				retry
 			/>
 		{/if}
 	</div>
