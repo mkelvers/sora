@@ -60,13 +60,11 @@
 
 <div
 	class={cn(
-		"bg-canvas px-5 text-foreground sm:px-10 lg:px-16 hero:px-20",
+		"bg-canvas px-5 text-foreground [--title:9.25rem] sm:px-10 sm:[--title:6.75rem] lg:px-16 hero:px-20",
 		arranging ? "flex h-page flex-col pb-8" : "min-h-page pb-16",
 	)}
 >
-	<header
-		class="sticky top-14 z-10 flex items-center gap-2 bg-canvas pt-8 pb-6 max-sm:-mt-12 max-sm:pt-20 sm:pt-10"
-	>
+	<header class="sticky top-14 z-10 flex h-(--title) items-end gap-2 bg-canvas pb-6 max-sm:-mt-12">
 		<Button
 			href="/series/{series.id}"
 			variant="icon"
@@ -75,7 +73,7 @@
 		>
 			<CaretLeftIcon size="1.5rem" weight="bold" />
 		</Button>
-		<h1 class="text-2xl font-bold">Artwork</h1>
+		<h1 class="text-2xl leading-11 font-bold">Artwork</h1>
 	</header>
 
 	<Tabs
@@ -88,7 +86,7 @@
 			}
 		}
 		label="Image type"
-		class="sticky top-51 z-10 bg-canvas sm:top-43"
+		class="sticky top-[calc(3.5rem+var(--title))] z-10 bg-canvas"
 		panelClass={arranging ? "flex min-h-0 flex-1 flex-col" : undefined}
 	>
 		{#snippet actions()}
@@ -152,7 +150,7 @@
 			{:else}
 				<div class="mt-8 grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-12">
 					<aside
-						class="grid content-start gap-6 lg:sticky lg:top-63 lg:max-h-[calc(100dvh-17rem)] lg:scrollbar-thin lg:self-start lg:overflow-y-auto"
+						class="grid content-start gap-6 lg:sticky lg:top-[calc(8.5rem+var(--title))] lg:max-h-[calc(100dvh-10rem-var(--title))] lg:scrollbar-thin lg:self-start lg:overflow-y-auto"
 					>
 						{#if media.type === "logo" && series.logo_url}
 							<Button variant="ghost" class="justify-self-start" onclick={() => (sizing = true)}>
