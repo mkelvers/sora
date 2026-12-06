@@ -19,10 +19,25 @@
 		}
 
 		const { promise, resolve } = Promise.withResolvers<undefined>();
-		document.startViewTransition(async () => {
+
+		const transition = document.startViewTransition(() => {
 			resolve(undefined);
-			await navigation.complete;
+
+			return navigation.complete.catch(() => transition.skipTransition());
 		});
+
+		// The browser rejects ready when an animation is skipped.
+		void (async () => {
+			try {
+				await transition.ready;
+			} catch (error) {
+				if (error instanceof DOMException && error.name === "AbortError") {
+					return;
+				}
+
+				console.warn("[Sora] Page transition could not start", error);
+			}
+		})();
 
 		return promise;
 	});

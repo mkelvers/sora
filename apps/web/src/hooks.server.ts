@@ -159,10 +159,21 @@ export const handle: Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-export const handleError: HandleServerError = ({ error: thrown }) => {
-	if (thrown instanceof SoraError) {
+export const handleError: HandleServerError = (caught) => {
+	if (caught.kind === "unknown" || caught.error.status >= 500) {
+		console.error(
+			"[Sora] Server error",
+			{
+				remote: caught.event.isRemoteRequest,
+				route: caught.event.route.id,
+			},
+			caught.error,
+		);
+	}
+
+	if (caught.error instanceof SoraError) {
 		return {
-			message: thrown.message,
+			message: caught.error.message,
 		};
 	}
 };
