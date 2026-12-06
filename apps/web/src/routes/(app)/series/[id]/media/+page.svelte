@@ -60,11 +60,11 @@
 
 <div
 	class={cn(
-		"bg-canvas px-5 pt-8 text-foreground sm:px-10 sm:pt-10 lg:px-16 hero:px-20",
+		"bg-canvas px-5 pt-4 text-foreground sm:px-10 sm:pt-6 lg:px-16 hero:px-20",
 		arranging ? "flex h-page flex-col pb-8" : "min-h-page pb-16",
 	)}
 >
-	<header class="flex items-center gap-2">
+	<header class="sticky top-14 z-10 flex items-center gap-2 bg-canvas pt-4 pb-6">
 		<Button
 			href="/series/{series.id}"
 			variant="icon"
@@ -86,7 +86,7 @@
 			}
 		}
 		label="Image type"
-		class="mt-6"
+		class="sticky top-35 z-10 bg-canvas"
 		panelClass={arranging ? "flex min-h-0 flex-1 flex-col" : undefined}
 	>
 		{#snippet actions()}
@@ -150,7 +150,7 @@
 			{:else}
 				<div class="mt-8 grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-12">
 					<aside
-						class="grid content-start gap-6 lg:sticky lg:top-22 lg:max-h-[calc(100dvh-7rem)] lg:scrollbar-thin lg:self-start lg:overflow-y-auto"
+						class="grid content-start gap-6 lg:sticky lg:top-55 lg:max-h-[calc(100dvh-15rem)] lg:scrollbar-thin lg:self-start lg:overflow-y-auto"
 					>
 						{#if media.type === "logo" && series.logo_url}
 							<Button variant="ghost" class="justify-self-start" onclick={() => (sizing = true)}>
