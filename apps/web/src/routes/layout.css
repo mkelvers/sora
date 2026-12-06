@@ -72,29 +72,8 @@
 
 :root {
 	color-scheme: dark;
-}
-
-body {
 	scrollbar-color: var(--color-border) transparent;
-}
-
-@supports not selector(::-webkit-scrollbar) {
-	:root {
-		scrollbar-color: var(--color-border) transparent;
-	}
-}
-
-:root::-webkit-scrollbar {
-	width: 0.75rem;
-}
-
-:root::-webkit-scrollbar-track {
-	background: linear-gradient(var(--color-raised) 3.5rem, transparent 3.5rem);
-}
-
-:root::-webkit-scrollbar-thumb {
-	border: 0.1875rem solid transparent;
-	background: var(--color-border) padding-box;
+	scrollbar-width: none;
 }
 
 @utility min-h-page {
