@@ -1,3 +1,4 @@
 #!/bin/sh
 set -e
+bun audit --audit-level=high
 TURBO_SCM_BASE=origin/main bun run test --affected --output-logs=errors-only
