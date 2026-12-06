@@ -219,6 +219,74 @@ describe("classify", () => {
 		expect(roles.get(80)).toBe("extra");
 	});
 
+	test("sets a whole series that is not on the main path apart as a spin-off", () => {
+		const roles = classify(
+			[
+				indigo,
+				new Fixture(100, "TV", { episodeCount: 51 }).title,
+				new Fixture(101, "TV_SHORT", { episodeCount: 13 }).title,
+				new Fixture(102, "ONA", { episodeCount: 3 }).title,
+				new Fixture(103, "TV", { episodeCount: 2 }).title,
+				new Fixture(104, "OVA", { episodeCount: 6 }).title,
+			],
+			[
+				{
+					from: 100,
+					to: 1,
+					type: "PARENT",
+				},
+				{
+					from: 1,
+					to: 100,
+					type: "OTHER",
+				},
+				{
+					from: 1,
+					to: 101,
+					type: "SIDE_STORY",
+				},
+				{
+					from: 102,
+					to: 1,
+					type: "PARENT",
+				},
+				{
+					from: 1,
+					to: 103,
+					type: "SIDE_STORY",
+				},
+				{
+					from: 1,
+					to: 104,
+					type: "SIDE_STORY",
+				},
+			],
+			main,
+		);
+
+		expect(roles.get(100)).toBe("spin_off");
+		expect(roles.get(101)).toBe("spin_off");
+		expect(roles.get(102)).toBe("spin_off");
+		expect(roles.get(103)).toBe("extra");
+		expect(roles.get(104)).toBe("extra");
+	});
+
+	test("keeps a sequel series an extra, as it continues the story", () => {
+		const roles = classify(
+			[indigo, new Fixture(105, "TV", { episodeCount: 12 }).title],
+			[
+				{
+					from: 1,
+					to: 105,
+					type: "SEQUEL",
+				},
+			],
+			main,
+		);
+
+		expect(roles.get(105)).toBe("extra");
+	});
+
 	test("keeps a spin-off that lists its original as its parent", () => {
 		const roles = classify(
 			[indigo, new Fixture(90, "TV", { episodeCount: 13 }).title],

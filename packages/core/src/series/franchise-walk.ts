@@ -36,6 +36,92 @@ export class FranchiseWalk {
 		);
 	}
 
+	/**
+	 * The entries that are side stories of two TV or web shows that are not one
+	 * story, such as Lupin the 3rd vs. Cat's Eye: AniList lists such a crossover
+	 * as a side story of each show, and following it would merge the two
+	 * franchises. Two shows are one story when anything else the walk follows
+	 * links them, as a sequel links Naruto and Naruto: Shippuden, which ROAD OF
+	 * NARUTO is a side story of.
+	 */
+	static #showCrossovers(rows: readonly IFranchiseRelationsResult[]) {
+		/** Each side story's parents that are shows, with the TMDB show each is of. */
+		const showsOf = new Map<number, Map<number, string>>();
+
+		for (const row of rows) {
+			let child = row.to;
+			let parent = row.from;
+			let show = row.fromShow;
+
+			if (row.relation === "PARENT") {
+				child = row.from;
+				parent = row.to;
+				show = row.toShow;
+			}
+
+			const isParentLink = row.relation === "PARENT" || row.relation === "SIDE_STORY";
+
+			if (!isParentLink || show === null) {
+				continue;
+			}
+
+			const shows = showsOf.get(child) ?? new Map<number, string>();
+			shows.set(parent, show);
+			showsOf.set(child, shows);
+		}
+
+		const candidates = new Set(
+			showsOf
+				.entries()
+				.filter(([, shows]) => new Set(shows.values()).size > 1)
+				.map(([child]) => child),
+		);
+
+		const leader = new Map<number, number>();
+
+		const find = (id: number): number => {
+			const next = leader.get(id);
+
+			if (next === undefined || next === id) {
+				return id;
+			}
+
+			const top = find(next);
+			leader.set(id, top);
+
+			return top;
+		};
+
+		for (const row of rows) {
+			const isFollowed =
+				row.relation !== "OTHER" &&
+				row.relation !== "SPIN_OFF" &&
+				!row.remake &&
+				!FranchiseWalk.#isUnrelated(row.from, row.to);
+
+			const throughCandidate = candidates.has(row.from) || candidates.has(row.to);
+
+			if (!isFollowed || throughCandidate) {
+				continue;
+			}
+
+			const left = find(row.from);
+			const right = find(row.to);
+
+			if (left !== right) {
+				leader.set(left, right);
+			}
+		}
+
+		return new Set(
+			candidates.values().filter((child) => {
+				const parents = showsOf.get(child)?.keys() ?? [];
+
+				return new Set(parents.map(find)).size > 1;
+			}),
+		);
+	}
+
 	/** The entry a relation leads to from its `source`, and when it started; one never started sorts last. */
 	static #leadOf(relation: IFranchiseRelationsResult) {
 		if (relation.source === relation.from) {
@@ -80,7 +166,9 @@ export class FranchiseWalk {
 	 * `OTHER` to each franchise they join, and following them would merge the
 	 * franchises. A one-off special that lists another as `OTHER` while the other
 	 * lists it as something else, such as `PARENT`, is a crossover and counts as
-	 * `OTHER` from both; a title in a sequel chain listing `OTHER` does not.
+	 * `OTHER` from both; a title in a sequel chain listing `OTHER` does not. A
+	 * side story of two shows that are not one story counts as `OTHER` too (see
+	 * {@link FranchiseWalk.#showCrossovers}), unless the walk starts from it.
 	 *
 	 * The walk goes one step of relations at a time, so a closer entry is always
 	 * reached first. Sequels and prequels are always followed, so a long-running
@@ -126,6 +214,7 @@ export class FranchiseWalk {
 		);
 
 		const relationsOf = Map.groupBy(rows, (row) => row.source);
+		const showCrossovers = FranchiseWalk.#showCrossovers(rows);
 		const reached = new Set([anilistId]);
 		const outsiders = new Set<number>();
 		/** Entries reached only from another story, not followed through yet. */
@@ -145,7 +234,26 @@ export class FranchiseWalk {
 
 			const rawEdges = followed
 				.flatMap((id) => relationsOf.get(id) ?? [])
-				.filter(({ from, to }) => !FranchiseWalk.#isUnrelated(from, to));
+				.flatMap((edge) => {
+					if (FranchiseWalk.#isUnrelated(edge.from, edge.to)) {
+						return [];
+					}
+
+					const crossover = [edge.from, edge.to].find(
+						(id) => id !== anilistId && showCrossovers.has(id),
+					);
+
+					if (crossover === undefined) {
+						return [edge];
+					}
+
+					return [
+						{
+							...edge,
+							relation: "OTHER",
+						},
+					];
+				});
 
 			const crossovers = new Set(
 				rawEdges

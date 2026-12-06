@@ -71,6 +71,10 @@ select
 	related.anilist_id as "to!",
 	lister.start_date as "fromStartDate",
 	target.start_date as "toStartDate",
+	-- The TMDB show each side is a TV or web series of, if it is one, so the
+	-- walk can tell a crossover of two shows from a side story of one.
+	case when lister.kind = 'tv' then lister.key end as "fromShow",
+	case when target.kind = 'tv' then target.key end as "toShow",
 	-- Whether the entry listing the other as OTHER has sequels of its own: if
 	-- so, it is part of a story, not a crossover.
 	related.relation = 'OTHER' and (

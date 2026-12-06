@@ -88,6 +88,44 @@ const titles: {
 		key: "tv:-98",
 		startDate: "2022-01-01",
 	},
+	// Two shows of their own and a crossover special that is a side story of both.
+	{
+		anilistId: -9401,
+		format: "TV",
+		key: "tv:-99",
+		startDate: "1971-10-24",
+	},
+	{
+		anilistId: -9402,
+		format: "TV",
+		key: "tv:-100",
+		startDate: "1983-07-11",
+	},
+	{
+		anilistId: -9403,
+		format: "SPECIAL",
+		key: "tv:-101",
+		startDate: "2023-01-27",
+	},
+	// A show and its sequel on another TMDB show, and a special that is a side story of both.
+	{
+		anilistId: -9501,
+		format: "TV",
+		key: "tv:-102",
+		startDate: "2002-10-03",
+	},
+	{
+		anilistId: -9502,
+		format: "TV",
+		key: "tv:-103",
+		startDate: "2007-02-15",
+	},
+	{
+		anilistId: -9503,
+		format: "SPECIAL",
+		key: "tv:-104",
+		startDate: "2011-07-23",
+	},
 ];
 
 describe("FranchiseWalk", () => {
@@ -139,6 +177,15 @@ describe("FranchiseWalk", () => {
 					[-9301, "PARENT", -9302],
 					[-9302, "OTHER", -9301],
 					[-9302, "SIDE_STORY", -9303],
+					[-9401, "SIDE_STORY", -9403],
+					[-9402, "SIDE_STORY", -9403],
+					[-9403, "PARENT", -9401],
+					[-9403, "PARENT", -9402],
+					[-9501, "SEQUEL", -9502],
+					[-9502, "PREQUEL", -9501],
+					[-9501, "SIDE_STORY", -9503],
+					[-9503, "PARENT", -9501],
+					[-9503, "PARENT", -9502],
 				] satisfies [number, MediaRelation, number][]
 			).map(([from, relation, to], position) => ({
 				anilistId: to,
@@ -177,6 +224,22 @@ describe("FranchiseWalk", () => {
 			apart: new Set([-9201]),
 			crossovers: new Set(),
 			ids: [-9201],
+		});
+	});
+
+	test("does not follow a crossover into the other show", async () => {
+		expect(await new FranchiseWalk(-9401).reach()).toEqual({
+			apart: new Set(),
+			crossovers: new Set([-9403]),
+			ids: [-9403],
+		});
+	});
+
+	test("follows a side story of two shows that are one story", async () => {
+		expect(await new FranchiseWalk(-9503).reach()).toEqual({
+			apart: new Set(),
+			crossovers: new Set(),
+			ids: [-9501, -9502],
 		});
 	});
 

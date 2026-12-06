@@ -120,7 +120,7 @@ export const FranchisePartSchema = z.object({
 	}),
 	role: z.enum(["season", "special", "extra", "spin_off", "alternative"]).meta({
 		description:
-			"`season`: main story entries, including sequel films and longer specials. `special`: a short special or OVA that continues a season and is watched as part of it, named by `season_id`. `extra`: films, OVAs, and specials that sit inside the story or are worth watching on their own. `spin_off`: stories of their own that share the world or characters. `alternative`: another adaptation or recap, listed when explicitly selected, and the first title of a remake of the story or of the original it remakes, such as Ranma ½ (2024) and Ranma ½ (1989), which are shows of their own.",
+			"`season`: main story entries, including sequel films and longer specials. `special`: a short special or OVA that continues a season and is watched as part of it, named by `season_id`. `extra`: films, OVAs, and specials that sit inside the story or are worth watching on their own. `spin_off`: stories of their own that share the world or characters, and TV or web series of more than two episodes beside the story, such as Naruto's Rock Lee & His Ninja Pals. `alternative`: another adaptation or recap, listed when explicitly selected, and the first title of a remake of the story or of the original it remakes, such as Ranma ½ (2024) and Ranma ½ (1989), which are shows of their own.",
 	}),
 	season_id: z.string().nullable().meta({
 		description: "For a `special`, the season it belongs to; otherwise null.",

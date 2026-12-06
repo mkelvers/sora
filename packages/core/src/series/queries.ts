@@ -150,7 +150,7 @@ class Title {
 			),
 		];
 
-		const [cards, relations, ratings] = await Promise.all([
+		const [cards, relations, searched] = await Promise.all([
 			toCards(entries, [row.id]),
 			db
 				.select({
@@ -169,6 +169,7 @@ class Title {
 			db
 				.select({
 					anilistId: animeSearch.anilistId,
+					duration: animeSearch.duration,
 					popularity: animeSearch.popularity,
 					score: animeSearch.averageScore,
 				})
@@ -226,6 +227,17 @@ class Title {
 				apart: [...apart],
 				crossovers: [...crossovers],
 				currentId: row.anilistId,
+				sideStories: relations.flatMap(({ from, to, relation }) => {
+					if (relation === "SIDE_STORY") {
+						return [[from, to] as const];
+					}
+
+					if (relation === "PARENT") {
+						return [[to, from] as const];
+					}
+
+					return [];
+				}),
 				spinOffs: relations
 					.filter(({ relation }) => relation === "SPIN_OFF")
 					.map(({ from, to }) => [from, to] as const),
@@ -241,7 +253,7 @@ class Title {
 		);
 
 		const anilistIdOf = new Map(entries.map((title) => [title.id, title.anilistId]));
-		const ratingOf = new Map(ratings.map((rating) => [rating.anilistId, rating]));
+		const searchOf = new Map(searched.map((entry) => [entry.anilistId, entry]));
 
 		const roles = classify(
 			parts.flatMap((part) => {
@@ -250,11 +262,11 @@ class Title {
 				return [
 					{
 						anilistId,
-						durationMinutes: null,
+						durationMinutes: searchOf.get(anilistId)?.duration ?? null,
 						episodeCount: part.episode_count,
 						format: part.format,
-						popularity: ratingOf.get(anilistId)?.popularity ?? null,
-						score: ratingOf.get(anilistId)?.score ?? null,
+						popularity: searchOf.get(anilistId)?.popularity ?? null,
+						score: searchOf.get(anilistId)?.score ?? null,
 					},
 				];
 			}),
