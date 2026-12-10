@@ -241,8 +241,8 @@ export const animeScheduleRelease = pgTable(
 
 /**
  * How a sub's English subtitles move onto one dub's timeline so each cue
- * shows while the dub says it, found by matching the cues to the speech in
- * the dub's audio; see `retimeCues`. Keyed by what identifies the pair of
+ * shows while the dub says it, found by matching the cues to the dub's own
+ * AI transcript of its speech; see `retimeCues`. Keyed by what identifies the pair of
  * encodes, since stream URLs expire but their paths do not.
  *
  * A row with null `shifts` records that the dub's speech does not match

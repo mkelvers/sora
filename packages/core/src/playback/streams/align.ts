@@ -120,3 +120,22 @@ export const shiftTime = (shifts: TimelineShift[], time: number) => {
 
 	return time;
 };
+
+/**
+ * The shifts that map the target timeline of `shifts` back onto its source,
+ * such as a dub's onto its sub's. Each piece starts where its source piece
+ * lands.
+ */
+export const invertShifts = (shifts: TimelineShift[]): TimelineShift[] =>
+	shifts.map(({ from, offset }, index) => {
+		let start = 0;
+
+		if (index !== 0) {
+			start = from + offset;
+		}
+
+		return {
+			from: start,
+			offset: -offset,
+		};
+	});

@@ -11,8 +11,7 @@ import { parseInput } from "../payload";
 
 /**
  * Times the sub's subtitles to when the dub's characters speak, from the
- * dub's own AI transcript or by transcribing its audio, and stores where
- * each cue goes; see `hearDub`. Playback uses it from then on. A dub that
+ * dub's own AI transcript, and stores where each cue goes; see `hearDub`. Playback uses it from then on. A dub that
  * does not speak the sub's script is recorded as such and tried again in a
  * week.
  */

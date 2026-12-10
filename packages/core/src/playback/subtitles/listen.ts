@@ -1,7 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-
 import { sequence } from "@sora/shared";
 
 import { isServedSubtitle } from "../providers/registry";
@@ -9,30 +5,32 @@ import { readSubtitle } from "../proxy/proxy";
 import { mirrorsFor } from "../proxy/upstream";
 import { subAndDub, timelineShifts } from "../streams/resolve";
 import { isGeneratedSubtitle } from "../streams/subtitle-kind";
-import { subtitleKinds } from "../streams/subtitle-kinds";
-import { extract, SubtitleRefinementError } from "./audio";
+import { readTracks } from "../streams/subtitle-tracks";
 import { retimeCues } from "./refine";
 import type { Refinement } from "./refine";
-import { transcribe, transcriptWords } from "./speech";
+import { transcriptWords } from "./speech";
 import { refinementKey } from "./store";
 import { readCues } from "./vtt";
 
+/** The episode's sub and dub, or the dub's transcript, could not be read to retime its subtitles. */
+export class SubtitleRefinementError extends Error {
+	constructor(message: string, options?: ErrorOptions) {
+		super(message, options);
+		this.name = "SubtitleRefinementError";
+	}
+}
+
 /**
- * Listens to an episode's dub and finds when each line of the sub's English
- * subtitles is said; see {@link retimeCues}.
- *
- * A dub with its own English AI transcript, as some of AniKoto's have, is
- * read from that, which takes a moment. Any other dub's audio is downloaded
- * and transcribed, which takes minutes of a processor and needs
- * `SUBTITLE_ALIGNMENT_PYTHON`.
+ * Finds when each line of the sub's English subtitles is said in an
+ * episode's dub, from the dub's own English AI transcript, as some of
+ * AniKoto's dubs carry; see {@link retimeCues}.
  *
  * @param key - What {@link refinementKey} gave the pair of encodes the request
  *   was made for. The pair may have changed since, such as when a provider
  *   went down, and then nothing is stored under it.
  * @returns `null` when the dub's speech does not match the sub's script.
  * @throws {SubtitleRefinementError} when the episode cannot be streamed
- *   in both versions right now, or a dub without a transcript cannot be read
- *   or transcribed.
+ *   in both versions right now, or its dub has no transcript to read.
  */
 export const hearDub = async (
 	request: {
@@ -58,32 +56,20 @@ export const hearDub = async (
 		throw new SubtitleRefinementError("The streams changed since the request");
 	}
 
-	const kinds = await subtitleKinds(sub);
-
-	const tracks = sub
-		.flatMap((video) =>
-			video.subtitles
-				.filter(
-					(track) =>
-						isServedSubtitle(track) && track.format === "vtt" && !isGeneratedSubtitle(track.label),
-				)
-				.map((track) => ({
-					track,
-					video,
-				})),
-		)
-		.filter(({ track }) => (kinds.get(track.url) ?? "dialogue") === "dialogue");
+	const read = await readTracks(sub);
 
 	/** The cues of the sub's English dialogue track a person wrote, or none when it has no such track. */
-	const dialogue = await sequence.first(tracks, async ({ track, video }) => {
-		const content = await readSubtitle(track.url, video.headers, mirrorsFor(track.url, video.url));
-
-		if (!content) {
-			return;
-		}
-
-		return readCues(content);
-	});
+	const dialogue = sub
+		.flatMap((video) => video.subtitles)
+		.filter(
+			(track) =>
+				isServedSubtitle(track) &&
+				track.format === "vtt" &&
+				!isGeneratedSubtitle(track.label) &&
+				(read.get(track.url)?.kind ?? "dialogue") === "dialogue",
+		)
+		.map((track) => read.get(track.url)?.cues)
+		.find(Boolean);
 
 	const cues = dialogue ?? [];
 
@@ -120,21 +106,9 @@ export const hearDub = async (
 		}),
 	]);
 
-	if (transcript) {
-		return retimeCues(cues, transcriptWords(transcript), picture);
+	if (!transcript) {
+		throw new SubtitleRefinementError("The dub has no transcript to read");
 	}
 
-	const directory = await mkdtemp(path.join(tmpdir(), "sora-dub-"));
-
-	try {
-		const audio = path.join(directory, "audio.wav");
-		await extract(dubVideo.url, dubVideo.headers, audio);
-
-		return retimeCues(cues, await transcribe(audio), picture);
-	} finally {
-		await rm(directory, {
-			force: true,
-			recursive: true,
-		});
-	}
+	return retimeCues(cues, transcriptWords(transcript), picture);
 };

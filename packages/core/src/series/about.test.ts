@@ -54,9 +54,9 @@ describe("About", () => {
 	test("lists subtitles English first, then by name, once each", () => {
 		expect(
 			new Sources({
-				subtitles: ["es-419", "pt-BR", "en", "ar", "es", "xx-unknown-tag-1"],
+				subtitles: ["es-419", "pt-BR", "en", "ar", "es", "pt", "xx-unknown-tag-1"],
 			}).about.subtitle_languages,
-		).toEqual(["English", "Arabic", "Brazilian Portuguese", "Latin American Spanish", "Spanish"]);
+		).toEqual(["English", "Arabic", "Latin American Spanish", "Portuguese", "Spanish"]);
 	});
 
 	test("words the awards a season was given oldest first, a year's nominations before its wins", () => {

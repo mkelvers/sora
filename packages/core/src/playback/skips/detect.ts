@@ -1,10 +1,10 @@
 import { attempt, defined, second } from "@sora/shared";
 
 import type { ProviderVideo } from "../providers/provider";
-import { mediaPlaylist, readWithRetries } from "../subtitles/audio";
 import { fingerprint, locateSong } from "./fingerprint";
 import type { Fingerprint, SongMatch } from "./fingerprint";
 import { Samples } from "./samples";
+import { mediaPlaylist, readWithRetries } from "./segments";
 import type { SkipDetection } from "./store";
 import type { ThemeSong } from "./themes";
 

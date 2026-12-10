@@ -2,7 +2,7 @@ import type { Anime } from "../catalog/models/anime";
 import type { AgeRating } from "../database/schema/playback";
 import type { TitleAward } from "../database/schema/series";
 import type { ContentLanguage } from "../models/series";
-import { LanguageTag } from "../playback/streams/subtitle-languages";
+import { LanguageTag } from "../playback/streams/language-tag";
 
 /** What a title's about section is made of, as stored. */
 export interface AboutSources {

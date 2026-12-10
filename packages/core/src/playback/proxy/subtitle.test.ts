@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { Script } from "../streams/script.fixture";
 import { cleanWebVtt, paceWebVtt, retimeWebVtt } from "./subtitle";
 
 const vtt = `WEBVTT
@@ -549,18 +550,26 @@ test("cleanWebVtt counts a sign whose bold is left unclosed or nested as a sign"
 <b>Run</b>, he said.`);
 });
 
-test("cleanWebVtt leaves the dialogue of a track bold throughout at the bottom", () => {
+test("cleanWebVtt leaves the dialogue of a track bold throughout at the bottom, in plain text, as That Time I Got Reincarnated as a Slime season 4's dub carries it", () => {
+	// Four minutes of steady dialogue, every line in bold.
+	const script = new Script();
+	expect(cleanWebVtt(script.file(script.onSub, (line) => `<b>${line}</b>`))).toBe(
+		script.file(script.onSub),
+	);
+});
+
+test("cleanWebVtt keeps the bold of a track of signs alone, as forced tracks are", () => {
 	const content = `WEBVTT
 
-00:00:01.000 --> 00:00:03.000
-<b>Right now, as long as the two of us
-are together, we can fight.</b>
+00:00:30.640 --> 00:00:34.570
+<b>- 1700 Years Ago, Lubelius Outskirts -</b>
 
-00:00:03.500 --> 00:00:05.000
-<b>Right, Langris?</b>
+00:02:59.700 --> 00:03:00.950
+<b>That Time I Got Reincarnated as a Slime
+Season 4</b>
 
-00:00:05.500 --> 00:00:07.000
-<b>Right, Langris.</b>`;
+00:12:05.370 --> 00:12:09.540
+<b>Episode 88: Gran, the Hero of Dawn</b>`;
 
 	expect(cleanWebVtt(content)).toBe(content);
 });

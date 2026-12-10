@@ -1,5 +1,6 @@
 import { createDecipheriv } from "node:crypto";
 
+import { defined } from "@sora/shared";
 import type { HttpClient } from "anime-sdk";
 import { z } from "zod";
 
@@ -127,6 +128,31 @@ export class Embed {
 			});
 		}
 
+		const subtitles = (body.tracks ?? []).flatMap((track) => {
+			// Other kinds, such as `thumbnails`, are no subtitles.
+			const subtitle = track.kind === "captions" || track.kind === "subtitles";
+
+			if (!subtitle || !track.label) {
+				return [];
+			}
+
+			let trackFormat: "vtt" | "srt" = "srt";
+
+			if (track.file.endsWith(".vtt")) {
+				trackFormat = "vtt";
+			}
+
+			return [
+				{
+					format: trackFormat,
+					label: track.label,
+					url: track.file,
+				},
+			];
+		});
+
+		const languages = Label.languages(subtitles.map((track) => track.label));
+
 		let format: "hls" | "mp4" = "mp4";
 
 		if (new URL(file).pathname.endsWith(".m3u8")) {
@@ -143,26 +169,10 @@ export class Embed {
 						Referer: mediaReferer,
 					},
 					quality: "auto",
-					subtitles: (body.tracks ?? []).flatMap((track) => {
-						if (track.kind !== "captions" || !track.label) {
-							return [];
-						}
-
-						let trackFormat: "vtt" | "srt" = "srt";
-
-						if (track.file.endsWith(".vtt")) {
-							trackFormat = "vtt";
-						}
-
-						return [
-							{
-								format: trackFormat,
-								label: track.label,
-								language: new Label(track.label).language,
-								url: track.file,
-							},
-						];
-					}),
+					subtitles: subtitles.map((track, index) => ({
+						...track,
+						language: defined(languages[index]),
+					})),
 					url: file,
 				},
 			],

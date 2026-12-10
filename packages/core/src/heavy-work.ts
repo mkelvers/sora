@@ -51,9 +51,8 @@ export const mustWait = (reading: PowerReading | null, waiting: boolean) => {
 
 /**
  * Runs commands that keep the processors or the graphics card busy for
- * minutes, such as transcribing a dub or upscaling a backdrop (about 20 W on
- * the homelab's graphics card), only while the machine's power
- * can carry them. On a laptop whose charger delivers less than such a command
+ * minutes, such as upscaling a backdrop (about 20 W on the homelab's
+ * graphics card), only while the machine's power can carry them. On a laptop whose charger delivers less than such a command
  * draws, the battery makes up the rest until it is empty and the machine
  * dies. So a command waits to start, and pauses while it runs, whenever
  * {@link mustWait} says so; a paused command keeps its progress and goes on

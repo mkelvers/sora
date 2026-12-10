@@ -6,7 +6,7 @@ import { Line } from "./line";
 import type { Token } from "./line";
 import type { Cue } from "./vtt";
 
-/** One word of speech found in the dub's audio, in seconds on the dub's timeline. */
+/** One word the dub says, as its transcript times it, in seconds on the dub's timeline. */
 export interface SpokenWord {
 	text: string;
 	start: number;
@@ -702,7 +702,7 @@ class Matching {
  * speech to match, such as a sign, is left to the offset.
  *
  * @param cues - The sub's English dialogue cues, in order.
- * @param words - Speech found in the dub's audio, in order.
+ * @param words - What the dub says, in order.
  * @param picture - How the encodes' picture aligns, when it could be told.
  * @returns `null` when too few cues match the speech for the dub to be the
  *   same script.
