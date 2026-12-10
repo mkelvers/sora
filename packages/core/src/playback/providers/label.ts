@@ -1,18 +1,58 @@
-import { labelToBcp47 } from "anime-sdk";
-
-/** The label MegaPlay gives a subtitle track, such as `Portuguese (- Portuguese(Brazil))`. */
+/**
+ * The label a provider gives a subtitle track, such as `Portuguese (- Português (Brasil))`
+ * or `Spanish (Spanish - [ToonsHub] (Latin America))`.
+ */
 export class Label {
-	/** BCP 47 region subtags for the regions MegaPlay names in subtitle labels. */
-	static readonly #regions = new Map<string, string>(
-		Object.entries({
-			brazil: "BR",
+	/** Language subtags by their English name, such as `swedish` → `sv`, lowercased without accents. */
+	static readonly #languages = Label.#names("language", [
+		...Array.from({
+			length: 26 * 26,
+		}).map((_, index) => String.fromCodePoint(97 + Math.floor(index / 26), 97 + (index % 26))),
+		// Languages with no two-letter code that providers label tracks in.
+		"fil",
+	]);
+
+	/**
+	 * Region and script subtags by the names labels give them: English region
+	 * names, such as `brazil` → `BR`, and the native spellings, adjectives and
+	 * short forms seen in labels.
+	 */
+	static readonly #places = new Map([
+		...Label.#names("region", [
+			...Array.from({
+				length: 26 * 26,
+			}).map((_, index) => String.fromCodePoint(65 + Math.floor(index / 26), 65 + (index % 26))),
+			"419",
+		]),
+		...Object.entries({
+			brasil: "BR",
+			brazilian: "BR",
+			canadian: "CA",
+			castellano: "ES",
+			castilian: "ES",
 			espana: "ES",
-			"latin america": "419",
-			mexico: "MX",
-			portugal: "PT",
+			la: "419",
+			latam: "419",
+			"latin american": "419",
+			latino: "419",
+			latinoamerica: "419",
+			mexican: "MX",
 			simplified: "Hans",
-			spain: "ES",
 			traditional: "Hant",
+			简体中文: "Hans",
+			繁體中文: "Hant",
+		}),
+	]);
+
+	/**
+	 * The region `European` means for a language, as in `Spanish (- European)`,
+	 * which tells Spain's Spanish from Latin America's.
+	 */
+	static readonly #european = new Map(
+		Object.entries({
+			es: "ES",
+			fr: "FR",
+			pt: "PT",
 		}),
 	);
 
@@ -22,40 +62,113 @@ export class Label {
 		this.#text = text;
 	}
 
+	/** The region codes Intl knows, such as `BR`, which some labels give in brackets. */
+	static readonly #regionCodes = new Set(Label.#places.values());
+
+	/** Lowercased, without accents, with every run of other characters than letters as one space. */
+	static #fold(text: string) {
+		return text
+			.normalize("NFD")
+			.replaceAll(/\p{M}/gu, "")
+			.toLowerCase()
+			.replaceAll(/[^\p{L}\d]+/gu, " ")
+			.trim();
+	}
+
 	/**
-	 * The track's BCP 47 tag.
-	 *
-	 * MegaPlay names regional variants as `Portuguese (- Portuguese(Brazil))`,
-	 * which `labelToBcp47` does not know and would cut to `po`. The language part
-	 * goes through `labelToBcp47`; a known region is added as its subtag, and an
-	 * unknown one is dropped, leaving the plain language. Other notes after the
-	 * language, such as `German (German - (Forced))` or `English 2`, are dropped
-	 * too.
+	 * Each code's English name, folded, mapped to the code. Retired region codes
+	 * share names with current ones: those Intl replaces, such as `DD` with
+	 * `DE`, are left out, and of the others, such as `SU` and `RU`, the first in
+	 * alphabetical order is kept, which in every such pair is the current one.
 	 */
-	get language() {
-		const label = this.#text;
+	static #names(type: "language" | "region", codes: string[]) {
+		const names = new Intl.DisplayNames(["en"], {
+			fallback: "none",
+			type,
+		});
 
-		const regional = /^(?<language>.+?)\s*\(\s*-\s*.*\((?<region>[^()]+)\)\s*\)$/u.exec(
-			label.trim(),
-		);
+		const codesByName = new Map<string, string>();
 
-		if (!regional?.[1] || !regional[2]) {
-			return labelToBcp47(
-				label
-					.replace(/\s*\(.*$/u, "")
-					.replace(/\s+\d+$/u, "")
-					.trim(),
-			);
+		for (const code of codes.toSorted()) {
+			const name = names.of(code);
+
+			const retired =
+				type === "region" && Intl.getCanonicalLocales(`und-${code}`)[0] !== `und-${code}`;
+
+			if (!name || retired) {
+				continue;
+			}
+
+			const folded = Label.#fold(name);
+
+			if (!codesByName.has(folded)) {
+				codesByName.set(folded, code);
+			}
 		}
 
-		const language = labelToBcp47(regional[1]);
+		return codesByName;
+	}
 
-		const region = Label.#regions.get(
-			regional[2].trim().toLowerCase().normalize("NFD").replaceAll(/\p{M}/gu, ""),
-		);
+	/**
+	 * The track's BCP 47 tag, such as `pt-BR`, or `und` when its language is
+	 * not named.
+	 *
+	 * The label starts with the language's English name, or, where a provider
+	 * cut its start off, names it among its notes, as in
+	 * `CR ASS) Filipino – Filipino (PH) fil`. What follows the name, in whatever
+	 * form, can name a region or script: `(- Português (Brasil))`,
+	 * `(Spanish - [ToonsHub] (Latin America))`, `(- Español (LA))`,
+	 * `(- Simplified)`, `– 简体中文`, or, after a native name, the code of a
+	 * country the language is spoken in, as in `– Português (BR)`. The first one named is added as its subtag. Other
+	 * notes, such as `(Forced)`, `[CR]` or a number, are not part of the tag.
+	 */
+	get language() {
+		const text = this.#text.trim();
 
-		if (region) {
-			return `${language}-${region}`;
+		/** The language's name: everything before a bracket, a dash or a number. */
+		const name = /^[^([\-\d–]+/u.exec(text)?.[0] ?? "";
+		let language = Label.#languages.get(Label.#fold(name));
+		let words = Label.#fold(text.slice(name.length)).split(" ");
+
+		if (!language) {
+			const named = words.findIndex((word) => Label.#languages.has(word));
+			language = Label.#languages.get(words[named] ?? "");
+			words = words.slice(named + 1);
+		}
+
+		if (!language) {
+			return "und";
+		}
+
+		for (const [index] of words.entries()) {
+			// Longer names first, so `latin american` is not read as `latin`.
+			for (const length of [3, 2, 1]) {
+				const phrase = words.slice(index, index + length).join(" ");
+
+				let place = Label.#places.get(phrase);
+
+				if (phrase === "european") {
+					place = Label.#european.get(language);
+				}
+
+				if (place) {
+					return `${language}-${place}`;
+				}
+			}
+		}
+
+		// Only after a native name, as Crunchyroll's labels give it, and only for
+		// a country the language is spoken in: `(AI)` and `(CC)` are notes, not
+		// Anguilla and the Cocos Islands.
+		const code = /–[^()]*\((?<code>[A-Z]{2})\)/u.exec(text)?.groups?.code;
+
+		const spoken =
+			code !== undefined &&
+			Label.#regionCodes.has(code) &&
+			new Intl.Locale(`und-${code}`).maximize().language === language;
+
+		if (spoken) {
+			return `${language}-${code}`;
 		}
 
 		return language;

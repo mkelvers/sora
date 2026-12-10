@@ -1,5 +1,6 @@
 import { shiftTime } from "../streams/align";
 import type { TimelineShift } from "../streams/align";
+import { classifySubtitle } from "../streams/subtitle-kind";
 import type { CueAnchor } from "../subtitles/refine";
 import { readTiming, splitBlocks, writeTiming } from "../subtitles/vtt";
 import { Anchors } from "./anchors";
@@ -39,6 +40,8 @@ interface CleanBlock {
  *   skill name on screen while a character announces it.
  * - Every other sign without a position of its own goes to the top, so it
  *   never stacks onto dialogue at the bottom.
+ * - Dialogue bold throughout, which marks no signs, loses the bold that
+ *   would set every line in it.
  *
  * A sign is a cue bold throughout, in a track whose bold marks signs (see
  * {@link CueText.marksSigns}).
@@ -123,9 +126,22 @@ export const cleanWebVtt = (content: string) => {
 		return [];
 	});
 
+	// Dialogue set in bold throughout, as some dubs carry it, is bold for no
+	// reason. A track of signs alone, as forced tracks are, keeps the bold that
+	// styles its signs.
+	const boldDialogue = !marksSigns && classifySubtitle(content) === "dialogue";
+
 	return blocks
 		.flatMap(({ block, cue }) => {
-			if (!cue || !isSign(cue.text)) {
+			if (!cue) {
+				return [block];
+			}
+
+			if (boldDialogue && cue.text.sign) {
+				return [block.replaceAll(/<\/?b>/gu, "")];
+			}
+
+			if (!isSign(cue.text)) {
 				return [block];
 			}
 

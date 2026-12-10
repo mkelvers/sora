@@ -7,6 +7,7 @@ import { UnknownEpisodeError, PlaybackUnavailableError } from "../../errors";
 import type { SkipSegment } from "../../models/playback";
 import type { ContentLanguage } from "../../models/series";
 import type { EpisodeVersion } from "../episodes/versions";
+import { Label } from "../providers/label";
 import type { ProviderStream, ProviderVideo, StreamProvider } from "../providers/provider";
 import { master } from "../proxy/playlist.fixture";
 import { StreamUpstreamError } from "../proxy/upstream-error";
@@ -18,6 +19,7 @@ import { Encode } from "./align.fixture";
 import { streams } from "./resolve";
 import type { PlaybackDependencies } from "./resolve";
 import { dub, sub } from "./resolve.fixture";
+import { Script } from "./script.fixture";
 
 /** A provider stand-in that lists episode 3 and streams the languages it has. */
 interface FakeProvider {
@@ -61,6 +63,12 @@ const timelines = new Map<string, number[]>();
 /** Video lengths `streamTimeline` hands out, by playlist URL; unknown when missing. */
 const durations = new Map<string, number>();
 
+/** WebVTT files `readSubtitle` hands out, by subtitle URL; unreadable when missing. */
+const subtitleFiles = new Map<string, string>();
+
+/** The script subtitle files in these tests show. */
+const script = new Script();
+
 /** What `getSkipDetections` finds, by video key. */
 const detections = new Map<string, StoredSkipDetection>();
 
@@ -87,6 +95,9 @@ const options = {
 class Fake {
 	/** The versions the stored episode lists offer, for `watchable`. */
 	offered: EpisodeVersion[] = [];
+
+	/** The subtitle languages `recordSubtitleLanguages` was last asked to store. */
+	recordedLanguages: readonly string[] = [];
 
 	/** The providers resolving asks, filled in place by {@link Fake.use}. */
 	readonly providers: StreamProvider[] = [];
@@ -154,7 +165,12 @@ class Fake {
 				url,
 			});
 		},
-		recordSubtitleLanguages: async () => {},
+		readSubtitle: (url) => Promise.resolve(subtitleFiles.get(url) ?? null),
+		recordSubtitleLanguages: (_seriesId, languages) => {
+			this.recordedLanguages = languages;
+
+			return Promise.resolve();
+		},
 		requestRefinement: (payload) => {
 			refinementRequests.push(payload.key);
 
@@ -247,8 +263,8 @@ class Fake {
 							subtitles.push({
 								format: "vtt",
 								label,
-								language: "en",
-								url: `https://${provider.id}.example/${encodeURIComponent(label)}.vtt`,
+								language: new Label(label).language,
+								url: `https://${provider.id}.example/${language}/${encodeURIComponent(label)}.vtt`,
 							});
 						}
 
@@ -300,6 +316,8 @@ beforeEach(() => {
 	fake.offered = [];
 	timelines.clear();
 	durations.clear();
+	subtitleFiles.clear();
+	fake.recordedLanguages = [];
 	detections.clear();
 	detectionRequests.length = 0;
 	refinements.clear();
@@ -1101,7 +1119,7 @@ describe("streams.resolve", () => {
 				"captions",
 				false,
 				true,
-				`https://anikoto.example/${encodeURIComponent("English (English Closed Captions [CR])")}.vtt`,
+				`https://anikoto.example/dub/${encodeURIComponent("English (English Closed Captions [CR])")}.vtt`,
 			],
 			["English", null, false, false, 'https://anikoto.example/en.vtt@[{"from":0,"offset":2}]'],
 			[
@@ -1109,21 +1127,21 @@ describe("streams.resolve", () => {
 				null,
 				true,
 				false,
-				`https://anikoto.example/${encodeURIComponent("English (AI)")}.vtt`,
+				`https://anikoto.example/dub/${encodeURIComponent("English (AI)")}.vtt`,
 			],
 			[
 				"English (AI, Alternate)",
 				null,
 				true,
 				false,
-				`https://anikoto.example/${encodeURIComponent("English (AI)")}.vtt@[{"from":0,"offset":2}]`,
+				`https://anikoto.example/sub/${encodeURIComponent("English (AI)")}.vtt@[{"from":0,"offset":2}]`,
 			],
 			[
 				"English (Signs)",
 				"signs",
 				false,
 				false,
-				`https://anikoto.example/${encodeURIComponent("English (English Signs [CR])")}.vtt`,
+				`https://anikoto.example/dub/${encodeURIComponent("English (English Signs [CR])")}.vtt`,
 			],
 		]);
 		expect(subbed?.subtitles.map((track) => [track.label, track.default])).toEqual([
@@ -1161,9 +1179,253 @@ describe("streams.resolve", () => {
 				"English (AI)",
 				true,
 				true,
-				`https://sora.example/v1/streams/token:https://anikoto.example/${encodeURIComponent("English (AI)")}.vtt`,
+				`https://sora.example/v1/streams/token:https://anikoto.example/dub/${encodeURIComponent("English (AI)")}.vtt`,
 			],
 		]);
+	});
+
+	test("serves a dub every language its tracks have, moved onto it, and the sub the languages only the dub has, when the encodes are as long but do not align, as for That Time I Got Reincarnated as a Slime season 4 episode 16", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: [
+						"English",
+						"English (Forced)",
+						"Arabic",
+						"Spanish (Latin America)",
+						"Spanish (Spain)",
+					],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+
+		// The dub is cut every 4.004 s, so it has no boundaries at scene cuts to align by.
+		timelines.set("https://anikoto.example/sub.m3u8", new Encode(1).boundaries);
+		timelines.set(
+			"https://anikoto.example/dub.m3u8",
+			Array.from(
+				{
+					length: 360,
+				},
+				(_, index) => index * 4.004,
+			),
+		);
+		durations.set("https://anikoto.example/sub.m3u8", 1439.94);
+		durations.set("https://anikoto.example/dub.m3u8", 1439.94);
+
+		// The dub's English is the sub's, set in bold.
+		subtitleFiles.set("https://anikoto.example/en.vtt", script.file(script.onSub));
+		subtitleFiles.set(
+			"https://anikoto.example/dub/English.vtt",
+			script.file(script.onSub, (line) => `<b>${line}</b>`),
+		);
+
+		const playback = await streams.resolve(request, options, dependencies);
+		const [dubbed, subbed] = playback.media;
+		const lineUp = '@[{"from":0,"offset":0}]';
+
+		expect(
+			dubbed?.subtitles.map((track) => [
+				track.label,
+				track.language,
+				track.default,
+				decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+			]),
+		).toEqual([
+			["English", "en", true, `https://anikoto.example/en.vtt${lineUp}`],
+			[
+				"English (Signs)",
+				"en",
+				false,
+				`https://anikoto.example/dub/${encodeURIComponent("English (Forced)")}.vtt`,
+			],
+			["Arabic", "ar", false, `https://anikoto.example/dub/Arabic.vtt${lineUp}`],
+			[
+				"Spanish (Latin America)",
+				"es-419",
+				false,
+				`https://anikoto.example/dub/${encodeURIComponent("Spanish (Latin America)")}.vtt${lineUp}`,
+			],
+			[
+				"Spanish (Spain)",
+				"es-ES",
+				false,
+				`https://anikoto.example/dub/${encodeURIComponent("Spanish (Spain)")}.vtt${lineUp}`,
+			],
+		]);
+		expect(
+			subbed?.subtitles.map((track) => [
+				track.label,
+				decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+			]),
+		).toEqual([
+			["English", "https://anikoto.example/en.vtt"],
+			["Arabic", "https://anikoto.example/dub/Arabic.vtt"],
+			["Portuguese", "https://anikoto.example/pt.vtt"],
+			[
+				"Spanish (Latin America)",
+				`https://anikoto.example/dub/${encodeURIComponent("Spanish (Latin America)")}.vtt`,
+			],
+			[
+				"Spanish (Spain)",
+				`https://anikoto.example/dub/${encodeURIComponent("Spanish (Spain)")}.vtt`,
+			],
+		]);
+		expect(fake.recordedLanguages.toSorted()).toEqual(["ar", "en", "es-419", "es-ES", "pt"]);
+	});
+
+	test("moves a dub's copies of the sub's tracks by the dub's shift, as for Baraou no Souretsu episode 23, whose dub starts 11 s later", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["English", "German"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+		const subTimeline = new Encode(1).boundaries;
+		timelines.set("https://anikoto.example/sub.m3u8", subTimeline);
+		timelines.set(
+			"https://anikoto.example/dub.m3u8",
+			subTimeline.map((time) => time + 11),
+		);
+		subtitleFiles.set("https://anikoto.example/en.vtt", script.file(script.onSub));
+		subtitleFiles.set("https://anikoto.example/dub/English.vtt", script.file(script.onSub));
+
+		const playback = await streams.resolve(request, options, dependencies);
+		const [dubbed, subbed] = playback.media;
+		const later = '@[{"from":0,"offset":11}]';
+
+		expect(
+			dubbed?.subtitles.map((track) =>
+				decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+			),
+		).toEqual([
+			`https://anikoto.example/en.vtt${later}`,
+			`https://anikoto.example/dub/German.vtt${later}`,
+		]);
+		expect(
+			subbed?.subtitles.map((track) =>
+				decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+			),
+		).toEqual([
+			"https://anikoto.example/en.vtt",
+			"https://anikoto.example/dub/German.vtt",
+			"https://anikoto.example/pt.vtt",
+		]);
+	});
+
+	test("serves a dub's tracks timed to the dub as they are, before the sub's, and moves them back onto the sub, as for Kaiju No. 8 episode 11", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["English", "German"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+		const subTimeline = new Encode(1).boundaries;
+		timelines.set("https://anikoto.example/sub.m3u8", subTimeline);
+		timelines.set(
+			"https://anikoto.example/dub.m3u8",
+			subTimeline.map((time) => time + 5),
+		);
+		subtitleFiles.set("https://anikoto.example/en.vtt", script.file(script.onSub));
+
+		// Timed by hand to the dub's picture, each line within half a second of it.
+		subtitleFiles.set(
+			"https://anikoto.example/dub/English.vtt",
+			script.file((index) => script.onSub(index) + 5 + (index % 2) * 0.4),
+		);
+
+		const playback = await streams.resolve(request, options, dependencies);
+		const [dubbed, subbed] = playback.media;
+
+		expect(
+			dubbed?.subtitles.map((track) => [
+				track.label,
+				track.default,
+				decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+			]),
+		).toEqual([
+			["English", true, "https://anikoto.example/dub/English.vtt"],
+			["German", false, "https://anikoto.example/dub/German.vtt"],
+		]);
+		expect(
+			subbed?.subtitles.map((track) =>
+				decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+			),
+		).toEqual([
+			"https://anikoto.example/en.vtt",
+			'https://anikoto.example/dub/German.vtt@[{"from":0,"offset":-5}]',
+			"https://anikoto.example/pt.vtt",
+		]);
+	});
+
+	test("leaves a dub's dialogue out of the dub when its encode neither aligns with the sub's nor is as long, but gives the sub the languages only the dub has", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["English", "Arabic"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+		timelines.set("https://anikoto.example/sub.m3u8", new Encode(1).boundaries);
+		timelines.set("https://anikoto.example/dub.m3u8", new Encode(2).boundaries);
+		durations.set("https://anikoto.example/sub.m3u8", 1422.1);
+		durations.set("https://anikoto.example/dub.m3u8", 1433.2);
+		subtitleFiles.set("https://anikoto.example/en.vtt", script.file(script.onSub));
+		subtitleFiles.set("https://anikoto.example/dub/English.vtt", script.file(script.onSub));
+
+		const playback = await streams.resolve(request, options, dependencies);
+		const [dubbed, subbed] = playback.media;
+
+		expect(dubbed?.subtitles).toEqual([]);
+		expect(subbed?.subtitles.map((track) => track.label)).toEqual([
+			"English",
+			"Arabic",
+			"Portuguese",
+		]);
+	});
+
+	test("leaves out a dub's tracks nothing tells the timing of when the encodes do not line up", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["Arabic"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+		const subTimeline = new Encode(1).boundaries;
+		timelines.set("https://anikoto.example/sub.m3u8", subTimeline);
+		timelines.set(
+			"https://anikoto.example/dub.m3u8",
+			subTimeline.map((time) => time + 7),
+		);
+
+		const playback = await streams.resolve(request, options, dependencies);
+		const [dubbed, subbed] = playback.media;
+
+		expect(dubbed?.subtitles.map((track) => track.label)).toEqual(["English"]);
+		expect(subbed?.subtitles.map((track) => track.label)).toEqual(["English", "Portuguese"]);
 	});
 
 	test("gives a dub no subtitles when its encode does not align with the sub's", async () => {

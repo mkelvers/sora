@@ -9,7 +9,7 @@ import { readSubtitle } from "../proxy/proxy";
 import { mirrorsFor } from "../proxy/upstream";
 import { subAndDub, timelineShifts } from "../streams/resolve";
 import { isGeneratedSubtitle } from "../streams/subtitle-kind";
-import { subtitleKinds } from "../streams/subtitle-kinds";
+import { readTracks } from "../streams/subtitle-tracks";
 import { extract, SubtitleRefinementError } from "./audio";
 import { retimeCues } from "./refine";
 import type { Refinement } from "./refine";
@@ -58,32 +58,20 @@ export const hearDub = async (
 		throw new SubtitleRefinementError("The streams changed since the request");
 	}
 
-	const kinds = await subtitleKinds(sub);
-
-	const tracks = sub
-		.flatMap((video) =>
-			video.subtitles
-				.filter(
-					(track) =>
-						isServedSubtitle(track) && track.format === "vtt" && !isGeneratedSubtitle(track.label),
-				)
-				.map((track) => ({
-					track,
-					video,
-				})),
-		)
-		.filter(({ track }) => (kinds.get(track.url) ?? "dialogue") === "dialogue");
+	const read = await readTracks(sub);
 
 	/** The cues of the sub's English dialogue track a person wrote, or none when it has no such track. */
-	const dialogue = await sequence.first(tracks, async ({ track, video }) => {
-		const content = await readSubtitle(track.url, video.headers, mirrorsFor(track.url, video.url));
-
-		if (!content) {
-			return;
-		}
-
-		return readCues(content);
-	});
+	const dialogue = sub
+		.flatMap((video) => video.subtitles)
+		.filter(
+			(track) =>
+				isServedSubtitle(track) &&
+				track.format === "vtt" &&
+				!isGeneratedSubtitle(track.label) &&
+				(read.get(track.url)?.kind ?? "dialogue") === "dialogue",
+		)
+		.map((track) => read.get(track.url)?.cues)
+		.find(Boolean);
 
 	const cues = dialogue ?? [];
 

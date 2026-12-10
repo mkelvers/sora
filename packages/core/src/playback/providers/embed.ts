@@ -144,7 +144,10 @@ export class Embed {
 					},
 					quality: "auto",
 					subtitles: (body.tracks ?? []).flatMap((track) => {
-						if (track.kind !== "captions" || !track.label) {
+						// Other kinds, such as `thumbnails`, are no subtitles.
+						const subtitle = track.kind === "captions" || track.kind === "subtitles";
+
+						if (!subtitle || !track.label) {
 							return [];
 						}
 
