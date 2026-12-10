@@ -56,6 +56,36 @@ export class Label {
 		}),
 	);
 
+	/**
+	 * The two regions a language's tracks come in. A list that gives one of
+	 * them by name and leaves its other track of that language plain means the
+	 * other region with it: Crunchyroll pairs `Spanish` with
+	 * `Spanish (Latin America)` for Spain's, Netflix pairs `Spanish` with
+	 * `Spanish (European)` for Latin America's, and both pair `Portuguese` with
+	 * a Brazilian one for Portugal's. French is left out: lists mix French
+	 * from several sources, where a plain one is not the other region's.
+	 */
+	static readonly #variants = new Map(
+		Object.entries({
+			es: ["ES", "419"],
+			pt: ["BR", "PT"],
+		}),
+	);
+
+	/** Names English gives regional forms of a language, such as `Canadian French`; none for `French (Cocos Islands)`. */
+	static readonly #dialects = new Intl.DisplayNames(["en"], {
+		fallback: "none",
+		languageDisplay: "dialect",
+		type: "language",
+	});
+
+	/** Names English gives a language with its region in brackets, such as `French (Canada)`. */
+	static readonly #standard = new Intl.DisplayNames(["en"], {
+		fallback: "none",
+		languageDisplay: "standard",
+		type: "language",
+	});
+
 	readonly #text: string;
 
 	constructor(text: string) {
@@ -158,19 +188,54 @@ export class Label {
 		}
 
 		// Only after a native name, as Crunchyroll's labels give it, and only for
-		// a country the language is spoken in: `(AI)` and `(CC)` are notes, not
-		// Anguilla and the Cocos Islands.
+		// a country the language is spoken in: its main language there, as for
+		// `(FR)`, or a regional form of it, as for `(CA)` after French.
+		// `(AI)` and `(CC)` are notes, not Anguilla and the Cocos Islands.
 		const code = /–[^()]*\((?<code>[A-Z]{2})\)/u.exec(text)?.groups?.code;
 
-		const spoken =
-			code !== undefined &&
-			Label.#regionCodes.has(code) &&
-			new Intl.Locale(`und-${code}`).maximize().language === language;
+		if (code === undefined || !Label.#regionCodes.has(code)) {
+			return language;
+		}
 
-		if (spoken) {
-			return `${language}-${code}`;
+		const tag = `${language}-${code}`;
+		const main = new Intl.Locale(`und-${code}`).maximize().language === language;
+		const dialect = Label.#dialects.of(tag);
+		const regional = dialect !== undefined && dialect !== Label.#standard.of(tag);
+
+		if (main || regional) {
+			return tag;
 		}
 
 		return language;
+	}
+
+	/**
+	 * Each label's {@link Label.language}, read with the others a provider
+	 * lists for the same video. A track left plain next to one of its
+	 * language's two regions is the other region's; see {@link Label.#variants}.
+	 * Only one plain track is read so: two plain ones, such as from different
+	 * sources, may be either.
+	 */
+	static languages(labels: readonly string[]) {
+		const tags = labels.map((label) => new Label(label).language);
+
+		for (const [language, regions] of Label.#variants) {
+			const plain = tags.filter((tag) => tag === language);
+			const named = new Set(tags.filter((tag) => tag.startsWith(`${language}-`)));
+			const [region] = [...named].map((tag) => tag.slice(language.length + 1));
+			const other = regions.find((candidate) => candidate !== region);
+
+			/** One plain track beside tracks that all name the same one of the two regions. */
+			const paired =
+				plain.length === 1 && named.size === 1 && region !== undefined && regions.includes(region);
+
+			if (!paired || !other) {
+				continue;
+			}
+
+			tags[tags.indexOf(language)] = `${language}-${other}`;
+		}
+
+		return tags;
 	}
 }

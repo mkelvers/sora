@@ -287,8 +287,8 @@ export interface RefineSubtitlesPayload {
 
 /**
  * Asks for a dub to be listened to, unless that is already queued. Jobs run
- * one at a time in their own queue and behind everything else, since each
- * downloads and transcribes a whole episode, and give up after a few tries.
+ * one at a time in their own queue and behind everything else, and give up
+ * after a few tries.
  */
 export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
 	await db.execute(sql`

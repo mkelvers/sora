@@ -1444,7 +1444,7 @@ describe("streams.resolve", () => {
 		expect(playback.media[0]?.subtitles).toEqual([]);
 	});
 
-	test("asks for a dub with its own AI transcript to be listened to, which reads the transcript, without a configured transcriber", async () => {
+	test("asks for a dub with its own AI transcript to be listened to", async () => {
 		fake.use([
 			{
 				extraSubtitles: {
@@ -1463,7 +1463,7 @@ describe("streams.resolve", () => {
 		]);
 	});
 
-	test("does not ask for a dub without a transcript to be listened to when no transcriber is configured", async () => {
+	test("does not ask for a dub without a transcript to be listened to", async () => {
 		fake.use([
 			{
 				id: "anikoto",

@@ -5,7 +5,6 @@ import { attempt, second, defined, sequence } from "@sora/shared";
 import { z } from "zod";
 
 import { catalog } from "../../catalog/queries/anime";
-import { config } from "../../config";
 import { UnknownEpisodeError, InvalidInputError, PlaybackUnavailableError } from "../../errors";
 import type { ProviderAttempt } from "../../errors";
 import type { PlaybackMedia, PlaybackSubtitle, SkipSegment } from "../../models/playback";
@@ -946,9 +945,9 @@ class Resolution {
 	/**
 	 * What listening to the dub found for this pair of encodes, and asks the
 	 * scheduler to listen when nothing has been found yet, or a failed try is
-	 * old enough to repeat. The scheduler can listen when it may transcribe
-	 * audio, or when the dub carries its own AI transcript, which it reads
-	 * instead; see `hearDub`. `null` when either is not HLS.
+	 * old enough to repeat. The scheduler listens by reading the dub's own AI
+	 * transcript, so only a dub that carries one is asked about; see
+	 * `hearDub`. `null` when either is not HLS.
 	 */
 	async #storedRefinement(sub: ProviderVideo[], dub: ProviderVideo[], request: PlaybackRequest) {
 		const subVideo = sub.find((video) => video.format === "hls");
@@ -968,9 +967,7 @@ class Resolution {
 			),
 		);
 
-		const canListen = Boolean(config.subtitleAlignmentPython) || transcribed;
-
-		if (canListen && isRefinementDue(stored)) {
+		if (transcribed && isRefinementDue(stored)) {
 			// Playback goes on with picture-timed subtitles if the job cannot be queued.
 			await attempt(
 				this.#dependencies.requestRefinement({

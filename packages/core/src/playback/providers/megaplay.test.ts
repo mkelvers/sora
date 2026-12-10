@@ -79,6 +79,11 @@ describe("Label.language", () => {
 		expect(new Label("English (CR ASS) English [Forced])").language).toBe("en");
 	});
 
+	test("reads the code of a region whose form of the language has its own name, as Darwin Jihen episode 11 carries it", () => {
+		expect(new Label("French (French – Français (CA))").language).toBe("fr-CA");
+		expect(new Label("French (French – Français (FR))").language).toBe("fr-FR");
+	});
+
 	test("finds the language a label whose start was cut off names among its notes", () => {
 		expect(new Label("CR ASS) Filipino – Filipino (PH) fil").language).toBe("fil-PH");
 	});
@@ -86,5 +91,72 @@ describe("Label.language", () => {
 	test("tags a label that names no language as undetermined rather than guessing", () => {
 		expect(new Label("Klingon").language).toBe("und");
 		expect(new Label("Track 3").language).toBe("und");
+	});
+});
+
+describe("Label.languages", () => {
+	test("reads a plain Spanish next to Latin America's as Spain's, as Kaiju No. 8 episode 11 lists them", () => {
+		expect(
+			Label.languages([
+				"Arabic",
+				"English",
+				"Spanish",
+				"Spanish (- Spanish(Latin America))",
+				"Portuguese (- Portuguese(Brazil))",
+			]),
+		).toEqual(["ar", "en", "es-ES", "es-419", "pt-BR"]);
+	});
+
+	test("reads a plain Spanish next to Spain's as Latin America's, as Netflix and other lists pair them", () => {
+		expect(Label.languages(["Spanish", "Spanish (Spanish - European)"])).toEqual([
+			"es-419",
+			"es-ES",
+		]);
+		expect(Label.languages(["Spanish (- Espanol)", "Spanish (- Espanol(Espana))"])).toEqual([
+			"es-419",
+			"es-ES",
+		]);
+	});
+
+	test("reads a plain Portuguese next to Brazil's as Portugal's", () => {
+		expect(
+			Label.languages([
+				"Portuguese (Portuguese - [NF])",
+				"Portuguese (Portuguese - Brazilian [NF])",
+			]),
+		).toEqual(["pt-PT", "pt-BR"]);
+	});
+
+	test("reads the plain track so beside a forced one of the named region", () => {
+		expect(
+			Label.languages([
+				"Spanish",
+				"Spanish (- Spanish(Latin America))",
+				"Spanish (- Spanish(Latin America) [Forced])",
+			]),
+		).toEqual(["es-ES", "es-419", "es-419"]);
+	});
+
+	test("leaves a plain track plain with no region named beside it, or another plain one", () => {
+		expect(Label.languages(["Spanish", "Portuguese"])).toEqual(["es", "pt"]);
+		expect(Label.languages(["Spanish", "Spanish 2"])).toEqual(["es", "es"]);
+		expect(
+			Label.languages(["Spanish", "Spanish (- SDH)", "Spanish (- Spanish(Latin America))"]),
+		).toEqual(["es", "es", "es-419"]);
+	});
+
+	test("leaves a plain track plain when both regions are named beside it", () => {
+		expect(
+			Label.languages(["Spanish", "Spanish (- European)", "Spanish (- Latin American)"]),
+		).toEqual(["es", "es-ES", "es-419"]);
+	});
+
+	test("leaves a plain French plain, as lists mix French from several sources", () => {
+		expect(
+			Label.languages([
+				"French (NF SRT) French – Français)",
+				"French (CR ASS) French – Français (FR))",
+			]),
+		).toEqual(["fr", "fr-FR"]);
 	});
 });

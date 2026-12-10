@@ -221,9 +221,8 @@ export const scheduler = {
 			),
 		});
 
-		// Listening to a dub downloads and transcribes a whole episode, which takes
-		// minutes of one processor, so one runs at a time and nothing else shares
-		// its worker.
+		// Listening to a dub reads its transcript and matches a whole episode's
+		// lines to it, so one runs at a time, in a worker of its own.
 		const listening = await watched.run("listening", {
 			concurrency: 1,
 			connectionString: config.databaseUrl,
