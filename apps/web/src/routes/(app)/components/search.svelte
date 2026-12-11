@@ -4,10 +4,10 @@
 	import { cn } from "$lib/utils";
 	import { MagnifyingGlassIcon } from "phosphor-svelte";
 
-	import { Search } from "./searchbox.svelte";
+	import type { Search } from "./searchbox.svelte";
 	import Suggestions from "./suggestions.svelte";
 
-	const search = new Search();
+	let { search }: { search: Search } = $props();
 </script>
 
 <svelte:window onkeydown={search.shortcut} />
@@ -24,7 +24,7 @@
 	<div
 		class={cn(
 			"flex items-center overflow-hidden bg-surface transition-[width,flex-grow] duration-260 ease-out motion-reduce:transition-none max-sm:visible max-sm:w-full",
-			search.open ? "sm:w-[min(22.5rem,calc(100vw-9rem))]" : "invisible w-0",
+			search.open ? "sm:w-[min(22.5rem,calc(100vw-24rem))]" : "invisible w-0",
 		)}
 	>
 		<MagnifyingGlassIcon size="1.25rem" class="ml-4 shrink-0 text-muted sm:hidden" />

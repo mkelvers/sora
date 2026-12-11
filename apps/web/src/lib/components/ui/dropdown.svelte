@@ -12,11 +12,13 @@
 		children,
 		class: className,
 		label,
+		onclose,
 		trigger,
 	}: {
 		children: Snippet;
 		trigger: Snippet;
 		label?: string;
+		onclose?: () => void;
 		alignment?: "left" | "right";
 		variant?: "ghost" | "icon" | "primary" | "toolbar" | "text" | "nav";
 		square?: boolean;
@@ -47,6 +49,8 @@
 		},
 		onOpenChange: (open) => {
 			if (!open) {
+				onclose?.();
+
 				return;
 			}
 

@@ -176,7 +176,12 @@ export class Search {
 		this.focused = false;
 		this.active = -1;
 
-		if (!this.text.trim() && !this.onSearch) {
+		const enteringMenu =
+			event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-section-menu]");
+
+		const close = !this.text.trim() && !this.onSearch && !enteringMenu;
+
+		if (close) {
 			this.open = false;
 		}
 	};
