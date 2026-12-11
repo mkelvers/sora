@@ -8,11 +8,13 @@
 	import { getResults } from "$routes/(app)/search/search.remote";
 
 	let {
+		hasCategories,
 		q,
 		page,
 		last,
 		onmore,
 	}: {
+		hasCategories: boolean;
 		q: string;
 		page: number;
 		last: boolean;
@@ -55,6 +57,10 @@
 					title="Looking further for “{q}”."
 					hint="Some matching titles are still being prepared, they'll show up here as soon as they're done."
 				/>
+			{:else if hasCategories}
+				<p class="py-6 text-muted">
+					No titles match “{q}”. Choose a category above to browse its anime.
+				</p>
 			{:else}
 				<EmptyState
 					class="w-full max-w-7xl sm:px-12 sm:py-22"

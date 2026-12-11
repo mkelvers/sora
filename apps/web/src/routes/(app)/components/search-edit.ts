@@ -1,3 +1,10 @@
+export const searchTerm = (value: string | null) =>
+	(value ?? "")
+		.trim()
+		.slice(0, 200)
+		.replace(/[\uD800-\uDBFF]$/u, "")
+		.trimEnd();
+
 interface SearchLocation {
 	readonly pathname: string;
 	readonly searchParams: Pick<URLSearchParams, "get">;

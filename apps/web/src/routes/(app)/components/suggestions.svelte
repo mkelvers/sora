@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { cn, tmdbImage, tmdbSrcset } from "$lib/utils";
+	import { filterBy } from "$routes/(app)/(catalog)/browse/browse.svelte";
+	import { categorySuggestions } from "$routes/(app)/(catalog)/categories/matches";
 	import { getResults } from "$routes/(app)/search/search.remote";
 	import { CaretRightIcon } from "phosphor-svelte";
 
@@ -8,7 +10,7 @@
 		active,
 	}: {
 		term: string;
-		active: number;
+		active: string | undefined;
 	} = $props();
 
 	const search = $derived(
@@ -19,7 +21,9 @@
 		}),
 	);
 
+	const { items: categories, incomplete, loading } = $derived(categorySuggestions(term));
 	const found = $derived(await search);
+
 	const busy = $derived($effect.pending() > 0);
 
 	$effect(() => {
@@ -39,12 +43,32 @@
 	{/if}
 </div>
 
-{#each found.results as card, index (card.id)}
+{#each categories as category (category.kind + category.name)}
+	{@const id = "search-category-" + category.kind + "-" + encodeURIComponent(category.name)}
 	<a
-		id="search-option-{index}"
+		{id}
+		role="option"
+		aria-selected={active === id}
+		tabindex="-1"
+		class="flex min-h-11 items-center justify-between gap-4 px-4 py-2 text-sm hover:bg-hover aria-selected:bg-hover"
+		href="/browse"
+		onclick={() => filterBy(category.preset)}
+	>
+		<span class="truncate font-medium">{category.name}</span>
+		<span class="text-muted">{category.kind}</span>
+	</a>
+{/each}
+
+{#if incomplete}<p role="status" class="px-4 py-2 text-sm text-muted">
+		Some categories couldn't be loaded.
+	</p>{/if}
+{#each found.results as card (card.id)}
+	{@const id = "search-title-" + card.id}
+	<a
+		{id}
 		class="flex items-center gap-3.5 px-4 py-2 text-muted transition-colors hover:bg-hover aria-selected:bg-hover"
 		role="option"
-		aria-selected={active === index}
+		aria-selected={active === id}
 		tabindex="-1"
 		href="/series/{card.id}"
 	>
@@ -65,26 +89,30 @@
 			{/if}
 		</span>
 		<span class="grid min-w-0 gap-0.75">
-			<span class="truncate text-sm font-medium text-foreground">{card.title}</span>
+			<span class="truncate text-sm font-medium text-foreground">
+				<span class="sr-only">Title</span>
+				{card.title}
+			</span>
 			<span class="text-sm text-muted">{card.details}</span>
 		</span>
 	</a>
 {:else}
-	<p class="px-4 py-5 text-sm text-muted">
-		{#if found.meta.preparing}
-			Looking further for “{term}”…
-		{:else}
-			No titles match “{term}”
-		{/if}
-	</p>
+	{#if !categories.length}
+		<p class="px-4 py-5 text-sm text-muted">
+			{#if found.meta.preparing || loading}
+				Looking further for “{term}”…
+			{:else}
+				No titles or categories match “{term}”
+			{/if}
+		</p>
+	{/if}
 {/each}
-
-{#if found.results.length}
+{#if found.results.length || categories.length}
 	<a
-		id="search-option-{found.results.length}"
+		id="search-all"
 		class="mt-1 flex h-12 items-center justify-between gap-3.5 px-4 text-sm text-muted transition-colors hover:bg-hover hover:text-foreground aria-selected:bg-hover aria-selected:text-foreground"
 		role="option"
-		aria-selected={active === found.results.length}
+		aria-selected={active === "search-all"}
 		tabindex="-1"
 		href="/search?q={encodeURIComponent(term)}"
 	>

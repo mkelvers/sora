@@ -3,7 +3,7 @@ import { navigating, page } from "$app/state";
 import { attempt } from "@sora/shared";
 import { tick } from "svelte";
 
-import { editedSearchHref } from "./search-edit";
+import { editedSearchHref, searchTerm } from "./search-edit";
 
 export class Search {
 	form = $state<HTMLFormElement>();
@@ -15,23 +15,23 @@ export class Search {
 	term = $state("");
 	focused = $state(false);
 	dismissed = $state(false);
-	active = $state(-1);
+	active = $state<string>();
 	private timer: ReturnType<typeof setTimeout> | undefined;
 
 	onSearch = $derived(page.url.pathname === "/search");
-	query = $derived(page.url.searchParams.get("q") ?? "");
+	query = $derived(searchTerm(page.url.searchParams.get("q")));
 	typing = $derived(this.text.trim() !== this.term);
 	shown = $derived(
 		this.focused && !this.dismissed && !this.onSearch && !!this.term && !!this.text.trim(),
 	);
 	activeId = $derived.by(() => {
-		const highlighted = this.shown && !this.typing && this.active >= 0;
+		const highlighted = this.shown && !this.typing && this.active;
 
 		if (!highlighted) {
 			return;
 		}
 
-		return `search-option-${this.active}`;
+		return this.active;
 	});
 
 	constructor() {
@@ -43,7 +43,7 @@ export class Search {
 		}
 
 		afterNavigate(({ to, type }) => {
-			this.active = -1;
+			this.active = undefined;
 
 			if (to?.url.pathname !== "/search") {
 				clearTimeout(this.timer);
@@ -70,7 +70,7 @@ export class Search {
 
 	edit = () => {
 		this.dismissed = false;
-		this.active = -1;
+		this.active = undefined;
 		clearTimeout(this.timer);
 		this.timer = setTimeout(() => {
 			this.term = this.text.trim();
@@ -124,7 +124,7 @@ export class Search {
 		if (event.key === "Escape") {
 			if (this.shown) {
 				this.dismissed = true;
-				this.active = -1;
+				this.active = undefined;
 			} else {
 				this.input?.blur();
 			}
@@ -132,10 +132,10 @@ export class Search {
 			return;
 		}
 
-		let options: NodeListOf<HTMLElement> | undefined;
+		let options: HTMLElement[] = [];
 
 		if (this.shown && !this.typing) {
-			options = this.panel?.querySelectorAll<HTMLElement>('[role="option"]');
+			options = [...(this.panel?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
 		}
 
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -145,7 +145,7 @@ export class Search {
 				return;
 			}
 
-			if (!options?.length) {
+			if (!options.length) {
 				return;
 			}
 
@@ -157,14 +157,19 @@ export class Search {
 			}
 
 			const count = options.length + 1;
-			this.active = ((this.active + 1 + step + count) % count) - 1;
+			const current = options.findIndex((option) => option.id === this.active);
+			const next = options[((current + 1 + step + count) % count) - 1];
+			this.active = next?.id;
+			next?.scrollIntoView({ block: "nearest" });
 
 			return;
 		}
 
-		if (event.key === "Enter" && options?.[this.active]) {
+		const selected = options.find((option) => option.id === this.active);
+
+		if (event.key === "Enter" && selected) {
 			event.preventDefault();
-			options[this.active].click();
+			selected.click();
 		}
 	};
 
@@ -174,7 +179,7 @@ export class Search {
 		}
 
 		this.focused = false;
-		this.active = -1;
+		this.active = undefined;
 
 		const enteringMenu =
 			event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-section-menu]");

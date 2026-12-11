@@ -32,19 +32,20 @@
 			bind:this={search.input}
 			bind:value={search.text}
 			name="q"
+			maxlength="200"
 			type="text"
-			placeholder="Search titles"
+			placeholder="Search titles and categories"
 			autocomplete="off"
 			spellcheck="false"
 			role="combobox"
-			aria-label="Search titles"
+			aria-label="Search titles and categories"
 			aria-autocomplete="list"
 			aria-controls="search-suggestions"
 			aria-expanded={search.shown}
 			aria-activedescendant={search.activeId}
 			oninput={search.edit}
 			onkeydown={search.keydown}
-			class="h-full min-w-0 flex-1 bg-transparent pr-3 pl-5 text-sm text-foreground outline-none placeholder:text-subtle max-sm:pl-3 max-sm:text-base"
+			class="h-full min-w-0 flex-1 bg-transparent pr-3 pl-5 text-sm text-foreground placeholder:text-subtle focus-visible:-outline-offset-2 max-sm:pl-3 max-sm:text-base"
 		/>
 	</div>
 
@@ -63,7 +64,7 @@
 		<div
 			bind:this={search.panel}
 			id="search-suggestions"
-			class="absolute top-full right-0 w-full overflow-hidden bg-surface pt-1.5 shadow-lg transition-[opacity,translate] duration-140 outline-none max-sm:h-[calc(100dvh-6.5rem)] max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:shadow-none starting:-translate-y-1 starting:opacity-0"
+			class="absolute top-full right-0 max-h-[calc(100dvh-3.5rem)] w-full overflow-y-auto overscroll-contain bg-surface pt-1.5 shadow-lg transition-[opacity,translate] duration-140 outline-none max-sm:h-[calc(100dvh-6.5rem)] max-sm:shadow-none starting:-translate-y-1 starting:opacity-0"
 			role="listbox"
 			aria-label="Suggestions"
 			tabindex="-1"

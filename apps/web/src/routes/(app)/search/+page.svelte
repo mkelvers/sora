@@ -5,12 +5,12 @@
 	import Button from "$lib/components/ui/button.svelte";
 	import { mascots } from "$lib/mascots";
 	import { filterBy } from "$routes/(app)/(catalog)/browse/browse.svelte";
-	import type { BrowseFilters } from "$routes/(app)/(catalog)/browse/browse.svelte";
-	import { getGenres, getStudios, getTags } from "$routes/(app)/(catalog)/catalog.remote";
+	import { categorySuggestions } from "$routes/(app)/(catalog)/categories/matches";
 
+	import { searchTerm } from "../components/search-edit";
 	import Results from "./components/results.svelte";
 
-	const q = $derived(page.url.searchParams.get("q")?.trim() ?? "");
+	const q = $derived(searchTerm(page.url.searchParams.get("q")));
 
 	let count = $derived.by(() => {
 		if (q) {
@@ -20,55 +20,7 @@
 		return 0;
 	});
 
-	const same = (name: string) => name.toLowerCase() === q.toLowerCase();
-
-	const genres = getGenres();
-	const tags = getTags();
-	const studios = $derived(getStudios(q.slice(0, 100)));
-
-	const category = $derived.by(
-		():
-			| {
-					name: string;
-					filters: Partial<BrowseFilters>;
-			  }
-			| undefined => {
-			const genre = genres.current?.find(same);
-
-			if (genre) {
-				return {
-					filters: {
-						genres: [genre],
-					},
-					name: genre,
-				};
-			}
-
-			const tag = tags.current?.find((entry) => same(entry.name));
-
-			if (tag) {
-				return {
-					filters: {
-						tags: [tag.name],
-					},
-					name: tag.name,
-				};
-			}
-
-			const studio = studios.current?.find(same);
-
-			if (studio) {
-				return {
-					filters: {
-						studios: [studio],
-					},
-					name: studio,
-				};
-			}
-
-			return undefined;
-		},
-	);
+	const { items: categories, incomplete } = $derived(categorySuggestions(q));
 </script>
 
 <svelte:head>
@@ -79,11 +31,26 @@
 	{#if q}
 		<section class="mx-auto w-full max-w-264" aria-labelledby="search-title">
 			<div class="mb-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<h1 id="search-title" class="text-2xl font-bold">Search Results for “{q}”</h1>
-				{#if category}
-					<Button variant="link" href="/browse" onclick={() => filterBy(category.filters)}>
-						Browse all {category.name} anime
-					</Button>
+				<h1 id="search-title" class="min-w-0 text-2xl font-bold wrap-anywhere">
+					Search Results for “{q}”
+				</h1>
+				{#if incomplete}<p class="text-sm text-muted" role="status">
+						Some categories couldn't be loaded.
+					</p>{/if}
+				{#if categories.length}
+					<nav aria-label="Matching categories" class="flex w-full flex-wrap gap-x-6">
+						{#each categories as category (category.kind + category.name)}
+							<Button
+								variant="text"
+								class="max-w-full min-w-0 px-0 text-sm"
+								href="/browse"
+								onclick={() => filterBy(category.preset)}
+							>
+								<span class="font-normal text-muted">{category.kind}</span>
+								<span class="truncate">{category.name}</span>
+							</Button>
+						{/each}
+					</nav>
 				{/if}
 			</div>
 
@@ -92,7 +59,13 @@
 			>
 				{#each { length: count }, index (index)}
 					<svelte:boundary>
-						<Results {q} page={index + 1} last={index + 1 === count} onmore={() => (count += 1)} />
+						<Results
+							hasCategories={categories.length > 0}
+							{q}
+							page={index + 1}
+							last={index + 1 === count}
+							onmore={() => (count += 1)}
+						/>
 
 						{#snippet pending()}
 							{#each { length: 12 }, index (index)}
@@ -120,7 +93,7 @@
 				class="w-full max-w-7xl sm:px-12 sm:py-22"
 				mascot={mascots.search}
 				title="Find something to watch."
-				hint="Search for any anime by its title, your results will show up right here."
+				hint="Search by title, genre, tag or studio."
 			>
 				<Button variant="primary" href="/categories">Explore categories</Button>
 			</EmptyState>

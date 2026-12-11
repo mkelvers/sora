@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { editedSearchHref } from "./search-edit";
+import { editedSearchHref, searchTerm } from "./search-edit";
 
 test("clearing an existing query goes to the empty search page", () => {
 	expect(editedSearchHref("", new URL("/search?q=Alpha", "https://sora.test"))).toBe("/search");
@@ -28,4 +28,11 @@ test("debounced edits leave navigation outside the search page alone", () => {
 
 	expect(editedSearchHref("Beta", categories, search)).toBeUndefined();
 	expect(editedSearchHref("Beta", search, categories)).toBeUndefined();
+});
+
+test("search URLs respect the input limit without splitting emoji", () => {
+	expect(searchTerm(null)).toBe("");
+	expect(searchTerm("   bleach   ")).toBe("bleach");
+	expect(searchTerm(`${"a".repeat(199)}😀`)).toBe("a".repeat(199));
+	expect(searchTerm(`${"a".repeat(198)}😀more`)).toBe(`${"a".repeat(198)}😀`);
 });
