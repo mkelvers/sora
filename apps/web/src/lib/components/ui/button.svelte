@@ -3,7 +3,7 @@
 	import type { VariantProps } from "class-variance-authority";
 
 	const button = cva(
-		"inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap transition-[color,background-color,border-color,filter] duration-150 outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+		"inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap transition-[color,background-color,border-color,filter] duration-150 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
 		{
 			compoundVariants: [
 				{
@@ -110,7 +110,7 @@
 					ghost:
 						"font-bold tracking-wide text-muted uppercase hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground aria-pressed:text-foreground",
 					icon: "text-muted hover:text-foreground aria-expanded:text-foreground",
-					item: "w-full justify-start px-5 text-left text-sm text-muted hover:bg-hover hover:text-foreground focus-visible:bg-hover focus-visible:text-foreground focus-visible:-outline-offset-2 aria-checked:text-foreground aria-expanded:text-foreground aria-pressed:bg-hover aria-pressed:text-foreground aria-[current]:text-foreground max-sm:text-base",
+					item: "w-full justify-start px-5 text-left text-sm text-muted hover:bg-hover hover:text-foreground focus-visible:bg-hover focus-visible:text-foreground focus-visible:-outline-offset-2 aria-checked:text-foreground aria-checked:shadow-[inset_2px_0_var(--color-accent)] aria-expanded:text-foreground aria-pressed:bg-hover aria-pressed:text-foreground aria-pressed:shadow-[inset_2px_0_var(--color-accent)] aria-[current]:text-foreground aria-[current=true]:shadow-[inset_2px_0_var(--color-accent)] max-sm:text-base",
 					link: "font-bold tracking-wide text-accent uppercase hover:text-foreground",
 					nav: "h-full px-4 text-base text-muted hover:bg-hover hover:text-foreground focus-visible:-outline-offset-2 aria-expanded:bg-hover aria-expanded:text-foreground",
 					plain:

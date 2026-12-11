@@ -2,7 +2,7 @@
 	import { cva } from "class-variance-authority";
 
 	const trigger = cva(
-		"flex max-w-full cursor-pointer items-center gap-2 text-foreground transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+		"flex max-w-full cursor-pointer items-center gap-2 text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
 		{
 			variants: {
 				variant: {
@@ -115,7 +115,7 @@
 	{#each options as option (option.value)}
 		<div
 			{...select.getOption(option.value, option.label)}
-			class="flex min-h-11 w-full cursor-pointer items-center gap-6 px-5 py-3 text-left text-sm text-muted hover:bg-hover hover:text-foreground aria-selected:text-foreground in-data-keyboard:data-highlighted:bg-hover in-data-keyboard:data-highlighted:text-foreground max-sm:min-h-13 max-sm:text-base"
+			class="flex min-h-11 w-full cursor-pointer items-center gap-6 px-5 py-3 text-left text-sm text-muted hover:bg-hover hover:text-foreground aria-selected:text-foreground aria-selected:shadow-[inset_2px_0_var(--color-accent)] in-data-keyboard:data-highlighted:bg-hover in-data-keyboard:data-highlighted:text-foreground max-sm:min-h-13 max-sm:text-base"
 		>
 			<span class="truncate">{option.label}</span>
 			{#if option.detail}

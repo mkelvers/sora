@@ -12,11 +12,13 @@
 	import FilterList from "./filter-list.svelte";
 
 	let {
+		filtered,
 		filters,
 		genres,
 		tags,
 		onchange,
 	}: {
+		filtered: boolean;
 		filters: BrowseFilters;
 		genres: string[];
 		tags: Tag[];
@@ -36,16 +38,6 @@
 	});
 
 	const current = $derived(sorts.find((sort) => sort.value === filters.sort) ?? sorts[0]);
-
-	const filtered = $derived(
-		filters.genres.length > 0 ||
-			filters.tags.length > 0 ||
-			filters.studios.length > 0 ||
-			filters.sources.length > 0 ||
-			!!filters.audio ||
-			!!filters.format ||
-			!!filters.country,
-	);
 </script>
 
 <div class="flex items-center gap-1">

@@ -59,7 +59,7 @@
 						<a
 							href={section.href}
 							class={[
-								"block text-muted outline-none hover:bg-surface hover:text-foreground focus-visible:bg-surface focus-visible:text-foreground aria-[current]:text-accent",
+								"block text-muted hover:bg-surface hover:text-foreground focus-visible:bg-surface focus-visible:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current]:text-accent aria-[current]:shadow-[inset_2px_0_var(--color-accent)]",
 								spacious ? "px-5 py-4 text-base" : "px-3 py-3 text-sm",
 							]}
 							aria-current={page.url.pathname === section.href ? "page" : undefined}

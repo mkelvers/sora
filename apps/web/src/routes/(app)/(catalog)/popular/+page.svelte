@@ -9,24 +9,22 @@
 	<title>Most Popular Anime Shows and Movies - Sora</title>
 </svelte:head>
 
-{#key `${filters.audio}:${filters.format}`}
-	<Catalog
-		title="Most Popular Anime"
-		empty={{
-			title: "The spotlight's empty right now.",
-			hint: "Loosen a filter and see who steps up.",
-		}}
-		request={{
-			kind: "popular",
-			...filters,
-		}}
-	>
-		{#snippet summary()}
-			<CatalogReset labels={filterLabels(filters)} onreset={resetFilters} />
-		{/snippet}
+<Catalog
+	title="Most Popular Anime"
+	empty={{
+		title: "The spotlight's empty right now.",
+		hint: filters.audio || filters.format ? "Try removing a filter." : "Check back later.",
+	}}
+	request={{
+		kind: "popular",
+		...filters,
+	}}
+>
+	{#snippet summary()}
+		<CatalogReset labels={filterLabels(filters)} onreset={resetFilters} />
+	{/snippet}
 
-		{#snippet controls()}
-			<CatalogControls kind="popular" />
-		{/snippet}
-	</Catalog>
-{/key}
+	{#snippet controls()}
+		<CatalogControls kind="popular" />
+	{/snippet}
+</Catalog>

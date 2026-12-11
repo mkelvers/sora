@@ -11,6 +11,7 @@
 		type?: "email" | "password" | "text";
 		value?: string;
 		error?: string;
+		hint?: string;
 		class?: string;
 	};
 
@@ -20,6 +21,7 @@
 		type = "text",
 		value = $bindable(""),
 		error,
+		hint,
 		class: className,
 		...props
 	}: Props = $props();
@@ -37,7 +39,7 @@
 			type={type === "password" && visible ? "text" : type}
 			class={type === "password" ? "pr-11" : undefined}
 			bind:value
-			aria-describedby={error ? `${name}-error` : undefined}
+			aria-describedby={error || hint ? `${name}-message` : undefined}
 			aria-invalid={error ? "true" : undefined}
 		/>
 		{#if type === "password" && value}
@@ -56,7 +58,10 @@
 			</Button>
 		{/if}
 	</div>
-	{#if error}
-		<p id="{name}-error" class="mt-2 text-sm text-danger">{error}</p>
+	{#if hint || error}
+		<div id="{name}-message" class="mt-2 space-y-1 text-sm">
+			{#if hint}<p class="text-muted">{hint}</p>{/if}
+			{#if error}<p class="text-danger">{error}</p>{/if}
+		</div>
 	{/if}
 </div>

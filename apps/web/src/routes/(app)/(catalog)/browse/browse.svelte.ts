@@ -102,7 +102,7 @@ const unfiltered: BrowseFilters = {
 export const browse = $state<BrowseFilters>(structuredClone(unfiltered));
 
 export const filterBy = (preset: Partial<BrowseFilters>) => {
-	Object.assign(browse, structuredClone(unfiltered), preset);
+	Object.assign(browse, structuredClone(unfiltered), { hideMature: browse.hideMature }, preset);
 };
 
 export const toggle = <T>(list: T[], value: T) => {

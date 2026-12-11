@@ -211,7 +211,7 @@
 							<button
 								type="button"
 								class={cn(
-									"group pointer-events-auto h-8 cursor-pointer transition-[width] duration-300 ease-out outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none",
+									"group pointer-events-auto h-8 cursor-pointer transition-[width] duration-300 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none",
 									index === carousel.active ? "w-12" : "w-6",
 								)}
 								aria-pressed={index === carousel.active}

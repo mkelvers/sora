@@ -60,13 +60,15 @@
 		method="POST"
 		novalidate
 		aria-busy={pending}
-		use:enhance={() => {
+		use:enhance={({ formElement }) => {
 			pending = true;
 			dismissed = false;
+
 			return async ({ update, result }) => {
 				await update({
 					reset: false,
 				});
+
 				if (result.type === "success") {
 					values.currentPassword = "";
 					values.newPassword = "";
@@ -74,6 +76,11 @@
 				} else if (form?.errors?.currentPassword) {
 					values.currentPassword = "";
 				}
+
+				if (result.type === "failure") {
+					formElement.querySelector<HTMLInputElement>("[aria-invalid=true]")?.focus();
+				}
+
 				pending = false;
 			};
 		}}
@@ -86,7 +93,10 @@
 					type="password"
 					autocomplete={field.autocomplete}
 					required
-					class="[&_input]:h-10 [&_input]:border-0 [&_input]:border-b [&_input]:border-border [&_input]:pl-0 [&_input]:text-base [&_input]:font-medium [&_input:not([aria-invalid])]:hover:border-border [&_input:not([aria-invalid])]:focus-visible:border-border [&_label]:text-xs [&_label]:text-subtle"
+					class="[&_input]:h-10 [&_input]:border-0 [&_input]:border-b [&_input]:border-border-strong [&_input]:pl-0 [&_input]:text-base [&_input]:font-medium [&_label]:text-xs [&_label]:text-subtle"
+					hint={field.name === "newPassword"
+						? "Use 8 or more characters and a password different from your current one."
+						: undefined}
 					error={form?.errors?.[field.name]}
 					bind:value={values[field.name]}
 				/>

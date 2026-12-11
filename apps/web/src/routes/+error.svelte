@@ -17,6 +17,7 @@
 		{#if missing}
 			<EmptyState
 				mascot={mascots.lost}
+				recovery="home"
 				title="This page wandered off."
 				hint="Let's get you back to something to watch."
 			/>
@@ -25,7 +26,7 @@
 				mascot={mascots.lost}
 				title={`Error ${page.status}`}
 				hint="Reload this page to try again."
-				retry
+				recovery="retry"
 			/>
 		{/if}
 	</div>

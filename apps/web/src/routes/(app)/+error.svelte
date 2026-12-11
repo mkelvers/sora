@@ -27,7 +27,7 @@
 			hint={missing
 				? "Find something to watch on the home feed."
 				: "Reload this page to try again."}
-			retry={!missing}
+			recovery={missing ? "home" : "retry"}
 		/>
 	</div>
 </section>

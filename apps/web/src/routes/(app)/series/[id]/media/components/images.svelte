@@ -56,7 +56,7 @@
 		<li>
 			<button
 				type="button"
-				class="group grid w-full min-w-0 cursor-pointer content-start justify-stretch text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+				class="group grid w-full min-w-0 cursor-pointer content-start justify-stretch text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 				aria-pressed={chosen}
 				onclick={() => media.choose(image?.url ?? false)}
 			>

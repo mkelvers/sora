@@ -19,6 +19,7 @@
 		empty: {
 			title: string;
 			hint: string;
+			reset?: () => void;
 		};
 		controls: Snippet;
 		summary?: Snippet;
@@ -33,7 +34,13 @@
 	>
 		<div class="mb-8 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
 			<div class="flex flex-col items-start">
-				<h1 id="catalog-title" class="text-2xl font-bold">{title}</h1>
+				<h1
+					id="catalog-title"
+					tabindex="-1"
+					class="scroll-mt-32 text-2xl font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+				>
+					{title}
+				</h1>
 				{@render summary?.()}
 			</div>
 			{@render controls()}

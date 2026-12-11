@@ -56,7 +56,7 @@
 			{#if action}
 				<button
 					type="button"
-					class="ml-1 cursor-pointer underline underline-offset-2 opacity-80 transition-opacity duration-150 outline-none hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-status"
+					class="ml-1 cursor-pointer underline underline-offset-2 opacity-80 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-status"
 					onclick={action.onclick}
 				>
 					{action.label}

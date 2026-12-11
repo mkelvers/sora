@@ -57,7 +57,7 @@
 			variant="field"
 			label="Preferred Audio"
 			options={playback.audio === "raw" ? [...audios, { value: "raw", label: "Raw" }] : audios}
-			class="mt-2 h-10 border-0 border-b border-border px-0 text-base font-medium hover:border-border hover:text-accent-secondary aria-expanded:border-border aria-expanded:text-accent-secondary"
+			class="mt-2 h-10 border-0 border-b border-border-strong px-0 text-base font-medium hover:border-muted hover:text-accent-secondary aria-expanded:border-accent aria-expanded:text-accent-secondary"
 			bind:value={
 				() => playback.audio ?? "dub",
 				(value) =>

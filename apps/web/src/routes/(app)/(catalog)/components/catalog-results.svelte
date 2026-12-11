@@ -1,5 +1,6 @@
 <script lang="ts">
 	import EmptyState from "$lib/components/empty-state.svelte";
+	import Button from "$lib/components/ui/button.svelte";
 	import { mascots } from "$lib/mascots";
 	import { onVisible } from "$lib/utils";
 	import { getPage } from "$routes/(app)/(catalog)/catalog.remote";
@@ -17,6 +18,7 @@
 		empty: {
 			title: string;
 			hint: string;
+			reset?: () => void;
 		};
 	} = $props();
 
@@ -89,6 +91,10 @@
 			title="We're getting these titles ready."
 			hint="They'll show up here as soon as they're done."
 		/>
+	{:else if empty.reset}
+		<EmptyState mascot={mascots.emptySearch} title={empty.title} hint={empty.hint}>
+			<Button variant="primary" onclick={empty.reset}>Reset filters</Button>
+		</EmptyState>
 	{:else}
 		<EmptyState mascot={mascots.emptySearch} title={empty.title} hint={empty.hint} />
 	{/if}

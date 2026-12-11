@@ -5,10 +5,12 @@
 	import Sheet from "$lib/components/ui/sheet.svelte";
 	import Tabs from "$lib/components/ui/tabs.svelte";
 	import { mascots } from "$lib/mascots";
+	import { filterBy } from "$routes/(app)/(catalog)/browse/browse.svelte";
 	import Poster from "$routes/(app)/components/poster.svelte";
 	import { statuses } from "$routes/(app)/library.svelte";
 	import type { WatchlistStatus } from "@sora/sdk";
 	import { CaretDownIcon } from "phosphor-svelte";
+	import { tick } from "svelte";
 
 	import WatchlistSort, { sorts } from "./components/watchlist-sort.svelte";
 	import { getEntries } from "./watchlist.remote";
@@ -31,6 +33,21 @@
 		},
 		...statuses,
 	] as const;
+
+	const showStatus = async (next: "all" | "dropped") => {
+		status = next;
+		await tick();
+
+		const trigger = document.querySelector<HTMLElement>('[aria-controls="watchlist-status"]');
+
+		if (trigger?.checkVisibility()) {
+			trigger.focus();
+
+			return;
+		}
+
+		document.querySelector<HTMLElement>('main [role="tab"][aria-selected="true"]')?.focus();
+	};
 
 	const selected = $derived(options.find((option) => option.value === status));
 
@@ -59,8 +76,11 @@
 			<EmptyState
 				mascot={mascots.emptyWatchlist}
 				title="Your Watchlist is looking a little empty."
-				hint="Let's fill it up with something to watch."
-			/>
+				hint="Save a title or bring your list over from another service."
+			>
+				<Button href="/browse" variant="primary" onclick={() => filterBy({})}>Browse anime</Button>
+				<Button href="/settings/library" variant="link">Import watchlist</Button>
+			</EmptyState>
 		{:else}
 			<div class="flex items-center justify-between border-b border-border sm:hidden">
 				<Button
@@ -98,7 +118,15 @@
 					{@const empty = options.find((option) => option.value === current)?.empty}
 					{#if empty && watchlist.current && matching.length === 0}
 						<div class="pt-6 pb-10">
-							<EmptyState mascot={mascots.emptySearch} title={empty.title} hint={empty.hint} />
+							<EmptyState mascot={mascots.emptySearch} title={empty.title} hint={empty.hint}>
+								{#if current === "all"}
+									<Button variant="primary" onclick={() => showStatus("dropped")}>
+										View dropped titles
+									</Button>
+								{:else}
+									<Button variant="primary" onclick={() => showStatus("all")}>Show all</Button>
+								{/if}
+							</EmptyState>
 						</div>
 					{:else}
 						<ul

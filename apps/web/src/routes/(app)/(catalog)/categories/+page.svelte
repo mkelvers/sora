@@ -67,11 +67,12 @@
 		<div class="mb-8 flex flex-wrap items-center gap-x-8 gap-y-4">
 			<h1 class="text-2xl font-bold">Categories</h1>
 			<Input
+				id="category-search"
 				type="search"
 				aria-label="Search categories"
 				placeholder="Search categories"
 				bind:value={query}
-				class="h-9 min-w-0 basis-full border-x-0 border-t-0 px-0 focus-visible:border-muted sm:flex-1 sm:basis-0"
+				class="h-9 min-w-0 basis-full border-x-0 border-t-0 px-0 focus-visible:border-muted focus-visible:outline-muted sm:flex-1 sm:basis-0"
 			/>
 		</div>
 
@@ -100,7 +101,17 @@
 				mascot={mascots.emptySearch}
 				title="No matching categories"
 				hint="Try a different genre, tag, or studio."
-			/>
+			>
+				<Button
+					variant="primary"
+					onclick={() => {
+						query = "";
+						document.querySelector<HTMLInputElement>("#category-search")?.focus();
+					}}
+				>
+					Clear search
+				</Button>
+			</EmptyState>
 		{/if}
 	</div>
 </div>

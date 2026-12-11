@@ -9,24 +9,28 @@
 	<title>Latest Anime Shows and Movies - Sora</title>
 </svelte:head>
 
-{#key `${filters.audio}:${filters.format}`}
-	<Catalog
-		title="Newly Added Anime"
-		empty={{
-			title: "Nothing fresh in the last 30 days.",
-			hint: "New arrivals land here the moment they're added.",
-		}}
-		request={{
-			kind: "new",
-			...filters,
-		}}
-	>
-		{#snippet summary()}
-			<CatalogReset labels={filterLabels(filters)} onreset={resetFilters} />
-		{/snippet}
+<Catalog
+	title="Newly Added Anime"
+	empty={{
+		title:
+			filters.audio || filters.format
+				? "No releases match these filters."
+				: "Nothing fresh in the last 30 days.",
+		hint:
+			filters.audio || filters.format
+				? "Try removing a filter."
+				: "New arrivals land here the moment they're added.",
+	}}
+	request={{
+		kind: "new",
+		...filters,
+	}}
+>
+	{#snippet summary()}
+		<CatalogReset labels={filterLabels(filters)} onreset={resetFilters} />
+	{/snippet}
 
-		{#snippet controls()}
-			<CatalogControls kind="new" />
-		{/snippet}
-	</Catalog>
-{/key}
+	{#snippet controls()}
+		<CatalogControls kind="new" />
+	{/snippet}
+</Catalog>

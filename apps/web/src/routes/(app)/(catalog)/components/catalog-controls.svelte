@@ -38,7 +38,13 @@
 	label: string,
 	onclick: () => void,
 )}
-	<Button {role} aria-checked={checked} {onclick} variant="item" class="gap-2.5">
+	<Button
+		{role}
+		aria-checked={checked}
+		{onclick}
+		variant="item"
+		class="gap-2.5 aria-checked:shadow-none"
+	>
 		{#if checked}
 			<RadioButtonIcon size="1.25rem" weight="fill" class="text-accent-secondary" />
 		{:else}

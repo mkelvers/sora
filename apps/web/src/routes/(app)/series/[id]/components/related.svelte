@@ -48,7 +48,7 @@
 						<button
 							type="button"
 							class={[
-								"grid h-6 w-12 cursor-pointer place-items-center outline-none after:h-0.75 after:w-full after:transition-colors after:duration-150 focus-visible:outline-2 focus-visible:outline-accent",
+								"grid h-6 w-12 cursor-pointer place-items-center after:h-0.75 after:w-full after:transition-colors after:duration-150 focus-visible:outline-2 focus-visible:outline-accent",
 								index === carousel.active
 									? "after:bg-accent"
 									: "after:bg-border-strong hover:after:bg-foreground",

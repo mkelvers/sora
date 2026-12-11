@@ -149,7 +149,7 @@
 					{...anchor}
 					type="button"
 					class={cn(
-						"relative size-6 shrink-0 cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+						"relative size-6 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
 						preview > 0 || mine ? "text-accent" : "text-muted",
 					)}
 					aria-label="Rate this {star} {plural(star)}"
@@ -211,7 +211,7 @@
 		{#each stars as star (star)}
 			<button
 				type="button"
-				class="size-12 cursor-pointer text-accent outline-none focus-visible:outline-2 focus-visible:outline-accent"
+				class="size-12 cursor-pointer text-accent focus-visible:outline-2 focus-visible:outline-accent"
 				aria-label="Rate this {star} {plural(star)}"
 				aria-pressed={mine === star}
 				onclick={() => rate(star)}

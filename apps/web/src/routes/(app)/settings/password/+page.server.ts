@@ -19,7 +19,7 @@ export const actions: Actions = {
 			.object({
 				confirmPassword: z.string(),
 				currentPassword: z.string().min(1, "Enter your current password."),
-				newPassword: z.string().min(8, "Use at least 8 characters."),
+				newPassword: z.string().min(8, "Your new password is too short."),
 			})
 			.refine((entered) => entered.newPassword === entered.confirmPassword, {
 				message: "The passwords don't match.",
