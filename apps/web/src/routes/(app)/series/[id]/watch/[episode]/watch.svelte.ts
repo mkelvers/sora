@@ -140,6 +140,10 @@ export class Player {
 		return this.root !== undefined && document.fullscreenElement === this.root;
 	}
 
+	get resumePosition() {
+		return this.#resume ?? this.time;
+	}
+
 	load = (start: number) => {
 		this.#resume = start;
 		this.paused = false;

@@ -146,18 +146,44 @@
 		return failedPlayback.current;
 	});
 
+	let retrying = $state(false);
+
 	const retryAction = $derived.by(() => {
-		const retry = failure?.retry;
+		const notice = failure;
+		const retry = notice?.retry;
 
 		if (!retry) {
 			return;
 		}
 
+		let label = "Try again";
+
+		if (retrying) {
+			label = "Trying again…";
+		}
+
 		return {
-			label: "Try again",
-			onclick: () => {
-				attempt(retry.refresh());
-				goto(retry.href);
+			label,
+			onclick: async () => {
+				if (retrying) {
+					return;
+				}
+
+				retrying = true;
+
+				try {
+					await attempt(retry.refresh());
+
+					if (failure === notice) {
+						await goto(retry.href, {
+							state: {
+								...(retry.resume && { playbackResume: retry.resume }),
+							},
+						});
+					}
+				} finally {
+					retrying = false;
+				}
 			},
 		};
 	});

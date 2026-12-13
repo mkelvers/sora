@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { afterNavigate, goto } from "$app/navigation";
+	import { page } from "$app/state";
 	import Cue from "$lib/components/cue.svelte";
 	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Button from "$lib/components/ui/button.svelte";
@@ -99,6 +100,12 @@
 	});
 
 	const start = $derived.by(() => {
+		const resume = page.state.playbackResume;
+
+		if (resume?.profileId === profileId) {
+			return resume.position;
+		}
+
 		if (progress && !progress.finished) {
 			return progress.position_seconds;
 		}
@@ -179,6 +186,13 @@
 	});
 
 	const playbackFailure = $derived.by(() => {
+		if (recovery?.status === "failed") {
+			return {
+				message: `${subject} couldn’t continue playing.`,
+				retry: true,
+			};
+		}
+
 		const active = recovery || selected || playbackQuery?.loading;
 
 		if (active) {
@@ -222,8 +236,23 @@
 	let cameFromSeries = false;
 	let sentBack = false;
 
-	afterNavigate(({ from }) => {
+	afterNavigate(({ from, shallow }) => {
+		if (shallow) {
+			return;
+		}
+
 		cameFromSeries = from?.url.pathname === back;
+
+		const { playbackResume, ...state } = page.state;
+
+		if (playbackResume) {
+			// A later visit through browser history should resume from saved progress.
+			void goto(page.url.href, {
+				replace: true,
+				shallow: true,
+				state,
+			});
+		}
 	});
 
 	$effect(() => {
@@ -240,6 +269,12 @@
 			retry = {
 				href: `/series/${series.id}/watch/${episode.number}`,
 				refresh: () => query.refresh(),
+				...(recovery?.status === "failed" && {
+					resume: {
+						position: player.resumePosition,
+						profileId,
+					},
+				}),
 			};
 		}
 
@@ -373,8 +408,8 @@
 
 		const query = getPlayback({
 			episode: episodeAddress.episode,
+			excludeProviders: excludedProviders,
 			seriesId: episodeAddress.seriesId,
-			...(excludedProviders.length > 0 && { excludeProviders: excludedProviders }),
 		});
 
 		const { error } = await attempt(query.refresh());
@@ -571,20 +606,7 @@
 		{/each}
 	</video>
 
-	{#if recovery?.status === "failed"}
-		<div class="z-1 mx-4 flex flex-col items-center gap-4 place-self-center text-center">
-			<p role="alert">Playback couldn’t continue.</p>
-			<Button
-				variant="primary"
-				onclick={() => {
-					player.root?.focus({ preventScroll: true });
-					void recover([]);
-				}}
-			>
-				Retry playback
-			</Button>
-		</div>
-	{:else if loading}
+	{#if loading}
 		<div class="pointer-events-none z-1 flex flex-col items-center gap-3 place-self-center">
 			<CircleNotchIcon
 				size="3rem"
