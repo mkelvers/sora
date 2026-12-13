@@ -606,22 +606,27 @@
 		{/each}
 	</video>
 
+	<canvas
+		bind:this={player.frame}
+		width="0"
+		height="0"
+		aria-hidden="true"
+		class={["pointer-events-none size-full object-cover", !player.holdingFrame && "invisible"]}
+	></canvas>
+
 	{#if loading}
-		<div class="pointer-events-none z-1 flex flex-col items-center gap-3 place-self-center">
+		<div class="pointer-events-none z-1 place-self-center">
 			<CircleNotchIcon
 				size="3rem"
 				weight="bold"
 				class="animate-spin text-accent motion-reduce:animate-none"
 				aria-hidden="true"
 			/>
-			{#if recovery?.status === "switching"}
-				<p role="status">Trying another stream…</p>
-			{/if}
 		</div>
 	{/if}
 
 	<p role="status" class="sr-only">
-		{#if loading && recovery?.status !== "switching"}
+		{#if loading}
 			Loading playback…
 		{/if}
 	</p>

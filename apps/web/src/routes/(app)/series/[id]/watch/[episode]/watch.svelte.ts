@@ -43,6 +43,8 @@ export class Player {
 	});
 
 	root?: HTMLElement;
+	frame?: HTMLCanvasElement;
+	holdingFrame = $state(false);
 	paused = $state(false);
 	time = $state(0);
 	duration = $state(0);
@@ -92,6 +94,7 @@ export class Player {
 	#dismissing = false;
 	#resume: number | undefined;
 	#instance: Hls | undefined;
+	#frameSession = 0;
 
 	#episodes: () => {
 		next?: string;
@@ -145,6 +148,14 @@ export class Player {
 	}
 
 	load = (start: number) => {
+		this.#frameSession += 1;
+		this.holdingFrame = false;
+
+		if (this.frame) {
+			this.frame.width = 0;
+			this.frame.height = 0;
+		}
+
 		this.#resume = start;
 		this.paused = false;
 		this.duration = 0;
@@ -288,7 +299,40 @@ export class Player {
 			}
 
 			const start = this.#resume ?? 0;
+			const frameSession = this.#frameSession;
 			this.#resume = undefined;
+
+			const capture = () => {
+				const canvas = this.frame;
+				const hasFrame = video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+				const canCapture = canvas && hasFrame && frameSession === this.#frameSession;
+
+				if (!canCapture) {
+					return;
+				}
+
+				const context = canvas.getContext("2d");
+
+				if (!context) {
+					return;
+				}
+
+				canvas.width = video.videoWidth;
+				canvas.height = video.videoHeight;
+				context.drawImage(video, 0, 0);
+			};
+
+			// Waiting can precede an error that discards the decoder's current frame.
+			const stopWaiting = on(video, "waiting", capture);
+
+			const frameCallback = video.requestVideoFrameCallback(() => {
+				this.holdingFrame = false;
+
+				if (this.frame) {
+					this.frame.width = 0;
+					this.frame.height = 0;
+				}
+			});
 
 			const failed = () => {
 				this.#resume = video.currentTime || start;
@@ -299,6 +343,14 @@ export class Player {
 
 			return () => {
 				this.#resume ??= video.currentTime || start;
+				capture();
+
+				if (frameSession === this.#frameSession) {
+					this.holdingFrame = (this.frame?.width ?? 0) > 0;
+				}
+
+				video.cancelVideoFrameCallback(frameCallback);
+				stopWaiting();
 				stop();
 				this.cues = [];
 				video.removeAttribute("src");
