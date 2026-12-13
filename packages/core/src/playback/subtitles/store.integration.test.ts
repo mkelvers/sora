@@ -40,4 +40,21 @@ describe("the migration that gave timeline shifts a rate", () => {
 			},
 		]);
 	});
+
+	test("reads a shift stored without a rate after the migration as rate 0", async () => {
+		await db.$client.unsafe(`
+			insert into subtitle_refinement (key, attempted_at, anchors, shifts) values
+				('test-shift-rate-late', now(), '[]', '[{"from": 0, "offset": 1.5}]')
+		`);
+
+		const late = await getRefinement("test-shift-rate-late");
+
+		expect(late?.refinement?.shifts).toEqual([
+			{
+				from: 0,
+				offset: 1.5,
+				rate: 0,
+			},
+		]);
+	});
 });
