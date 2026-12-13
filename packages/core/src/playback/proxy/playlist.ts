@@ -117,3 +117,90 @@ export const withDefaultAudio = (content: string, locale: string) => {
 		})
 		.join("\n");
 };
+
+/** A master playlist lists audio renditions, and none in the language asked for. */
+export class MissingAudioError extends Error {
+	override readonly name = "MissingAudioError";
+	readonly language: string;
+
+	constructor(language: string) {
+		super(`The stream has no audio in ${language}`);
+		this.language = language;
+	}
+}
+
+/**
+ * The URI, as `content` lists it, of the playlist to read a master
+ * playlist's audio from; `null` when `content` is a media playlist, whose own
+ * segments carry the audio.
+ *
+ * The lowest-bandwidth variant is looked at, with the audio group it names:
+ *
+ * - With no group, or no rendition in it, the audio is muxed into the
+ *   variant's segments, so the variant is read.
+ * - Otherwise one rendition of the group is picked: the first in `language`,
+ *   or, with no language asked for, the `DEFAULT=YES` one, else the first.
+ *   A rendition without a URI plays from the variant, so the variant is read.
+ *
+ * Audio that comes with the video names no language, so `language` is taken
+ * on trust there, as {@link audioLanguages} says.
+ *
+ * MegaPlay's newer episodes list every audio language as a rendition with a
+ * playlist of its own, and their variants carry only video.
+ *
+ * @throws {MissingAudioError} when the group lists renditions and none is in `language`.
+ */
+export const audioUri = (content: string, language?: string) => {
+	const lines = content.split(/\r?\n/u).map((line) => line.trim());
+
+	const variants = lines.flatMap((line, index) => {
+		const tag = new Tag(line);
+
+		if (!tag.variant) {
+			return [];
+		}
+
+		const uri = lines.slice(index + 1).find((next) => next && !next.startsWith("#"));
+
+		if (!uri) {
+			return [];
+		}
+
+		return [
+			{
+				tag,
+				uri,
+			},
+		];
+	});
+
+	const [lowest] = variants.toSorted((left, right) => left.tag.bandwidth - right.tag.bandwidth);
+
+	if (!lowest) {
+		return null;
+	}
+
+	const group = lowest.tag.audioGroup;
+
+	const renditions = lines
+		.map((line) => new Tag(line))
+		.filter((tag) => tag.audio && tag.group === group);
+
+	if (group === undefined || renditions.length === 0) {
+		return lowest.uri;
+	}
+
+	if (!language) {
+		const rendition = renditions.find((tag) => tag.isDefault) ?? renditions[0];
+
+		return rendition?.uri ?? lowest.uri;
+	}
+
+	const rendition = renditions.find((tag) => isInLocale(tag.language ?? "", language));
+
+	if (!rendition) {
+		throw new MissingAudioError(language);
+	}
+
+	return rendition.uri ?? lowest.uri;
+};

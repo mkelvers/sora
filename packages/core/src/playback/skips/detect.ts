@@ -4,7 +4,8 @@ import type { ProviderVideo } from "../providers/provider";
 import { fingerprint, locateSong } from "./fingerprint";
 import type { Fingerprint, SongMatch } from "./fingerprint";
 import { Samples } from "./samples";
-import { mediaPlaylist, readWithRetries } from "./segments";
+import { audio, readWithRetries } from "./segments";
+import type { AudioSegments } from "./segments";
 import type { SkipDetection } from "./store";
 import type { ThemeSong } from "./themes";
 
@@ -53,23 +54,12 @@ export const listenToSong = async (song: ThemeSong): Promise<ListenedSong> => {
 	};
 };
 
-/** Where a video's segments start and end, in seconds, and the playlist they come from. */
-interface Segments {
-	initialization: string | null;
-	playlistUrl: string;
-	segments: {
-		start: number;
-		end: number;
-		url: string;
-	}[];
-}
-
 /** A video read in stretches, as fingerprints. */
 class Stretches {
 	readonly #video: ProviderVideo;
-	readonly #stream: Segments;
+	readonly #stream: AudioSegments;
 
-	constructor(video: ProviderVideo, stream: Segments) {
+	constructor(video: ProviderVideo, stream: AudioSegments) {
 		this.#video = video;
 		this.#stream = stream;
 	}
@@ -211,51 +201,22 @@ const seamOverlap = 100;
  * yet reads the rest of the middle. The video and its audio are never
  * stored; only where the songs were found is returned.
  *
+ * A video with an audio playlist per language is read in the one players
+ * start with, its original language. Every language plays on the same
+ * timeline, and MegaPlay serves sub and dub as one playlist, stored as one
+ * detection (see `videoKey`), so one language serves both. The original is
+ * what AnimeThemes' songs come from; a dub can talk over them or replace them.
+ *
  * @throws {Error} when the video cannot be read.
  */
 export const findSongs = async (
 	video: ProviderVideo,
 	songs: ListenedSong[],
 ): Promise<SkipDetection> => {
-	const media = await mediaPlaylist(video.url, video.headers);
+	const stream = await audio(video);
+	const stretches = new Stretches(video, stream);
 
-	if (/^#EXT-X-KEY:(?!METHOD=NONE)/mu.test(media.text)) {
-		throw new Error("The stream is encrypted");
-	}
-
-	const segments: Segments["segments"] = [];
-
-	let elapsed = 0;
-	let duration = 0;
-
-	for (const line of media.text.split(/\r?\n/u).map((text) => text.trim())) {
-		if (line.startsWith("#EXTINF:")) {
-			duration = Number(/^#EXTINF:(?<seconds>[\d.]+)/u.exec(line)?.[1] ?? 0);
-		} else if (line && !line.startsWith("#")) {
-			segments.push({
-				end: elapsed + duration,
-				start: elapsed,
-				url: new URL(line, media.url).toString(),
-			});
-			elapsed += duration;
-		}
-	}
-
-	// Fragmented MP4 segments decode only after their initialization section.
-	const initialization = /^#EXT-X-MAP:.*URI="(?<uri>[^"]+)"/mu.exec(media.text)?.[1];
-	let initializationUrl: string | null = null;
-
-	if (initialization) {
-		initializationUrl = new URL(initialization, media.url).toString();
-	}
-
-	const stretches = new Stretches(video, {
-		initialization: initializationUrl,
-		playlistUrl: media.url,
-		segments,
-	});
-
-	const length = elapsed;
+	const length = stream.segments.at(-1)?.end ?? 0;
 	const found: FoundSong[] = [];
 
 	const search = async (from: number, to: number) => {

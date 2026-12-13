@@ -26,7 +26,10 @@ export interface SkipDetection {
 /** A stored {@link SkipDetection}, with what decides when to look again. */
 export interface StoredSkipDetection {
 	detection: SkipDetection;
-	/** Theme songs looked for; 0 when AnimeThemes had none for the episode. */
+	/**
+	 * Theme songs looked for; 0 when none were: AnimeThemes had none for the
+	 * episode, or the video could not be read.
+	 */
 	songs: number;
 	checkedAt: Date;
 }
