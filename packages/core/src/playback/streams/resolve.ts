@@ -119,6 +119,8 @@ export interface PlaybackOptions {
 	streamBaseUrl: string;
 	/** The account the playback is for; its tokens work for nobody else. */
 	accountId: string;
+	/** Providers that already failed while this episode was playing. */
+	excludeProviders?: readonly string[];
 	/**
 	 * How long each version may take to resolve before it is left out, in
 	 * milliseconds. {@link playbackDeadlineMs} when left out.
@@ -1226,8 +1228,11 @@ export const streams = {
 		// failed is not kept, so the next asks again.
 		const playlists = new Map<string, Promise<Playlist>>();
 
+		const excluded = new Set(options.excludeProviders);
+
 		const readOnce: PlaybackDependencies = {
 			...dependencies,
+			providers: dependencies.providers.filter((provider) => !excluded.has(provider.id)),
 			readPlaylist: (url, headers, readOptions) => {
 				const kept = playlists.get(url);
 

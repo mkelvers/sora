@@ -14,6 +14,17 @@ export const contract = {
 		path: "/series/{series_id}/episodes/{episode}/playback",
 		request: {
 			params: EpisodeParams,
+			query: z.object({
+				exclude_providers: z
+					.string()
+					.max(1024)
+					.transform((value) => value.split(","))
+					.optional()
+					.openapi({
+						description: "Comma-separated provider IDs to skip while recovering playback.",
+						type: "string",
+					}),
+			}),
 		},
 		responses: {
 			200: json(

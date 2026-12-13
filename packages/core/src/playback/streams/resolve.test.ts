@@ -934,6 +934,31 @@ describe("streams.resolve", () => {
 		expect(await fake.versions()).toEqual(["dub/en@allmanga", "sub/en@anikoto"]);
 	});
 
+	test("uses a different provider when playback already failed on the first two", async () => {
+		fake.use(
+			["anikoto", "megaplay", "allmanga"].map((id) => ({
+				id,
+				languages: ["sub", "dub"],
+				locale: "en",
+			})),
+		);
+
+		const playback = await streams.resolve(
+			request,
+			{
+				...options,
+				excludeProviders: ["anikoto", "megaplay"],
+			},
+			dependencies,
+		);
+
+		expect(playback.media.map(({ audio, provider }) => [audio, provider])).toEqual([
+			["dub", "allmanga"],
+			["sub", "allmanga"],
+		]);
+		expect(await fake.versions()).toEqual(["dub/en@anikoto", "sub/en@anikoto"]);
+	});
+
 	test("offers no dub when no provider's dub has English audio", async () => {
 		fake.use([
 			{

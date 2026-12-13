@@ -1,8 +1,8 @@
 import { route, SoraError } from "@sora/sdk";
 import type { PlaybackMedia, SoraClient } from "@sora/sdk";
-import { attempt } from "@sora/shared";
+import { attempt, second } from "@sora/shared";
 
-export type WatchMedia = Omit<PlaybackMedia, "provider" | "locale" | "hardsub">;
+export type WatchMedia = Omit<PlaybackMedia, "locale" | "hardsub">;
 
 interface EpisodeLinks {
 	next: number | null;
@@ -29,25 +29,37 @@ export const resolveEpisode = async (
 	{
 		seriesId,
 		episode,
+		excludeProviders,
 	}: {
 		seriesId: string;
 		episode: number;
+		excludeProviders?: string[];
 	},
 ): Promise<WatchPlayback> => {
+	const signal = AbortSignal.timeout(45 * second);
+
 	const playback = await attempt(
-		sora.requestWithMeta(route.getPlayback, {
-			params: {
-				episode,
-				series_id: seriesId,
+		sora.requestWithMeta(
+			route.getPlayback,
+			{
+				params: {
+					episode,
+					series_id: seriesId,
+				},
+				query: {
+					exclude_providers: excludeProviders,
+				},
 			},
-		}),
+			{ signal },
+		),
 		SoraError,
 		TypeError,
+		DOMException,
 	);
 
 	if (playback.error) {
 		const { data: episodes } = await attempt(
-			sora.request(route.listEpisodes, { params: { series_id: seriesId } }),
+			sora.request(route.listEpisodes, { params: { series_id: seriesId } }, { signal }),
 		);
 
 		const links = {
@@ -105,19 +117,17 @@ export const resolveEpisode = async (
 
 	return {
 		...links,
-		media: playable.map(
-			({ provider: _provider, locale: _locale, hardsub: _hardsub, ...media }) => ({
-				...media,
-				sources: media.sources.map((source) => ({
-					...source,
-					url: `/api/stream/${new URL(source.url).pathname.split("/").pop()}`,
-				})),
-				subtitles: media.subtitles.map((track) => ({
-					...track,
-					url: `/api/stream/${new URL(track.url).pathname.split("/").pop()}`,
-				})),
-			}),
-		),
+		media: playable.map(({ locale: _locale, hardsub: _hardsub, ...media }) => ({
+			...media,
+			sources: media.sources.map((source) => ({
+				...source,
+				url: `/api/stream/${new URL(source.url).pathname.split("/").pop()}`,
+			})),
+			subtitles: media.subtitles.map((track) => ({
+				...track,
+				url: `/api/stream/${new URL(track.url).pathname.split("/").pop()}`,
+			})),
+		})),
 		status: "ready",
 	};
 };

@@ -12,6 +12,7 @@ export const handlers = new OpenAPIHono<V1Env>({
 })
 	.openapi(contract.getPlayback, async (c) => {
 		const { series_id, episode } = c.req.valid("param");
+		const { exclude_providers: excludeProviders } = c.req.valid("query");
 		// Absolute, so players on any origin can fetch it.
 		const streamBaseUrl = new URL("/v1/streams", c.req.url);
 		// Behind a TLS-terminating proxy the API itself is reached over HTTP.
@@ -29,6 +30,7 @@ export const handlers = new OpenAPIHono<V1Env>({
 				},
 				{
 					accountId: c.get("accountId"),
+					excludeProviders,
 					streamBaseUrl: streamBaseUrl.href,
 				},
 			),

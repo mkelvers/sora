@@ -30,6 +30,14 @@ if (browser) {
 }
 
 export class Player {
+	static #native(video: HTMLVideoElement, url: string, start: number, failed: () => void) {
+		const stop = on(video, "error", failed);
+		video.src = url;
+		video.currentTime = start;
+
+		return stop;
+	}
+
 	static readonly #fullscreen = createSubscriber((update) => {
 		on(document, "fullscreenchange", update);
 	});
@@ -83,8 +91,6 @@ export class Player {
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#dismissing = false;
 	#resume: number | undefined;
-	#reloads = $state(0);
-	#reloaded = -Infinity;
 	#instance: Hls | undefined;
 
 	#episodes: () => {
@@ -268,10 +274,11 @@ export class Player {
 	}
 
 	stream =
-		(source: Source | undefined): Attachment<HTMLVideoElement> =>
+		(
+			source: Source | undefined,
+			onFailure: (source: Source) => void,
+		): Attachment<HTMLVideoElement> =>
 		(video) => {
-			void this.#reloads;
-
 			if (!source) {
 				return;
 			}
@@ -279,27 +286,31 @@ export class Player {
 			const start = this.#resume ?? 0;
 			this.#resume = undefined;
 
-			let stop: (() => void) | undefined;
+			const failed = () => {
+				this.#resume = video.currentTime || start;
+				onFailure(source);
+			};
 
-			if (source.format === "hls") {
-				stop = this.#hls(video, source.url, start);
-			} else {
-				video.src = source.url;
-				video.currentTime = start;
-			}
+			const stop = this.#loadStream(video, source, start, failed);
 
 			return () => {
 				this.#resume ??= video.currentTime || start;
-				stop?.();
+				stop();
+				this.cues = [];
 				video.removeAttribute("src");
 				video.load();
 			};
 		};
 
-	#hls(video: HTMLVideoElement, url: string, start: number) {
+	#loadStream(video: HTMLVideoElement, { format, url }: Source, start: number, failed: () => void) {
+		if (format !== "hls") {
+			return Player.#native(video, url, start, failed);
+		}
+
 		const megabyte = 1000 * 1000;
 
 		let hls: Hls | undefined;
+		let stopNative: (() => void) | undefined;
 		let detached = false;
 
 		void (async () => {
@@ -310,8 +321,7 @@ export class Player {
 			}
 
 			if (loaded.error || !loaded.data.default.isSupported()) {
-				video.src = url;
-				video.currentTime = start;
+				stopNative = Player.#native(video, url, start, failed);
 
 				return;
 			}
@@ -329,7 +339,7 @@ export class Player {
 				fragLoadPolicy: {
 					default: {
 						errorRetry: {
-							maxNumRetry: 6,
+							maxNumRetry: 2,
 							maxRetryDelayMs: 4000,
 							retryDelayMs: 500,
 						},
@@ -370,19 +380,22 @@ export class Player {
 				}
 			});
 
-			let recovered = 0;
+			let recovered = false;
 			hls.on(Hls.Events.ERROR, (_, data) => {
 				if (!data.fatal) {
 					return;
 				}
 
-				if (data.type === Hls.ErrorTypes.MEDIA_ERROR && performance.now() - recovered > 5000) {
-					recovered = performance.now();
+				const canRecover = data.type === Hls.ErrorTypes.MEDIA_ERROR && video.error && !recovered;
+
+				if (canRecover) {
+					recovered = true;
 					hls?.recoverMediaError();
-				} else if (performance.now() - this.#reloaded > 30_000) {
-					this.#reloaded = performance.now();
-					this.#reloads += 1;
+
+					return;
 				}
+
+				failed();
 			});
 			hls.loadSource(url);
 			hls.attachMedia(video);
@@ -390,6 +403,7 @@ export class Player {
 
 		return () => {
 			detached = true;
+			stopNative?.();
 			hls?.destroy();
 			this.#instance = undefined;
 			this.qualities = [];

@@ -48,8 +48,9 @@ export const getEpisode = query(EpisodeAddress, async ({ seriesId, episode }) =>
 	};
 });
 
-export const getPlayback = query(EpisodeAddress, (address) =>
-	resolveEpisode(remoteViewer().sora, address),
+export const getPlayback = query(
+	EpisodeAddress.extend({ excludeProviders: z.array(z.string()).optional() }),
+	(address) => resolveEpisode(remoteViewer().sora, address),
 );
 
 export const getPlaybackPreferences = query(async () => {
