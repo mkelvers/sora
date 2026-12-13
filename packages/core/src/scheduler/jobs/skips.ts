@@ -33,8 +33,9 @@ const unsettled = {
  * The songs are fetched once for all the episode's videos, and nothing but
  * the spans is kept. A video due only because something was left unsettled
  * is read again only when AnimeThemes has more songs for it than last time.
- * A song or video that cannot be read is passed over, the video stored as
- * unsettled so it is tried again in two weeks rather than every day.
+ * A song that cannot be read is passed over. A video that cannot be read is
+ * stored as looked for no songs, so it is read again in two weeks rather than
+ * every day, whether or not AnimeThemes has more songs by then.
  */
 export const detectSegments: Task = async (payload, helpers) => {
 	const { ahead, ...request } = parseInput(
@@ -139,11 +140,14 @@ export const detectSegments: Task = async (payload, helpers) => {
 			helpers.logger.info(
 				`Could not look at ${request.seriesId} ${request.episode}: ${error.message}`,
 			);
+			await saveDetection(key, unsettled, 0);
+
+			return;
 		}
 
-		await saveDetection(key, detection ?? unsettled, heard.length);
+		await saveDetection(key, detection, heard.length);
 		helpers.logger.info(
-			`${request.seriesId} ${request.episode}: opening ${JSON.stringify(detection?.opening ?? null)}, ending ${JSON.stringify(detection?.ending ?? null)}`,
+			`${request.seriesId} ${request.episode}: opening ${JSON.stringify(detection.opening)}, ending ${JSON.stringify(detection.ending)}`,
 		);
 	});
 
