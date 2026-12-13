@@ -19,10 +19,12 @@ describe("retimeWebVtt", () => {
 			{
 				from: 0,
 				offset: 0.5,
+				rate: 0,
 			},
 			{
 				from: 90,
 				offset: -60,
+				rate: 0,
 			},
 		];
 
@@ -43,6 +45,7 @@ Before the opening
 				{
 					from: 0,
 					offset: -60,
+					rate: 0,
 				},
 			]),
 		).toBe(`WEBVTT
@@ -67,6 +70,7 @@ Before the opening
 				{
 					from: 0,
 					offset: 10,
+					rate: 0,
 				},
 			];
 
@@ -94,6 +98,7 @@ Vor dem Vorspann`;
 						{
 							from: 0,
 							offset: 10,
+							rate: 0,
 						},
 					],
 					anchors,
@@ -117,6 +122,7 @@ Next line`;
 						{
 							from: 0,
 							offset: 10,
+							rate: 0,
 						},
 					],
 					anchors,

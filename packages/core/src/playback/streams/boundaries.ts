@@ -3,7 +3,7 @@ import { defined } from "@sora/shared";
 /** The segment start times of an encode, ascending. */
 export class Boundaries {
 	/** How close two segment boundaries must be to count as the same cut. */
-	static readonly #tolerance = 0.12;
+	static readonly tolerance = 0.12;
 
 	readonly #times: number[];
 
@@ -13,7 +13,7 @@ export class Boundaries {
 
 	/** Whether a boundary of these lies at `time` moved by `offset`. */
 	matches(time: number, offset: number) {
-		return Math.abs(this.#nearest(time + offset) - (time + offset)) <= Boundaries.#tolerance;
+		return Math.abs(this.nearest(time + offset) - (time + offset)) <= Boundaries.tolerance;
 	}
 
 	/**
@@ -27,25 +27,45 @@ export class Boundaries {
 		/** An offset needs this many matching boundaries across the episode to be considered. */
 		const minimumVotes = 4;
 
-		const votes = new Map<number, number>();
+		const lowest = Math.floor(((this.#times[0] ?? 0) - (source.at(-1) ?? 0)) * 10) - 1;
+		const highest = Math.ceil(((this.#times.at(-1) ?? 0) - (source[0] ?? 0)) * 10) + 1;
+
+		// One count per 0.1 s from the lowest offset possible to the highest:
+		// a movie's 1500 boundaries cast over two million votes.
+		const votes = new Int32Array(highest - lowest + 1);
 
 		for (const from of source) {
 			for (const to of this.#times) {
-				const bucket = Math.round((to - from) * 10);
-				votes.set(bucket, (votes.get(bucket) ?? 0) + 1);
+				const index = Math.round((to - from) * 10) - lowest;
+				votes[index] = (votes[index] ?? 0) + 1;
+			}
+		}
+
+		const ranked: {
+			bucket: number;
+			count: number;
+		}[] = [];
+
+		for (const [index, count] of votes.entries()) {
+			if (count >= minimumVotes) {
+				ranked.push({
+					bucket: index + lowest,
+					count,
+				});
 			}
 		}
 
 		const buckets: number[] = [];
 
-		for (const [bucket] of [...votes]
-			.filter(([, count]) => count >= minimumVotes)
-			.toSorted((a, b) => b[1] - a[1])) {
+		for (const { bucket } of ranked.toSorted((a, b) => b.count - a.count)) {
 			if (buckets.length === maximumCandidates) {
 				break;
 			}
 
-			if (buckets.every((other) => Math.abs(other - bucket) > 3)) {
+			// Neighbouring buckets are the same offset split by rounding, but two
+			// apart are not: an encode that drifts needs one candidate every
+			// 0.2 s to be followed.
+			if (buckets.every((other) => Math.abs(other - bucket) > 1)) {
 				buckets.push(bucket);
 			}
 		}
@@ -55,8 +75,8 @@ export class Boundaries {
 
 			const pairs = source
 				.values()
-				.map((time) => this.#nearest(time + rough) - time)
-				.filter((offset) => Math.abs(offset - rough) <= Boundaries.#tolerance)
+				.map((time) => this.nearest(time + rough) - time)
+				.filter((offset) => Math.abs(offset - rough) <= Boundaries.tolerance)
 				.toArray();
 
 			if (pairs.length > 0) {
@@ -68,7 +88,7 @@ export class Boundaries {
 	}
 
 	/** The boundary closest to `time`. */
-	#nearest(time: number) {
+	nearest(time: number) {
 		const sorted = this.#times;
 		let low = 0;
 		let high = sorted.length;

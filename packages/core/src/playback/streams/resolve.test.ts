@@ -1100,7 +1100,7 @@ describe("streams.resolve", () => {
 		const [dubbed] = playback.media;
 		expect(dubbed?.audio).toBe("dub");
 		expect(dubbed?.subtitles.map((track) => decodeURIComponent(track.url))).toEqual([
-			'https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":2}]',
+			'https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":2,"rate":0}]',
 		]);
 	});
 
@@ -1146,7 +1146,13 @@ describe("streams.resolve", () => {
 				true,
 				`https://anikoto.example/dub/${encodeURIComponent("English (English Closed Captions [CR])")}.vtt`,
 			],
-			["English", null, false, false, 'https://anikoto.example/en.vtt@[{"from":0,"offset":2}]'],
+			[
+				"English",
+				null,
+				false,
+				false,
+				'https://anikoto.example/en.vtt@[{"from":0,"offset":2,"rate":0}]',
+			],
 			[
 				"English (AI)",
 				null,
@@ -1159,7 +1165,7 @@ describe("streams.resolve", () => {
 				null,
 				true,
 				false,
-				`https://anikoto.example/sub/${encodeURIComponent("English (AI)")}.vtt@[{"from":0,"offset":2}]`,
+				`https://anikoto.example/sub/${encodeURIComponent("English (AI)")}.vtt@[{"from":0,"offset":2,"rate":0}]`,
 			],
 			[
 				"English (Signs)",
@@ -1251,7 +1257,7 @@ describe("streams.resolve", () => {
 
 		const playback = await streams.resolve(request, options, dependencies);
 		const [dubbed, subbed] = playback.media;
-		const lineUp = '@[{"from":0,"offset":0}]';
+		const lineUp = '@[{"from":0,"offset":0,"rate":0}]';
 
 		expect(
 			dubbed?.subtitles.map((track) => [
@@ -1326,7 +1332,7 @@ describe("streams.resolve", () => {
 
 		const playback = await streams.resolve(request, options, dependencies);
 		const [dubbed, subbed] = playback.media;
-		const later = '@[{"from":0,"offset":11}]';
+		const later = '@[{"from":0,"offset":11,"rate":0}]';
 
 		expect(
 			dubbed?.subtitles.map((track) =>
@@ -1392,7 +1398,7 @@ describe("streams.resolve", () => {
 			),
 		).toEqual([
 			"https://anikoto.example/en.vtt",
-			'https://anikoto.example/dub/German.vtt@[{"from":0,"offset":-5}]',
+			'https://anikoto.example/dub/German.vtt@[{"from":0,"offset":-5,"rate":0}]',
 			"https://anikoto.example/pt.vtt",
 		]);
 	});
@@ -1451,6 +1457,53 @@ describe("streams.resolve", () => {
 
 		expect(dubbed?.subtitles.map((track) => track.label)).toEqual(["English"]);
 		expect(subbed?.subtitles.map((track) => track.label)).toEqual(["English", "Portuguese"]);
+	});
+
+	test("moves a dub's tracks nothing tells the timing of when the encodes line up", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["Arabic"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+		const subTimeline = new Encode(1).boundaries;
+		timelines.set("https://anikoto.example/sub.m3u8", subTimeline);
+		timelines.set("https://anikoto.example/dub.m3u8", subTimeline);
+
+		const playback = await streams.resolve(request, options, dependencies);
+		const [dubbed] = playback.media;
+
+		expect(dubbed?.subtitles.map((track) => track.label)).toContain("Arabic");
+	});
+
+	test("leaves out a dub's tracks nothing tells the timing of when the encodes start lined up but drift apart, as Ragna Crimson episode 11's do", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["Arabic"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+		const subTimeline = new Encode(1).boundaries;
+		timelines.set("https://anikoto.example/sub.m3u8", subTimeline);
+		timelines.set(
+			"https://anikoto.example/dub.m3u8",
+			subTimeline.map((time) => time * (1 - 0.0002)),
+		);
+
+		const playback = await streams.resolve(request, options, dependencies);
+		const [dubbed] = playback.media;
+
+		expect(dubbed?.subtitles.map((track) => track.label)).toEqual(["English"]);
 	});
 
 	test("gives a dub no subtitles when its encode does not align with the sub's", async () => {
@@ -1530,6 +1583,7 @@ describe("streams.resolve", () => {
 					{
 						from: 0,
 						offset: 0,
+						rate: 0,
 					},
 				],
 			},
@@ -1570,6 +1624,7 @@ describe("streams.resolve", () => {
 					{
 						from: 0,
 						offset: 0.5,
+						rate: 0,
 					},
 				],
 			},
@@ -1577,7 +1632,7 @@ describe("streams.resolve", () => {
 
 		const playback = await streams.resolve(request, options, dependencies);
 		expect(playback.media[0]?.subtitles.map((track) => decodeURIComponent(track.url))).toEqual([
-			`https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":0.5}]#${key}`,
+			`https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":0.5,"rate":0}]#${key}`,
 		]);
 	});
 

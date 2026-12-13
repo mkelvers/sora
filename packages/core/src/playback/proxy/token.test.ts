@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { createCipheriv, randomBytes } from "node:crypto";
 
 import { StreamTokenError } from "../../errors";
+import { Secret } from "./secret";
 import { StreamToken } from "./token";
 import type { StreamTarget } from "./token";
 
@@ -32,11 +34,58 @@ describe("stream tokens", () => {
 				{
 					from: 0,
 					offset: 2.5,
+					rate: 0,
+				},
+				{
+					from: 438.52,
+					offset: -0.019,
+					rate: -0.000203,
 				},
 			],
 		};
 
 		expect(tokens.verify(tokens.sign(retimed), new Date(0))).toEqual(retimed);
+	});
+
+	test("read shifts without a rate, as tokens signed before rates had them, as rate 0", () => {
+		const secret = "test-secret-that-is-at-least-32-characters";
+		const initializationVector = randomBytes(12);
+		const cipher = createCipheriv("aes-256-gcm", new Secret(secret).key, initializationVector);
+
+		const sealed = Buffer.concat([
+			cipher.update(
+				JSON.stringify({
+					a: "account",
+					e: 2_000_000_000,
+					h: {},
+					k: "subtitle",
+					m: [],
+					t: [
+						[0, -1],
+						[600, 12.4],
+					],
+					u: "https://cdn.example.com/show/en.vtt",
+				}),
+				"utf-8",
+			),
+			cipher.final(),
+			cipher.getAuthTag(),
+		]);
+
+		const token = `${initializationVector.toString("base64url")}.${sealed.toString("base64url")}`;
+
+		expect(new StreamToken(secret).verify(token, new Date(0)).shifts).toEqual([
+			{
+				from: 0,
+				offset: -1,
+				rate: 0,
+			},
+			{
+				from: 600,
+				offset: 12.4,
+				rate: 0,
+			},
+		]);
 	});
 
 	test("round-trip the audio a dub's playlist starts with", () => {

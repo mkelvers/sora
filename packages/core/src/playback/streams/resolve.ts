@@ -223,6 +223,7 @@ export const timelineShifts = async (
 		{
 			from: 0,
 			offset: 0,
+			rate: 0,
 		},
 	];
 };
@@ -1059,7 +1060,11 @@ class Resolution {
 
 		const decided = new Set(told.filter((timeline) => timeline !== null));
 		const [only] = decided;
-		const linedUp = shifts?.every(({ offset }) => Math.abs(offset) < lineUp) ?? false;
+
+		// Encodes that drift apart do not line up throughout, however close they start.
+		const linedUp =
+			shifts?.every(({ offset, rate }) => rate === 0 && Math.abs(offset) < lineUp) ?? false;
+
 		let untold: Timeline | null = null;
 
 		if (decided.size === 1 && only) {
