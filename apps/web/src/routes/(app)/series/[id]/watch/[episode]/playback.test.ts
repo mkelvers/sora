@@ -16,15 +16,17 @@ class Fixture {
 
 	/** How often playback was asked for. */
 	requests = 0;
+	exclusions: (string | null)[] = [];
 
 	readonly sora = new SoraClient({
 		baseUrl: "https://sora.test",
 		fetch: (input) => {
-			const { pathname } = new URL(String(input));
+			const { pathname, searchParams } = new URL(String(input));
 
 			switch (pathname) {
 				case "/v1/series/series-1/episodes/4/playback": {
 					this.requests += 1;
+					this.exclusions.push(searchParams.get("exclude_providers"));
 
 					const answer = this.#playback.shift();
 
@@ -232,6 +234,7 @@ test("resolves fresh media and uses playback metadata on retry", async () => {
 			{
 				audio: "sub",
 				label: "Sub",
+				provider: "fixture",
 				skip_segments: [],
 				sources: [
 					{
@@ -258,6 +261,31 @@ test("resolves fresh media and uses playback metadata on retry", async () => {
 		status: "ready",
 	});
 	expect(fixture.requests).toBe(2);
+});
+
+test("asks for another provider and keeps its identity with the replacement stream", async () => {
+	const fixture = new Fixture().resolve([
+		{
+			...media,
+			provider: "replacement",
+		},
+	]);
+
+	const playback = await resolveEpisode(fixture.sora, {
+		...address,
+		excludeProviders: ["first", "second"],
+	});
+
+	expect(fixture.exclusions).toEqual(["first,second"]);
+	expect(playback).toMatchObject({
+		media: [
+			{
+				provider: "replacement",
+				sources: [{ url: "/api/stream/video" }],
+			},
+		],
+		status: "ready",
+	});
 });
 
 test("keeps navigation when a successful response has no playable sources", async () => {

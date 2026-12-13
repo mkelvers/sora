@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { afterNavigate, goto } from "$app/navigation";
+	import { page } from "$app/state";
 	import Cue from "$lib/components/cue.svelte";
 	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Button from "$lib/components/ui/button.svelte";
@@ -26,6 +27,7 @@
 	import { CaretLeftIcon, CircleNotchIcon } from "phosphor-svelte";
 	import { onDestroy, untrack } from "svelte";
 
+	import type { WatchMedia } from "../playback.server";
 	import Controls from "./controls.svelte";
 	import { ProgressReports } from "./progress-reports";
 	import type { ProgressAddress, ProgressSnapshot } from "./progress-reports";
@@ -98,6 +100,12 @@
 	});
 
 	const start = $derived.by(() => {
+		const resume = page.state.playbackResume;
+
+		if (resume?.profileId === profileId) {
+			return resume.position;
+		}
+
 		if (progress && !progress.finished) {
 			return progress.position_seconds;
 		}
@@ -119,6 +127,17 @@
 	let failure = $state("");
 	let nearing = $state(false);
 	let skipped = new Set<number>();
+
+	type Recovery =
+		| { status: "switching" }
+		| {
+				status: "ready";
+				media: WatchMedia[];
+				excludedProviders: string[];
+		  }
+		| { status: "failed" };
+
+	let recovery = $state.raw<Recovery>();
 
 	$effect(() => {
 		if (player.duration > 0 && player.duration - player.time <= 60) {
@@ -143,7 +162,11 @@
 	});
 
 	const media = $derived.by(() => {
-		if (playback?.status === "ready") {
+		if (recovery?.status === "ready") {
+			return recovery.media;
+		}
+
+		if (!recovery && playback?.status === "ready") {
 			return playback.media;
 		}
 
@@ -163,7 +186,16 @@
 	});
 
 	const playbackFailure = $derived.by(() => {
-		if (selected || playbackQuery?.loading) {
+		if (recovery?.status === "failed") {
+			return {
+				message: `${subject} couldn’t continue playing.`,
+				retry: true,
+			};
+		}
+
+		const active = recovery || selected || playbackQuery?.loading;
+
+		if (active) {
 			return;
 		}
 
@@ -190,6 +222,10 @@
 	});
 
 	const loading = $derived.by(() => {
+		if (recovery?.status === "switching" || recovery?.status === "failed") {
+			return recovery.status === "switching";
+		}
+
 		if (selected) {
 			return player.buffering;
 		}
@@ -200,8 +236,23 @@
 	let cameFromSeries = false;
 	let sentBack = false;
 
-	afterNavigate(({ from }) => {
+	afterNavigate(({ from, shallow }) => {
+		if (shallow) {
+			return;
+		}
+
 		cameFromSeries = from?.url.pathname === back;
+
+		const { playbackResume, ...state } = page.state;
+
+		if (playbackResume) {
+			// A later visit through browser history should resume from saved progress.
+			void goto(page.url.href, {
+				replace: true,
+				shallow: true,
+				state,
+			});
+		}
 	});
 
 	$effect(() => {
@@ -218,6 +269,12 @@
 			retry = {
 				href: `/series/${series.id}/watch/${episode.number}`,
 				refresh: () => query.refresh(),
+				...(recovery?.status === "failed" && {
+					resume: {
+						position: player.resumePosition,
+						profileId,
+					},
+				}),
 			};
 		}
 
@@ -337,11 +394,65 @@
 
 			nearing = false;
 			skipped = new Set();
+			recovery = undefined;
 			player.load(start);
 		}
 
 		session.ending = ending;
 	});
+
+	const recover = async (excludedProviders: string[]) => {
+		const episodeAddress = address;
+		const pending = { status: "switching" } as const;
+		recovery = pending;
+
+		const query = getPlayback({
+			episode: episodeAddress.episode,
+			excludeProviders: excludedProviders,
+			seriesId: episodeAddress.seriesId,
+		});
+
+		const { error } = await attempt(query.refresh());
+		const stale = destroyed || recovery !== pending;
+
+		if (stale) {
+			return;
+		}
+
+		const replacement = query.current;
+		let remaining: WatchMedia[] = [];
+
+		if (!error && replacement?.status === "ready") {
+			remaining = replacement.media.filter(({ provider }) => !excludedProviders.includes(provider));
+		}
+
+		if (!remaining.length) {
+			recovery = { status: "failed" };
+
+			return;
+		}
+
+		recovery = {
+			excludedProviders,
+			media: remaining,
+			status: "ready",
+		};
+	};
+
+	const streamFailed = (source: WatchMedia["sources"][number]) => {
+		if (!selected || selected.sources[0] !== source) {
+			return;
+		}
+
+		report();
+		const excluded = [selected.provider];
+
+		if (recovery?.status === "ready") {
+			excluded.unshift(...recovery.excludedProviders);
+		}
+
+		void recover(excluded);
+	};
 
 	const remember = async (changes: PlaybackPreferencesUpdate) => {
 		const { error } = await attempt(
@@ -454,17 +565,23 @@
 		class={["size-full object-cover", !selected && "pointer-events-none"]}
 		aria-busy={loading}
 		crossorigin="anonymous"
-		autoplay
+		autoplay={selected !== undefined && !player.paused}
 		playsinline
 		onpointerdown={player.onpointerdown}
 		onclick={player.onclick}
 		ondblclick={player.toggleFullscreen}
 		onplay={() => (player.paused = false)}
 		onpause={() => {
-			player.paused = true;
-			report();
+			if (selected) {
+				player.paused = true;
+				report();
+			}
 		}}
 		onended={() => {
+			if (!selected) {
+				return;
+			}
+
 			report(true);
 			if (!preferences.autoplay_next) {
 				return;
@@ -475,7 +592,7 @@
 				reset: false,
 			});
 		}}
-		{@attach player.stream(selected?.sources[0])}
+		{@attach player.stream(selected?.sources[0], streamFailed)}
 		{@attach selected ? player.playback : undefined}
 	>
 		{#each selected?.subtitles ?? [] as track (track.url)}
@@ -490,16 +607,21 @@
 	</video>
 
 	{#if loading}
-		<CircleNotchIcon
-			size="3rem"
-			weight="bold"
-			class="pointer-events-none z-1 animate-spin place-self-center text-accent motion-reduce:animate-none"
-			aria-hidden="true"
-		/>
+		<div class="pointer-events-none z-1 flex flex-col items-center gap-3 place-self-center">
+			<CircleNotchIcon
+				size="3rem"
+				weight="bold"
+				class="animate-spin text-accent motion-reduce:animate-none"
+				aria-hidden="true"
+			/>
+			{#if recovery?.status === "switching"}
+				<p role="status">Trying another stream…</p>
+			{/if}
+		</div>
 	{/if}
 
 	<p role="status" class="sr-only">
-		{#if loading}
+		{#if loading && recovery?.status !== "switching"}
 			Loading playback…
 		{/if}
 	</p>
