@@ -606,6 +606,14 @@
 		{/each}
 	</video>
 
+	<canvas
+		bind:this={player.frame}
+		width="0"
+		height="0"
+		aria-hidden="true"
+		class={["pointer-events-none size-full object-cover", !player.holdingFrame && "invisible"]}
+	></canvas>
+
 	{#if loading}
 		<div class="pointer-events-none z-1 place-self-center">
 			<CircleNotchIcon
