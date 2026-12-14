@@ -29,7 +29,7 @@ import { isRefining, removeDeadRefinements, requestRefinement } from "../queue";
  */
 export const refineCues = async (
 	payload: Parameters<Task>[0],
-	{ logger }: Pick<Parameters<Task>[1], "logger">,
+	{ abortSignal, logger }: Pick<Parameters<Task>[1], "abortSignal" | "logger">,
 ) => {
 	const request = parseInput(
 		z.object({
@@ -42,9 +42,22 @@ export const refineCues = async (
 
 	const episode = `${request.seriesId} ${request.episode}`;
 
-	await heavyWork.untilPowered();
+	// Waiting for the battery gives up once the scheduler stops; the episode
+	// stays due, unrecorded.
+	const powered = await attempt(heavyWork.untilPowered(abortSignal));
 
-	const keepGoing = async () => request.played || !(await backlog.streaming());
+	if (abortSignal.aborted) {
+		logger.info(`Left ${episode} for later: the scheduler stops`);
+
+		return;
+	}
+
+	if (powered.error) {
+		throw powered.error;
+	}
+
+	const keepGoing = async () =>
+		!abortSignal.aborted && (request.played || !(await backlog.streaming()));
 
 	if (!(await keepGoing())) {
 		logger.info(`Left ${episode} for later: someone is streaming`);
@@ -53,7 +66,20 @@ export const refineCues = async (
 	}
 
 	const startedAt = performance.now();
-	const { data: heard, error } = await attempt(hearDub(request, keepGoing));
+
+	const { data: heard, error } = await attempt(
+		hearDub(request, {
+			keepGoing,
+			signal: abortSignal,
+		}),
+	);
+
+	// Stopped by the scheduler, not failed: nothing is recorded, so no backoff.
+	if (error && abortSignal.aborted) {
+		logger.info(`Left ${episode} for later: the scheduler stops`);
+
+		return;
+	}
 
 	if (error instanceof YieldedError) {
 		logger.info(`Left ${episode} for later: ${error.message}`);

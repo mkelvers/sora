@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { HeavyWork, mustWait } from "./heavy-work";
 import { PowerSupplies } from "./power-supplies";
+import { WatchedSupplies } from "./power-supplies.fixture";
 
 /** A stand-in for `/sys/class/power_supply` in a temporary folder, one folder per supply. */
 class FakeSupplies {
@@ -301,6 +302,41 @@ describe("HeavyWork", () => {
 		stopping.abort(new Error("The scheduler stops"));
 
 		await expect(finished).rejects.toThrow("The scheduler stops");
+	});
+
+	test("does not start a command whose signal is aborted while the battery is read", async () => {
+		const stopping = new AbortController();
+		const startedAt = performance.now();
+
+		const work = new HeavyWork(
+			new WatchedSupplies(() => {
+				stopping.abort(new Error("The scheduler stops"));
+			}),
+			20,
+		);
+
+		await expect(
+			work.run(["sleep", "5"], {
+				signal: stopping.signal,
+				timeoutMs: 10_000,
+			}),
+		).rejects.toThrow("The scheduler stops");
+		expect(performance.now() - startedAt).toBeLessThan(2000);
+	});
+
+	test("leaves no listener on its signal once a command exits", async () => {
+		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const { signal } = new AbortController();
+		const added = spyOn(signal, "addEventListener");
+		const removed = spyOn(signal, "removeEventListener");
+
+		await work.run(["echo", "done"], {
+			signal,
+			timeoutMs: 5000,
+		});
+
+		expect(added.mock.calls.length).toBeGreaterThan(0);
+		expect(removed.mock.calls.length).toBe(added.mock.calls.length);
 	});
 
 	test("kills a running command once its signal is aborted", async () => {

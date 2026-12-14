@@ -239,6 +239,7 @@ describe("refineCues", () => {
 		);
 
 		await refineCues(unplayed, {
+			abortSignal: new AbortController().signal,
 			logger,
 		});
 
@@ -252,6 +253,7 @@ describe("refineCues", () => {
 		hearDub.mockResolvedValueOnce(first.heard(null));
 
 		await refineCues(unplayed, {
+			abortSignal: new AbortController().signal,
 			logger,
 		});
 
@@ -267,6 +269,7 @@ describe("refineCues", () => {
 		);
 
 		await refineCues(unplayed, {
+			abortSignal: new AbortController().signal,
 			logger,
 		});
 
@@ -277,6 +280,24 @@ describe("refineCues", () => {
 		hearDub.mockRejectedValueOnce(new YieldedError("Someone started streaming"));
 
 		await refineCues(unplayed, {
+			abortSignal: new AbortController().signal,
+			logger,
+		});
+
+		expect(await first.outcome()).toBeNull();
+	});
+
+	test("records nothing when the scheduler stops during it, so it is not held back as a failure", async () => {
+		const stopping = new AbortController();
+
+		hearDub.mockImplementationOnce(() => {
+			stopping.abort(new Error("The scheduler stops"));
+
+			return Promise.reject(new Error("The scheduler stops"));
+		});
+
+		await refineCues(unplayed, {
+			abortSignal: stopping.signal,
 			logger,
 		});
 
@@ -286,6 +307,7 @@ describe("refineCues", () => {
 	test("leaves an episode nobody played for later while someone streams", async () => {
 		await DubCatalogue.play(stream);
 		await refineCues(unplayed, {
+			abortSignal: new AbortController().signal,
 			logger,
 		});
 
@@ -303,6 +325,7 @@ describe("refineCues", () => {
 				played: true,
 			},
 			{
+				abortSignal: new AbortController().signal,
 				logger,
 			},
 		);

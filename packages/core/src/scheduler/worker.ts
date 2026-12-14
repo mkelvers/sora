@@ -1,12 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { attempt, day, minute } from "@sora/shared";
+import { attempt, hour, minute } from "@sora/shared";
 import type { Runner, Task } from "graphile-worker";
 
 import { aniListPriority } from "../anilist/client";
 import { config } from "../config";
-import { MissingGpuError } from "../missing-gpu-error";
 import { whisper } from "../playback/subtitles/whisper";
+import { hasRenderNode } from "../render-nodes";
 import { upscaler } from "../series/realesrgan";
 import { upscales } from "../series/upscale";
 import { fillEmptyCatalog } from "./first-start";
@@ -233,11 +233,11 @@ export const scheduler = {
 		 * Starts the worker `name`, whose work runs only on a graphics card, once
 		 * `test` says this machine can do it, while the other workers run. A
 		 * failed test is tried again after `retryMs`, twice as long after each
-		 * failure up to a day, so a card that was busy or failing at first is
-		 * used once it works. A machine where `binary` is not set, or the test
-		 * finds no graphics card, never tries again. The test gives up once the
-		 * scheduler stops. Settles with the worker, or `null` when it does not
-		 * start; it never rejects.
+		 * failure up to an hour, so a card whose driver was not ready yet, or
+		 * that was failing, is used once it works. A machine where `binary` is
+		 * not set, or that has no graphics card (see {@link hasRenderNode}),
+		 * never tries. The test gives up once the scheduler stops. Settles with
+		 * the worker, or `null` when it does not start; it never rejects.
 		 */
 		const startTested = async (
 			name: string,
@@ -252,15 +252,17 @@ export const scheduler = {
 				return null;
 			}
 
-			const { error: untested } = await attempt(test(stopping.signal));
+			if (!(await hasRenderNode())) {
+				console.info(
+					`The ${name} worker does not run here: the scheduler sees no graphics card in /dev/dri`,
+				);
 
-			if (stopping.signal.aborted) {
 				return null;
 			}
 
-			if (untested instanceof MissingGpuError) {
-				console.error(`The ${name} worker does not run here: ${untested.message}`);
+			const { error: untested } = await attempt(test(stopping.signal));
 
+			if (stopping.signal.aborted) {
 				return null;
 			}
 
@@ -301,7 +303,7 @@ export const scheduler = {
 				return null;
 			}
 
-			return await startTested(name, binary, test, options, Math.min(retryMs * 2, day));
+			return await startTested(name, binary, test, options, Math.min(retryMs * 2, hour));
 		};
 
 		// Listening to a dub downloads its audio and hears it on the graphics card

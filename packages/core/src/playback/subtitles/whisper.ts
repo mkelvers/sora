@@ -6,7 +6,6 @@ import { z } from "zod";
 import { config } from "../../config";
 import { heavyWork } from "../../heavy-work";
 import type { Finished } from "../../heavy-work";
-import { MissingGpuError } from "../../missing-gpu-error";
 import type { SpokenWord } from "./refine";
 import { TranscriptionError } from "./transcription-error";
 
@@ -119,10 +118,13 @@ class Whisper {
 	 * timed on its timeline; see {@link spokenWords}. Waits, and pauses, while
 	 * the machine's battery cannot carry it; see {@link heavyWork}.
 	 *
+	 * `signal` gives up on it, waiting or running.
+	 *
 	 * @throws {TranscriptionError} when whisper.cpp is not set up, fails, runs
 	 *   too long, or writes something other than a transcript.
+	 * @throws {Error} the signal's reason, once `signal` is aborted.
 	 */
-	async transcribe(wav: Uint8Array): Promise<SpokenWord[]> {
+	async transcribe(wav: Uint8Array, signal?: AbortSignal): Promise<SpokenWord[]> {
 		/**
 		 * A 24-minute episode takes about three and a half minutes on the
 		 * homelab's graphics card, so this only catches whisper.cpp hanging.
@@ -132,6 +134,7 @@ class Whisper {
 
 		const finished = await heavyWork.run(this.#command(["--no-prints"]), {
 			input: wav,
+			signal,
 			timeoutMs,
 		});
 
@@ -162,8 +165,8 @@ class Whisper {
 	 * card. It loads the model, which takes a few seconds, once its turn comes
 	 * and the battery allows it; see {@link heavyWork}. `signal` gives up on it.
 	 *
-	 * @throws {MissingGpuError} when whisper.cpp finds no graphics card.
-	 * @throws {TranscriptionError} when it is not set up or fails.
+	 * @throws {TranscriptionError} when it is not set up, finds no graphics
+	 *   card, or fails.
 	 * @throws {Error} the signal's reason, once `signal` is aborted.
 	 */
 	async test(signal?: AbortSignal) {
@@ -205,7 +208,7 @@ class Whisper {
 		// whisper.cpp says which backend it runs on, and falls back to the
 		// processors when it finds no graphics card.
 		if (!/using \S+ backend/u.test(stderr) || /no GPU found/iu.test(stderr)) {
-			throw new MissingGpuError(
+			throw new TranscriptionError(
 				`whisper.cpp finds no graphics card: ${stderr.trim().split("\n").slice(-3).join(" ")}`,
 			);
 		}

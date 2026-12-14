@@ -55,7 +55,7 @@ export interface ListeningDependencies {
  * {@link retimeCues}. Nothing of the audio is kept.
  *
  * `keepGoing` is asked now and then while the audio downloads whether to go
- * on; see {@link readAudio}.
+ * on; see {@link readAudio}. `signal` gives up on hearing it.
  *
  * @returns What identifies the pair of encodes (see {@link refinementKey}),
  *   where their lines go, `null` when the dub's speech does not match the
@@ -67,14 +67,18 @@ export interface ListeningDependencies {
  *   two encodes' pictures.
  * @throws {YieldedError} when `keepGoing` says to stop.
  * @throws {TranscriptionError} when whisper.cpp cannot hear the audio.
- * @throws {Error} when the dub's audio cannot be read.
+ * @throws {Error} when the dub's audio cannot be read, or the signal's
+ *   reason once `signal` is aborted.
  */
 export const hearDub = async (
 	request: {
 		seriesId: string;
 		episode: number;
 	},
-	keepGoing: () => Promise<boolean>,
+	options: {
+		keepGoing: () => Promise<boolean>;
+		signal?: AbortSignal;
+	},
 	dependencies: ListeningDependencies | null = null,
 ) => {
 	const tools = dependencies ?? {
@@ -133,8 +137,8 @@ export const hearDub = async (
 	// Aligned before the audio downloads, which takes minutes, so the
 	// playlists are read as they were found.
 	const picture = await tools.timelineShifts(sub, dub);
-	const audio = await tools.readAudio(dubVideo, keepGoing);
-	const words = await tools.whisper.transcribe(audio.wav);
+	const audio = await tools.readAudio(dubVideo, options.keepGoing);
+	const words = await tools.whisper.transcribe(audio.wav, options.signal);
 
 	return {
 		downloaded: audio.downloaded,

@@ -12,6 +12,8 @@ export class FakeEpisode {
 	playlistsReadable = true;
 	/** Whether the dub's audio was downloaded. */
 	downloaded = false;
+	/** The signal whisper.cpp was given to give up on hearing the audio. */
+	heardWith: AbortSignal | undefined;
 
 	readonly dependencies: ListeningDependencies = {
 		readAudio: () => {
@@ -70,8 +72,10 @@ export class FakeEpisode {
 			return Promise.resolve(null);
 		},
 		whisper: {
-			transcribe: () =>
-				Promise.resolve(
+			transcribe: (_wav, signal) => {
+				this.heardWith = signal;
+
+				return Promise.resolve(
 					(this.#cues() ?? []).flatMap((cue) =>
 						cue.text.split(" ").map((text, index) => ({
 							end: cue.start + (index + 1) * 0.3,
@@ -79,7 +83,8 @@ export class FakeEpisode {
 							text,
 						})),
 					),
-				),
+				);
+			},
 		},
 	};
 

@@ -118,9 +118,26 @@ export class HeavyWork {
 
 		let running: Running | null = null;
 
+		const { promise: abandoned, reject: abandon } = Promise.withResolvers<never>();
+		const giveUp = () => abandon(signal?.reason);
+
 		try {
-			await Promise.race([before, HeavyWork.#abandoned(signal)]);
+			signal?.addEventListener("abort", giveUp, {
+				once: true,
+			});
+
+			try {
+				signal?.throwIfAborted();
+				await Promise.race([before, abandoned]);
+			} finally {
+				signal?.removeEventListener("abort", giveUp);
+			}
+
 			await this.untilPowered(signal);
+
+			// Nothing awaits from here until the kill below listens, so an abort
+			// either lands before this check or reaches the listener.
+			signal?.throwIfAborted();
 
 			const child = Bun.spawn(command, {
 				stderr: "pipe",
@@ -152,9 +169,10 @@ export class HeavyWork {
 				new Response(child.stdout).text(),
 				new Response(child.stderr).text(),
 				child.exited,
-			]);
+			]).finally(() => {
+				signal?.removeEventListener("abort", kill);
+			});
 
-			signal?.removeEventListener("abort", kill);
 			signal?.throwIfAborted();
 
 			return {
@@ -182,6 +200,7 @@ export class HeavyWork {
 	async untilPowered(signal?: AbortSignal): Promise<void> {
 		signal?.throwIfAborted();
 		await this.#check();
+		signal?.throwIfAborted();
 
 		if (this.#waiting === false) {
 			return;
@@ -201,27 +220,6 @@ export class HeavyWork {
 		}
 
 		return await this.untilPowered(signal);
-	}
-
-	/** Rejects with the reason once `signal` is aborted, and never settles otherwise. */
-	static #abandoned(signal: AbortSignal | undefined) {
-		const { promise, reject } = Promise.withResolvers<never>();
-
-		if (signal?.aborted) {
-			reject(signal.reason);
-		}
-
-		signal?.addEventListener(
-			"abort",
-			() => {
-				reject(signal.reason);
-			},
-			{
-				once: true,
-			},
-		);
-
-		return promise;
 	}
 
 	/**

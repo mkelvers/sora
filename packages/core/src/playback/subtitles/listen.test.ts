@@ -67,7 +67,13 @@ describe("hearDub", () => {
 		episode.playlistsReadable = false;
 
 		await expect(
-			hearDub(request, () => Promise.resolve(true), episode.dependencies),
+			hearDub(
+				request,
+				{
+					keepGoing: () => Promise.resolve(true),
+				},
+				episode.dependencies,
+			),
 		).rejects.toBeInstanceOf(StreamUpstreamError);
 		expect(episode.downloaded).toBe(false);
 	});
@@ -75,10 +81,32 @@ describe("hearDub", () => {
 	test("downloads and hears the audio once the pictures are aligned", async () => {
 		const episode = new FakeEpisode();
 
-		const heard = await hearDub(request, () => Promise.resolve(true), episode.dependencies);
+		const heard = await hearDub(
+			request,
+			{
+				keepGoing: () => Promise.resolve(true),
+			},
+			episode.dependencies,
+		);
 
 		expect(heard.downloaded).toBe(1000);
 		expect(heard.refinement).not.toBeNull();
+	});
+
+	test("hands whisper.cpp the signal that gives up on hearing", async () => {
+		const episode = new FakeEpisode();
+		const { signal } = new AbortController();
+
+		await hearDub(
+			request,
+			{
+				keepGoing: () => Promise.resolve(true),
+				signal,
+			},
+			episode.dependencies,
+		);
+
+		expect(episode.heardWith).toBe(signal);
 	});
 
 	test("fails when the sub's English subtitles cannot be read, rather than finding too few lines", async () => {
@@ -86,7 +114,13 @@ describe("hearDub", () => {
 		episode.lines = null;
 
 		await expect(
-			hearDub(request, () => Promise.resolve(true), episode.dependencies),
+			hearDub(
+				request,
+				{
+					keepGoing: () => Promise.resolve(true),
+				},
+				episode.dependencies,
+			),
 		).rejects.toBeInstanceOf(SubtitleRefinementError);
 		expect(episode.downloaded).toBe(false);
 	});
@@ -95,7 +129,13 @@ describe("hearDub", () => {
 		const episode = new FakeEpisode();
 		episode.lines = 10;
 
-		const heard = await hearDub(request, () => Promise.resolve(true), episode.dependencies);
+		const heard = await hearDub(
+			request,
+			{
+				keepGoing: () => Promise.resolve(true),
+			},
+			episode.dependencies,
+		);
 
 		expect(heard.downloaded).toBe(0);
 		expect(heard.refinement).toBeNull();
