@@ -7,6 +7,7 @@ import {
 	importConnection,
 	importRecord,
 	seriesState,
+	seriesRating,
 } from "../../database/schema/library";
 import { titleEpisode } from "../../database/schema/series";
 import type { WatchlistStatus } from "../../models/library";
@@ -22,6 +23,10 @@ import type { ListEntry, MalEntry } from "./sources";
 export interface Addition {
 	anilistId: number;
 	title: string | null;
+	rating?: {
+		value: number;
+		at: Date;
+	};
 	status: WatchlistStatus | null;
 	addedAt: Date;
 	/** When the status last changed; the day it was added if the source has no later date. */
@@ -82,6 +87,17 @@ export class Importer {
 			of(row.anilist_id, null).played.push(row);
 		}
 
+		if (file.version === 2) {
+			const names = new Map(file.titles.map((title) => [title.anilist_id, title.title]));
+
+			for (const row of file.ratings) {
+				of(row.anilist_id, names.get(row.anilist_id) ?? null).rating = {
+					at: new Date(row.rated_at),
+					value: row.rating,
+				};
+			}
+		}
+
 		return [...additions.values()];
 	}
 
@@ -115,6 +131,13 @@ export class Importer {
 
 		const addedSeriesIds: string[] = [];
 		const addedEpisodes: [string, number, boolean][] = [];
+
+		const addedRatings: {
+			series_id: string;
+			rating: number;
+			rated_at: string;
+		}[] = [];
+
 		let importId: string | null = null;
 		await db.transaction(async (tx) => {
 			const listed = present.flatMap((addition) => {
@@ -243,13 +266,51 @@ export class Importer {
 				);
 			});
 
+			const rated = present.flatMap((addition) => {
+				if (!addition.rating) {
+					return [];
+				}
+
+				return [
+					{
+						ratedAt: this.#notAfter(addition.rating.at),
+						rating: addition.rating.value,
+						seriesId: addition.seriesId,
+						userId,
+					},
+				];
+			});
+
+			await sequence.all(new Batches(rated).all, async (batch) => {
+				const written = await tx
+					.insert(seriesRating)
+					.values(batch)
+					.onConflictDoNothing()
+					.returning({
+						ratedAt: seriesRating.ratedAt,
+						rating: seriesRating.rating,
+						seriesId: seriesRating.seriesId,
+					});
+
+				addedRatings.push(
+					...written.map((row) => ({
+						rated_at: row.ratedAt.toISOString(),
+						rating: row.rating,
+						series_id: row.seriesId,
+					})),
+				);
+			});
+
 			await tx.delete(importRecord).where(eq(importRecord.userId, userId));
 
-			if (addedSeriesIds.length || addedEpisodes.length) {
+			const hasAdditions = addedSeriesIds.length || addedEpisodes.length || addedRatings.length;
+
+			if (hasAdditions) {
 				importId = crypto.randomUUID();
 				await tx.insert(importRecord).values({
 					episodes: addedEpisodes,
 					id: importId,
+					ratings: addedRatings,
 					seriesIds: addedSeriesIds,
 					userId,
 				});
@@ -268,6 +329,7 @@ export class Importer {
 				title: addition.title,
 			})),
 			not_in_sora_count: missing.length,
+			ratings_added: addedRatings.length,
 			watchlist_added: addedSeriesIds.length,
 			watchlist_kept: present.filter((addition) => addition.status).length - addedSeriesIds.length,
 		};

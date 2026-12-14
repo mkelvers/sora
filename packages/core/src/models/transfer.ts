@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { WatchlistStatusSchema } from "./library";
 
-export const LibraryExportSchema = z
+const LegacyExportSchema = z
 	.object({
 		exported_at: z.string().meta({
 			description: "When the file was made, as an ISO 8601 timestamp.",
@@ -49,8 +49,84 @@ export const LibraryExportSchema = z
 	.meta({
 		description:
 			"A profile's watchlist and history, by AniList ID so it can move between Sora installs.",
+		id: "LegacyLibraryExport",
+	});
+
+const TasteGroupSchema = z.object({
+	anilist_ids: z.array(z.number().int().positive()),
+	average_rating: z.number().min(1).max(5).nullable(),
+	completed_count: z.number().int().nonnegative(),
+	dropped_count: z.number().int().nonnegative(),
+	name: z.string(),
+	rated_count: z.number().int().nonnegative(),
+	title_count: z.number().int().nonnegative(),
+});
+
+export const ExportDocumentSchema = LegacyExportSchema.extend({
+	ratings: z
+		.array(
+			z.object({
+				anilist_id: z.number().int().positive(),
+				rated_at: z.iso.datetime(),
+				rating: z.number().int().min(1).max(5),
+			}),
+		)
+		.max(20_000),
+	taste: z.object({
+		average_rating: z.number().min(1).max(5).nullable(),
+		genres: z.array(TasteGroupSchema),
+		interpretation: z.array(z.string()),
+		rated_count: z.number().int().nonnegative(),
+		tags: z.array(TasteGroupSchema),
+	}),
+	titles: z
+		.array(
+			z.object({
+				anilist_id: z.number().int().positive(),
+				franchise_key: z.string().meta({
+					description:
+						"Sora's grouping key. Related seasons can share a key; they are not independent evidence of a preference.",
+				}),
+				metadata: z
+					.object({
+						english: z.string().nullable(),
+						episode_count: z.number().int().nullable(),
+						format: z.string().nullable(),
+						genres: z.array(z.string()),
+						minutes_per_episode: z.number().int().nullable(),
+						native: z.string().nullable(),
+						romaji: z.string().nullable(),
+						source: z.string().nullable(),
+						studios: z.array(z.string()),
+						tags: z.array(
+							z.object({
+								name: z.string(),
+								rank: z.number().int().min(0).max(100),
+							}),
+						),
+						year: z.number().int().nullable(),
+					})
+					.nullable()
+					.meta({
+						description:
+							"Cached AniList catalogue details; null if unavailable. Tags exclude spoilers. Rank is how strongly a tag applies, from 0 to 100.",
+					}),
+				title: z.string(),
+			}),
+		)
+		.max(20_000),
+	version: z.literal(2),
+});
+
+export const LibraryExportSchema = z
+	.discriminatedUnion("version", [LegacyExportSchema, ExportDocumentSchema])
+	.meta({
+		description:
+			"Version 2 includes personal ratings, cached show details and a calculated taste summary. Version 1 watchlist/history files remain importable. Metadata and summaries are context only and are not imported.",
 		id: "LibraryExport",
 	});
+
+export type RichLibraryExport = z.infer<typeof ExportDocumentSchema>;
 
 const ImportSourceSchema = z.enum(["anilist_account", "myanimelist_account"]);
 
@@ -163,6 +239,7 @@ export const ImportUndoSchema = z
 		episodes_removed: z.number().int().meta({
 			description: "Episodes taken off the history again.",
 		}),
+		ratings_removed: z.number().int().nonnegative(),
 		watchlist_removed: z.number().int().meta({
 			description: "Titles taken off the watchlist again.",
 		}),
@@ -196,6 +273,7 @@ export const ImportReportSchema = z
 		not_in_sora_count: z.number().int().meta({
 			description: "How many titles Sora does not have yet, `not_in_sora` and beyond.",
 		}),
+		ratings_added: z.number().int().nonnegative(),
 		watchlist_added: z.number().int().meta({
 			description: "Titles put on the watchlist.",
 		}),

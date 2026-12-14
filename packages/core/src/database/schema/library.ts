@@ -234,6 +234,8 @@ export const importRecord = pgTable("import_record", {
 	/** The `[series ID, episode, rewatch]` of every episode row the import inserted. */
 	episodes: jsonb("episodes").$type<unknown>().notNull(),
 	id: text("id").notNull(),
+	/** Ratings inserted by the import, including their values and timestamps so Undo keeps later edits. */
+	ratings: jsonb("ratings").$type<unknown>().notNull().default([]),
 	/** The series the import put on the watchlist. */
 	seriesIds: jsonb("series_ids").$type<unknown>().notNull(),
 	userId: text("user_id").primaryKey(),

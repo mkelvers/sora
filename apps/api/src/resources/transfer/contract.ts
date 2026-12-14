@@ -68,7 +68,7 @@ export const contract = {
 	}),
 	exportLibrary: createRoute({
 		description:
-			"The profile's watchlist and its history of played episodes as one document, by AniList ID so it can move between Sora installs. Hand it back to `importLibrary` to restore it.",
+			"The profile's watchlist, saved episode progress and personal 1–5 star ratings as a version 2 document. Includes cached show details and a calculated taste summary with counts, averages and interpretation notes for recommendation agents. Metadata and summaries are context only. Hand it back to `importLibrary` to restore watchlist, progress and missing ratings; version 1 files remain importable.",
 		method: "get",
 		operationId: "exportLibrary",
 		path: "/profiles/{profile_id}/library/export",
@@ -81,7 +81,7 @@ export const contract = {
 			404: problem("The account has no such profile."),
 		},
 		security: signedIn,
-		summary: "Export the profile's watchlist and history",
+		summary: "Export the profile's library and taste summary",
 		tags: ["Profiles"],
 	}),
 	getImportOptions: createRoute({
@@ -100,7 +100,7 @@ export const contract = {
 	}),
 	importLibrary: createRoute({
 		description:
-			"Adds what another place keeps to the profile: a document from `exportLibrary`, an AniList user's public anime list, or a MyAnimeList `animelist` export. It only adds. A title already on the watchlist keeps its status, an episode already played keeps where it was, and importing the same thing twice changes nothing the second time. From another site, each title is put on the watchlist with its status (on hold and rewatching count as watching) and the episodes up to the ones watched are marked watched; a completed title has every released episode marked. Titles Sora does not hold yet are listed in the report and queued to be added, so importing again later takes them.",
+			"Adds what another place keeps to the profile: a document from `exportLibrary`, an AniList user's public anime list, or a MyAnimeList `animelist` export. It only adds. Sora files also restore missing ratings, preserving existing ratings and their dates. Cached show metadata and taste summaries are never imported. A title already on the watchlist keeps its status, an episode already played keeps where it was, and importing the same thing twice changes nothing the second time. From another site, each title is put on the watchlist with its status (on hold and rewatching count as watching) and the episodes up to the ones watched are marked watched; a completed title has every released episode marked. Titles Sora does not hold yet are listed in the report and queued to be added, so importing again later takes them.",
 		method: "post",
 		operationId: "importLibrary",
 		path: "/profiles/{profile_id}/library/import",
@@ -149,7 +149,7 @@ export const contract = {
 	}),
 	undoImport: createRoute({
 		description:
-			"Takes back what `importLibrary` added: the titles it put on the watchlist and the episodes it marked watched. Only the profile's latest import can be undone, once; any other `import_id` undoes nothing.",
+			"Takes back what `importLibrary` added: the titles it put on the watchlist, the episodes it marked watched, and ratings it added that have not since been edited. Only the profile's latest import can be undone, once; any other `import_id` undoes nothing.",
 		method: "post",
 		operationId: "undoImport",
 		path: "/profiles/{profile_id}/library/imports/{import_id}/undo",

@@ -4,10 +4,12 @@ import { day } from "@sora/shared";
 import { and, eq } from "drizzle-orm";
 
 import { db } from "../../database/client";
-import { anime } from "../../database/schema/catalog";
-import { seriesState } from "../../database/schema/library";
+import { anime, animeSearch, animeSearchTag } from "../../database/schema/catalog";
+import { seriesState, seriesRating } from "../../database/schema/library";
 import { series, titleEpisode } from "../../database/schema/series";
+import { LibraryExportSchema } from "../../models/transfer";
 import type { LibraryExport } from "../../models/transfer";
+import { ratings } from "../ratings/ratings";
 import { exportLibrary, importLibrary, undoImport } from "./transfer";
 
 /** When a profile's titles were added and last changed, by series ID. */
@@ -109,6 +111,39 @@ describe("library import and export", () => {
 				},
 				refreshedAt: now,
 			})),
+		);
+		await db.insert(animeSearch).values(
+			titles.slice(0, 2).map((title) => ({
+				anilistId: title.anilistId,
+				episodes: title.released,
+				format: "TV" as const,
+				genres: ["Fantasy", "Adventure"],
+				isAdult: false,
+				popularity: 10,
+				searchText: `transfer test ${title.anilistId}`,
+				studios: ["Test studio"],
+				synonyms: [],
+				trending: 0,
+				updatedAt: now,
+			})),
+		);
+		await db.insert(animeSearchTag).values(
+			titles.slice(0, 2).flatMap((title) => [
+				{
+					adult: false,
+					anilistId: title.anilistId,
+					rank: 90,
+					spoiler: false,
+					tag: "Isekai",
+				},
+				{
+					adult: false,
+					anilistId: title.anilistId,
+					rank: 100,
+					spoiler: true,
+					tag: "Secret ending",
+				},
+			]),
 		);
 		await db.insert(series).values(
 			titles.map((title) => ({
@@ -319,17 +354,189 @@ describe("library import and export", () => {
 
 		expect(await undoImport(other, "someone-elses")).toEqual({
 			episodes_removed: 0,
+			ratings_removed: 0,
 			watchlist_removed: 0,
 		});
 		expect(await undoImport(other, report.import_id ?? "")).toEqual({
 			episodes_removed: 1,
+			ratings_removed: 0,
 			watchlist_removed: 2,
 		});
 		const remaining = await exportLibrary(other);
 		expect(remaining.watchlist).toHaveLength(0);
 		expect(await undoImport(other, report.import_id ?? "")).toEqual({
 			episodes_removed: 0,
+			ratings_removed: 0,
 			watchlist_removed: 0,
+		});
+	});
+	test("exports rich context and restores missing ratings without replacing existing ratings", async () => {
+		const source = `transfer-source-${crypto.randomUUID()}`;
+		const target = `transfer-target-${crypto.randomUUID()}`;
+		const [first, , third] = titles;
+
+		if (!first || !third) {
+			throw new Error("Missing test titles");
+		}
+
+		const ratedAt = new Date("2024-01-02T03:04:05.000Z");
+		await importLibrary(source, file(true));
+		await db.insert(seriesRating).values([
+			{
+				ratedAt,
+				rating: 5,
+				seriesId: first.seriesId,
+				userId: source,
+			},
+			{
+				ratedAt,
+				rating: 1,
+				seriesId: third.seriesId,
+				userId: source,
+			},
+		]);
+		await ratings.set(target, first.seriesId, 2);
+		const exported = await exportLibrary(source);
+
+		expect(LibraryExportSchema.safeParse(exported).success).toBe(true);
+		expect(exported.version).toBe(2);
+		expect(exported.ratings).toEqual([
+			{
+				anilist_id: first.anilistId,
+				rated_at: ratedAt.toISOString(),
+				rating: 5,
+			},
+			{
+				anilist_id: third.anilistId,
+				rated_at: ratedAt.toISOString(),
+				rating: 1,
+			},
+		]);
+		expect(exported.titles).toHaveLength(3);
+		expect(
+			exported.titles.find((title) => title.anilist_id === first.anilistId)?.metadata,
+		).toMatchObject({
+			genres: ["Fantasy", "Adventure"],
+			studios: ["Test studio"],
+			tags: [
+				{
+					name: "Isekai",
+					rank: 90,
+				},
+			],
+		});
+		expect(
+			exported.titles.find((title) => title.anilist_id === third.anilistId)?.metadata,
+		).toBeNull();
+		expect(exported.taste.average_rating).toBe(3);
+		expect(exported.taste.genres.find((genre) => genre.name === "Fantasy")).toMatchObject({
+			average_rating: 5,
+			rated_count: 1,
+			title_count: 2,
+		});
+
+		const report = await importLibrary(target, {
+			document: exported,
+			source: "sora",
+		});
+
+		expect(report.ratings_added).toBe(1);
+		expect(await ratings.get(target, first.seriesId)).toEqual({ rating: 2 });
+		const restored = await exportLibrary(target);
+		expect(restored.ratings.find((row) => row.anilist_id === third.anilistId)).toEqual({
+			anilist_id: third.anilistId,
+			rated_at: ratedAt.toISOString(),
+			rating: 1,
+		});
+
+		expect(report.import_id).not.toBeNull();
+		const undone = await undoImport(target, report.import_id ?? "");
+		expect(undone).toEqual({
+			episodes_removed: 1,
+			ratings_removed: 1,
+			watchlist_removed: 2,
+		});
+		expect(await ratings.get(target, third.seriesId)).toEqual({ rating: null });
+		expect(await ratings.get(target, first.seriesId)).toEqual({ rating: 2 });
+	});
+
+	test("imports a rating-only file once and keeps a later rating when Undo runs", async () => {
+		const source = `transfer-source-${crypto.randomUUID()}`;
+		const target = `transfer-target-${crypto.randomUUID()}`;
+		const [first] = titles;
+
+		if (!first) {
+			throw new Error("Missing test title");
+		}
+
+		await ratings.set(source, first.seriesId, 4);
+		const exported = await exportLibrary(source);
+		expect(exported.watchlist).toEqual([]);
+		expect(exported.history).toEqual([]);
+		expect(exported.titles).toHaveLength(1);
+
+		const report = await importLibrary(target, {
+			document: exported,
+			source: "sora",
+		});
+
+		expect(report.ratings_added).toBe(1);
+		expect(report.import_id).not.toBeNull();
+		await ratings.set(target, first.seriesId, 5);
+		expect(await undoImport(target, report.import_id ?? "")).toEqual({
+			episodes_removed: 0,
+			ratings_removed: 0,
+			watchlist_removed: 0,
+		});
+		expect(await ratings.get(target, first.seriesId)).toEqual({ rating: 5 });
+
+		const repeated = await importLibrary(target, {
+			document: exported,
+			source: "sora",
+		});
+
+		expect(repeated.ratings_added).toBe(0);
+		expect(repeated.import_id).toBeNull();
+		expect(await ratings.get(target, first.seriesId)).toEqual({ rating: 5 });
+	});
+
+	test("Undo preserves a rating reaffirmed after import, even with the same stars", async () => {
+		const source = `transfer-source-${crypto.randomUUID()}`;
+		const target = `transfer-target-${crypto.randomUUID()}`;
+		const [first] = titles;
+
+		if (!first) {
+			throw new Error("Missing test title");
+		}
+
+		await db.insert(seriesRating).values({
+			ratedAt: new Date("2020-01-01T00:00:00.000Z"),
+			rating: 4,
+			seriesId: first.seriesId,
+			userId: source,
+		});
+
+		const report = await importLibrary(target, {
+			document: await exportLibrary(source),
+			source: "sora",
+		});
+
+		await ratings.set(target, first.seriesId, 4);
+		expect(report.import_id).not.toBeNull();
+		const undone = await undoImport(target, report.import_id ?? "");
+		expect(undone.ratings_removed).toBe(0);
+		expect(await ratings.get(target, first.seriesId)).toEqual({ rating: 4 });
+	});
+
+	test("exports an empty profile without inventing preferences", async () => {
+		const exported = await exportLibrary(`transfer-empty-${crypto.randomUUID()}`);
+		expect(exported.titles).toEqual([]);
+		expect(exported.ratings).toEqual([]);
+		expect(exported.taste).toMatchObject({
+			average_rating: null,
+			genres: [],
+			rated_count: 0,
+			tags: [],
 		});
 	});
 });
