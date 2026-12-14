@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { SQLWrapper } from "drizzle-orm";
+import { z } from "zod";
 
 import { viewerWaitingPriority } from "../anilist/client";
 import { db } from "../database/client";
@@ -294,16 +295,9 @@ export interface RefineSubtitlesPayload {
 
 /**
  * Asks for a dub episode to be listened to, unless that is already queued.
- * Jobs run one at a time in their own queue. One a viewer played goes ahead
- * of one the backlog fed, but never stops one that runs.
+ * Jobs run one at a time in their own queue.
  */
 export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
-	let priority = 10;
-
-	if (payload.played) {
-		priority = 0;
-	}
-
 	await db.execute(sql`
     select graphile_worker.add_job(
       identifier => ${refineSubtitlesTask},
@@ -315,10 +309,36 @@ export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
       queue_name => 'refine-subtitles',
       job_key => ${`refine-subtitles:${payload.seriesId}:${payload.episode}`},
       job_key_mode => 'unsafe_dedupe',
-      max_attempts => 3,
-      priority => ${priority}::int
+      max_attempts => 3
     )
   `);
+};
+
+/**
+ * Removes the listening jobs that failed every attempt, as one does when the
+ * scheduler stops during it each time, and hands back their episodes. Left in
+ * place until `prune-dead-jobs` runs, such a job keeps its episode's job key,
+ * and `requestRefinement` queues nothing for a key that is taken.
+ */
+export const removeDeadRefinements = async () => {
+	const removed = await db.execute<{
+		payload: unknown;
+	}>(sql`
+    select removed.payload
+    from graphile_worker.jobs dead
+    cross join lateral graphile_worker.remove_job(dead.key) removed
+    where dead.task_identifier = ${refineSubtitlesTask}
+      and dead.attempts >= dead.max_attempts
+      and dead.locked_at is null
+      and dead.key is not null
+  `);
+
+	const episode = z.object({
+		episode: z.number().int(),
+		seriesId: z.string(),
+	});
+
+	return removed.map(({ payload }) => episode.parse(payload));
 };
 
 /** Whether a dub is being listened to, or one is queued to be. */

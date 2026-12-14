@@ -192,14 +192,31 @@ export const readAudio = async (
 		},
 	});
 
+	// A segment that cannot be read fails the download; ffmpeg's input
+	// refusing a segment, as it does once ffmpeg stopped reading, is handed
+	// back, so ffmpeg can say why it stopped.
 	const written = await attempt(
 		(async () => {
 			for await (const bytes of segments) {
-				ffmpeg.stdin.write(bytes);
-				await ffmpeg.stdin.flush();
+				const fed = await attempt(
+					(async () => {
+						ffmpeg.stdin.write(bytes);
+						await ffmpeg.stdin.flush();
+					})(),
+				);
+
+				if (fed.error) {
+					return fed.error;
+				}
 			}
 
-			await ffmpeg.stdin.end();
+			const ended = await attempt(
+				(async () => {
+					await ffmpeg.stdin.end();
+				})(),
+			);
+
+			return ended.error;
 		})(),
 	);
 
@@ -208,10 +225,14 @@ export const readAudio = async (
 		throw written.error;
 	}
 
-	if ((await ffmpeg.exited) !== 0) {
+	const refused = written.data;
+
+	if ((await ffmpeg.exited) !== 0 || refused) {
 		const message = await failure;
 
-		throw new Error(`ffmpeg failed: ${message.trim()}`);
+		throw new Error(`ffmpeg failed: ${message.trim()}`, {
+			cause: refused,
+		});
 	}
 
 	return {

@@ -14,8 +14,8 @@ select exists (
 -- The dub episode to listen to next, of those due: never listened to, or
 -- failed long enough ago to try again, a day after the first failure and
 -- twice as long after each one in a row after that, up to a month. One that
--- did not match its sub's script is not tried again here; playback asks
--- again when its streams change.
+-- was heard, whether its speech matched or not, is not picked again until
+-- playback finds the episode's encodes changed; see `backlog.forget`.
 --
 -- In order:
 -- 1. Series a profile that plays dubs played in the last week, from the

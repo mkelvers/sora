@@ -6,7 +6,6 @@ import { anime } from "../../catalog/models/anime.fixture";
 import { UnknownEpisodeError, PlaybackUnavailableError } from "../../errors";
 import type { SkipSegment } from "../../models/playback";
 import type { ContentLanguage } from "../../models/series";
-import type { RefineSubtitlesPayload } from "../../scheduler/queue";
 import type { EpisodeVersion } from "../episodes/versions";
 import { Label } from "../providers/label";
 import type { ProviderStream, ProviderVideo, StreamProvider } from "../providers/provider";
@@ -17,7 +16,7 @@ import type { StoredSkipDetection } from "../skips/store";
 import type { getRefinement } from "../subtitles/store";
 import { refinementKey } from "../subtitles/store";
 import { Encode } from "./align.fixture";
-import { streams } from "./resolve";
+import { streams, timelineShifts } from "./resolve";
 import type { PlaybackDependencies } from "./resolve";
 import { dub, sub } from "./resolve.fixture";
 import { Script } from "./script.fixture";
@@ -76,8 +75,11 @@ const detections = new Map<string, StoredSkipDetection>();
 /** Episodes `requestSkipDetection` was asked for. */
 const detectionRequests: number[] = [];
 
-/** What `requestRefinement` was asked to listen to. */
-const refinementRequests: RefineSubtitlesPayload[] = [];
+/** The episodes `forgetTranscription` handed back to the backlog. */
+const forgotten: {
+	seriesId: string;
+	episode: number;
+}[] = [];
 
 /** What `getRefinement` finds, by the key of a pair of encodes. */
 const refinements = new Map<string, Awaited<ReturnType<typeof getRefinement>>>();
@@ -121,6 +123,11 @@ class Fake {
 			}
 
 			return token;
+		},
+		forgetTranscription: (episode) => {
+			forgotten.push(episode);
+
+			return Promise.resolve();
 		},
 		getAnime: (id) => Promise.resolve(anime(id)),
 		getProviderUnits: (_anime, provider) =>
@@ -169,11 +176,6 @@ class Fake {
 		readSubtitle: (url) => Promise.resolve(subtitleFiles.get(url) ?? null),
 		recordSubtitleLanguages: (_seriesId, languages) => {
 			this.recordedLanguages = languages;
-
-			return Promise.resolve();
-		},
-		requestRefinement: (payload) => {
-			refinementRequests.push(payload);
 
 			return Promise.resolve();
 		},
@@ -322,7 +324,7 @@ beforeEach(() => {
 	detections.clear();
 	detectionRequests.length = 0;
 	refinements.clear();
-	refinementRequests.length = 0;
+	forgotten.length = 0;
 });
 
 describe("streams.resolve", () => {
@@ -1523,7 +1525,7 @@ describe("streams.resolve", () => {
 		expect(playback.media[0]?.subtitles).toEqual([]);
 	});
 
-	test("asks for a played dub to be listened to, ahead of the backlog", async () => {
+	test("hands an episode back to the backlog when its encodes were never listened to", async () => {
 		fake.use([
 			{
 				id: "anikoto",
@@ -1534,15 +1536,30 @@ describe("streams.resolve", () => {
 		fake.offered = [dub(), sub()];
 
 		await streams.resolve(request, options, dependencies);
-		expect(refinementRequests).toEqual([
-			{
-				...request,
-				played: true,
-			},
-		]);
+		expect(forgotten).toEqual([request]);
 	});
 
-	test("does not ask again for a dub that was listened to, even when its speech did not match", async () => {
+	test("plays a dub whose encode's playlist cannot be read for its alignment", async () => {
+		fake.use([
+			{
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+
+		const playback = await streams.resolve(request, options, {
+			...dependencies,
+			streamTimeline: () =>
+				Promise.reject(new StreamUpstreamError("Upstream could not be reached", null)),
+		});
+
+		expect(playback.media.map((version) => version.audio)).toEqual(["dub", "sub"]);
+		expect(playback.media[0]?.subtitles).toEqual([]);
+	});
+
+	test("leaves a dub that was listened to as it is, even when its speech did not match", async () => {
 		fake.use([
 			{
 				id: "anikoto",
@@ -1561,10 +1578,10 @@ describe("streams.resolve", () => {
 		);
 
 		await streams.resolve(request, options, dependencies);
-		expect(refinementRequests).toEqual([]);
+		expect(forgotten).toEqual([]);
 	});
 
-	test("does not ask for a dub to be listened to when the sub's subtitles are burned in", async () => {
+	test("leaves the backlog alone when the sub's subtitles are burned in", async () => {
 		fake.use([
 			{
 				id: "anikoto",
@@ -1576,7 +1593,7 @@ describe("streams.resolve", () => {
 		fake.offered = [dub(), sub()];
 
 		await streams.resolve(request, options, dependencies);
-		expect(refinementRequests).toEqual([]);
+		expect(forgotten).toEqual([]);
 	});
 
 	test("shows the sub's dialogue timed to the dub's speech before the dub's own AI transcript once it was listened to", async () => {
@@ -1620,7 +1637,7 @@ describe("streams.resolve", () => {
 			["English", false, true],
 			["English (AI)", true, false],
 		]);
-		expect(refinementRequests).toEqual([]);
+		expect(forgotten).toEqual([]);
 	});
 
 	test("times a dub's subtitles to its speech once it was listened to, even when its encode does not align with the sub's", async () => {
@@ -1789,6 +1806,48 @@ describe("streams.resolve", () => {
 		await expect(streams.resolve(request, options, dependencies)).rejects.toBeInstanceOf(
 			UnknownEpisodeError,
 		);
+	});
+});
+
+describe("timelineShifts", () => {
+	const encodes = {
+		dub: [
+			{
+				format: "hls",
+				headers: {},
+				quality: "1080p",
+				subtitles: [],
+				url: "https://a.example/dub.m3u8",
+			},
+		],
+		sub: [
+			{
+				format: "hls",
+				headers: {},
+				quality: "1080p",
+				subtitles: [],
+				url: "https://a.example/sub.m3u8",
+			},
+		],
+	} satisfies Record<string, ProviderVideo[]>;
+
+	test("throws when a playlist cannot be read, rather than taking the encodes as unaligned", async () => {
+		const unreadable = {
+			...dependencies,
+			streamTimeline: () =>
+				Promise.reject(new StreamUpstreamError("Upstream could not be reached", null)),
+		};
+
+		await expect(timelineShifts(encodes.sub, encodes.dub, unreadable)).rejects.toBeInstanceOf(
+			StreamUpstreamError,
+		);
+	});
+
+	test("finds no shifts for encodes it read that do not align", async () => {
+		timelines.set("https://a.example/sub.m3u8", new Encode(1).boundaries);
+		timelines.set("https://a.example/dub.m3u8", new Encode(2).boundaries);
+
+		await expect(timelineShifts(encodes.sub, encodes.dub, dependencies)).resolves.toBeNull();
 	});
 });
 

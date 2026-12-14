@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 
 import { db, sqlConnection } from "../../database/client";
 import { dubTranscription } from "../../database/schema/playback";
@@ -27,6 +27,23 @@ export interface DueEpisode {
 
 /** Every dub episode still to be listened to, worked through one at a time. */
 export const backlog = {
+	/**
+	 * Makes an episode due again whose sub or dub is now other encodes than
+	 * the ones listened to, so their timings fit no stream anyone gets. An
+	 * episode that failed keeps its failures and waits as before.
+	 */
+	async forget(episode: { seriesId: string; episode: number }) {
+		await db
+			.delete(dubTranscription)
+			.where(
+				and(
+					eq(dubTranscription.seriesId, episode.seriesId),
+					eq(dubTranscription.episode, episode.episode),
+					ne(dubTranscription.outcome, "failed"),
+				),
+			);
+	},
+
 	/**
 	 * The dub episode to listen to next, or `null` when none is due, in the
 	 * order `backlog.sql` describes. While someone streams, only episodes of
@@ -75,6 +92,7 @@ export const backlog = {
 				target: [dubTranscription.seriesId, dubTranscription.episode],
 			});
 	},
+
 	/** Whether someone is playing an episode now; see `backlog.sql`. */
 	async streaming() {
 		const [row] = await streaming.run(undefined, sqlConnection);

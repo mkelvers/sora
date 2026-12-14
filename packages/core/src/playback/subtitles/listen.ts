@@ -8,7 +8,10 @@ import { refinementKey } from "./store";
 import type { Cue } from "./vtt";
 import { whisper } from "./whisper";
 
-/** The episode's sub and dub could not both be streamed, so its dub was not listened to. */
+/**
+ * The episode's sub and dub could not both be streamed, or the sub's English
+ * subtitles could not be read, so its dub was not listened to.
+ */
 export class SubtitleRefinementError extends Error {
 	constructor(message: string, options?: ErrorOptions) {
 		super(message, options);
@@ -37,6 +40,15 @@ export const spokenCues = (cues: Cue[]) => {
 		.toSorted((left, right) => left.start - right.start);
 };
 
+/** What `hearDub` streams, reads and hears with; tests give their own. */
+export interface ListeningDependencies {
+	subAndDub: typeof subAndDub;
+	readTracks: typeof readTracks;
+	timelineShifts: typeof timelineShifts;
+	readAudio: typeof readAudio;
+	whisper: Pick<typeof whisper, "transcribe">;
+}
+
 /**
  * Finds when each line of the sub's English subtitles is said in an
  * episode's dub, by hearing the dub's audio with whisper.cpp; see
@@ -50,7 +62,9 @@ export const spokenCues = (cues: Cue[]) => {
  *   sub's script or the sub has too few lines to tell, and how many bytes
  *   of audio were downloaded.
  * @throws {SubtitleRefinementError} when the episode cannot be streamed in
- *   both versions right now.
+ *   both versions right now, or the sub's English subtitles cannot be read.
+ * @throws {StreamUpstreamError} when a playlist cannot be read to align the
+ *   two encodes' pictures.
  * @throws {YieldedError} when `keepGoing` says to stop.
  * @throws {TranscriptionError} when whisper.cpp cannot hear the audio.
  * @throws {Error} when the dub's audio cannot be read.
@@ -61,11 +75,20 @@ export const hearDub = async (
 		episode: number;
 	},
 	keepGoing: () => Promise<boolean>,
+	dependencies: ListeningDependencies | null = null,
 ) => {
+	const tools = dependencies ?? {
+		readAudio,
+		readTracks,
+		subAndDub,
+		timelineShifts,
+		whisper,
+	};
+
 	/** A track with fewer lines than this is not a script to match speech against. */
 	const minimumCues = 40;
 
-	const { sub, dub } = await subAndDub(request);
+	const { sub, dub } = await tools.subAndDub(request);
 	const subVideo = sub?.find((video) => video.format === "hls");
 	const dubVideo = dub?.find((video) => video.format === "hls");
 
@@ -76,10 +99,10 @@ export const hearDub = async (
 	}
 
 	const key = refinementKey(subVideo.url, dubVideo.url);
-	const read = await readTracks(sub);
+	const read = await tools.readTracks(sub);
 
-	/** The cues of the sub's English dialogue track a person wrote, or none when it has no such track. */
-	const dialogue = sub
+	/** The sub's English dialogue tracks a person wrote. */
+	const tracks = sub
 		.flatMap((video) => video.subtitles)
 		.filter(
 			(track) =>
@@ -87,9 +110,15 @@ export const hearDub = async (
 				track.format === "vtt" &&
 				!isGeneratedSubtitle(track.label) &&
 				(read.get(track.url)?.kind ?? "dialogue") === "dialogue",
-		)
-		.map((track) => read.get(track.url)?.cues)
-		.find(Boolean);
+		);
+
+	const dialogue = tracks.map((track) => read.get(track.url)?.cues).find(Boolean);
+
+	// A track that could not be read this time may be read next time; only
+	// one that was read is judged to have too few lines.
+	if (!dialogue && tracks.length > 0) {
+		throw new SubtitleRefinementError("The sub's English subtitles could not be read");
+	}
 
 	const cues = spokenCues(dialogue ?? []);
 
@@ -101,12 +130,11 @@ export const hearDub = async (
 		};
 	}
 
-	const audio = await readAudio(dubVideo, keepGoing);
-
-	const [picture, words] = await Promise.all([
-		timelineShifts(sub, dub),
-		whisper.transcribe(audio.wav),
-	]);
+	// Aligned before the audio downloads, which takes minutes, so the
+	// playlists are read as they were found.
+	const picture = await tools.timelineShifts(sub, dub);
+	const audio = await tools.readAudio(dubVideo, keepGoing);
+	const words = await tools.whisper.transcribe(audio.wav);
 
 	return {
 		downloaded: audio.downloaded,

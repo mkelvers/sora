@@ -12,7 +12,7 @@ import { hearDub } from "../../playback/subtitles/listen";
 import { saveRefinement } from "../../playback/subtitles/store";
 import { Causes } from "../causes";
 import { parseInput } from "../payload";
-import { isRefining, requestRefinement } from "../queue";
+import { isRefining, removeDeadRefinements, requestRefinement } from "../queue";
 
 /**
  * Times the sub's subtitles to when the dub's actors say them, by hearing
@@ -86,10 +86,17 @@ export const refineCues = async (
 /**
  * Queues the next dub to listen to from the backlog (see `backlog.next`),
  * when none is being listened to or queued. Runs every couple of minutes, so
- * the backlog is fed one episode at a time, and never more than one is queued
- * that nobody asked for.
+ * the backlog is fed one episode at a time, and never more than one is queued.
+ *
+ * A job that failed every attempt is removed first and its episode recorded
+ * as failed, so it waits like any failure, and the backlog moves on rather
+ * than picking it again for a job that cannot be queued.
  */
 export const feedRefinements = async () => {
+	const dead = await removeDeadRefinements();
+
+	await Promise.all(dead.map((episode) => backlog.record(episode, "failed")));
+
 	if (await isRefining()) {
 		return;
 	}

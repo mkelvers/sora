@@ -262,4 +262,22 @@ describe("backlog retries", () => {
 			expect(await backlog.next()).toBeNull();
 		},
 	);
+
+	test.each(["retimed", "unmatched"] as const)(
+		"picks an episode %s again once playback finds its encodes changed",
+		async (outcome) => {
+			await backlog.record(episode, outcome);
+			await backlog.forget(episode);
+
+			expect(await backlog.next()).toEqual(episode);
+		},
+	);
+
+	test("keeps a failed episode waiting when playback finds its encodes changed", async () => {
+		await backlog.record(episode, "failed");
+		await backlog.forget(episode);
+
+		expect(await backlog.next()).toBeNull();
+		expect(await transcription.failures()).toBe(1);
+	});
 });

@@ -36,10 +36,12 @@ class DubEpisode {
 	readonly seriesId = "dubbed";
 	readonly episode: number;
 	readonly #key: string;
+	readonly #graphileKey: string;
 
 	constructor(episode: number) {
 		this.episode = episode;
 		this.#key = `dubbed:${episode}`;
+		this.#graphileKey = `refine-subtitles:${this.seriesId}:${episode}`;
 	}
 
 	/** What `hearDub` returns once it heard the episode. */
@@ -51,20 +53,28 @@ class DubEpisode {
 		};
 	}
 
-	/** The refine jobs queued for it, with their payloads and priority. */
+	/** The payloads of the refine jobs queued for it. */
 	async queued() {
 		const rows = await db.execute<{
 			payload: unknown;
-			priority: number;
 		}>(sql`
-			select job.payload, job.priority
+			select job.payload
 			from graphile_worker._private_jobs job
 			join graphile_worker._private_tasks task on task.id = job.task_id
 			where task.identifier = ${refineSubtitlesTask}
-				and job.key = ${`refine-subtitles:${this.seriesId}:${this.episode}`}
+				and job.key = ${this.#graphileKey}
 		`);
 
-		return [...rows];
+		return rows.map(({ payload }) => payload);
+	}
+
+	/** Makes its queued job one that failed every attempt. */
+	async giveUp() {
+		await db.execute(sql`
+			update graphile_worker._private_jobs
+			set attempts = max_attempts, last_error = 'The scheduler stopped'
+			where key = ${this.#graphileKey}
+		`);
 	}
 
 	/** How listening to it went, as the backlog stored it. */
@@ -139,19 +149,26 @@ beforeEach(async () => {
 });
 
 describe("feedRefinements", () => {
-	test("queues the next due episode behind any a viewer played", async () => {
+	test("queues the next due episode", async () => {
 		await feedRefinements();
 
 		expect(await first.queued()).toEqual([
 			{
-				payload: {
-					episode: 1,
-					played: false,
-					seriesId: "dubbed",
-				},
-				priority: 10,
+				episode: 1,
+				played: false,
+				seriesId: "dubbed",
 			},
 		]);
+	});
+
+	test("moves on from an episode whose job failed every attempt, recording it as failed", async () => {
+		await feedRefinements();
+		await first.giveUp();
+		await feedRefinements();
+
+		expect(await first.queued()).toEqual([]);
+		expect(await first.outcome()).toBe("failed");
+		expect(await new DubEpisode(2).queued()).toHaveLength(1);
 	});
 
 	test("queues nothing more while one is queued", async () => {
