@@ -127,6 +127,12 @@ ENV REALESRGAN_BINARY=/opt/realesrgan/realesrgan-ncnn-vulkan
 COPY --from=whisper-build /opt/whisper/whisper-cli /opt/whisper/whisper-cli
 COPY --from=whisper-download --chmod=644 /ggml-small.en.bin /opt/whisper/ggml-small.en.bin
 ENV WHISPER_BINARY=/opt/whisper/whisper-cli
+# ggml's Vulkan shaders compute in 16-bit floats where the GPU can. On the
+# homelab's Vega 8 that changed what whisper.cpp heard: Solo Leveling E1 came
+# out 15.8% different from the CPU's words, with repeated lines, and 83% of
+# its lines timed against 90%. In 32-bit floats the words match the CPU's
+# exactly, for about 15% more time.
+ENV GGML_VK_DISABLE_F16=1
 
 # On arm64, REALESRGAN_BINARY and WHISPER_BINARY stay unset, so upscaling a
 # backdrop fails with its message, and dubs are not transcribed, instead of
