@@ -3,7 +3,7 @@
 # card, and Swarm services cannot be given devices. Dokploy writes the
 # environment set in its UI to .env beside this file.
 #
-# The image sets WHISPER_BINARY and REALESRGAN_BINARY, so dubs are listened to
+# The amd64 image sets WHISPER_BINARY and REALESRGAN_BINARY, so dubs are listened to
 # and backdrops upscaled once the graphics card runs them. On a machine whose
 # card cannot, set either empty in .env (WHISPER_BINARY=) to turn that work off.
 services:

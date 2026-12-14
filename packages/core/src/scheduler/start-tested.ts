@@ -14,7 +14,8 @@ interface Stoppable {
  * whose driver was not ready when the machine started, such as whisper.cpp
  * falling back to the processors before amdgpu loads, is used once it works.
  * Nothing turns the worker off for good: a machine without a usable graphics
- * card keeps testing hourly, which is a second's work, unless its binary is
+ * card keeps testing hourly, loading its model for a few seconds each time,
+ * unless its binary is
  * left unset (an empty `WHISPER_BINARY` or `REALESRGAN_BINARY`), which is
  * how such a machine turns the work off.
  *
@@ -50,17 +51,20 @@ export const startTested = async <Worker extends Stoppable>(options: {
 
 	if (untested) {
 		console.error(
-			`The ${name} worker does not start yet, trying again in ${retryMs / minute} minutes: ${untested.message}`,
+			`The ${name} worker does not start yet, trying again in ${retryMs / minute} minutes (an empty binary turns it off): ${untested.message}`,
 		);
 	} else {
 		const started = await attempt(start());
 
-		// A worker that started as the scheduler stopped stops with it.
-		if (!started.error && signal.aborted) {
-			const stopped = await attempt(started.data.stop());
+		// A worker that started as the scheduler stopped stops with it; one
+		// that failed to start then is not tried again.
+		if (signal.aborted) {
+			if (!started.error) {
+				const stopped = await attempt(started.data.stop());
 
-			if (stopped.error) {
-				console.error(`The ${name} worker did not stop: ${stopped.error.message}`);
+				if (stopped.error) {
+					console.error(`The ${name} worker did not stop: ${stopped.error.message}`);
+				}
 			}
 
 			return null;

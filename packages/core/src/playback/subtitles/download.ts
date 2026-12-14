@@ -131,128 +131,149 @@ export const readAudio = async (
 		},
 	);
 
-	const read = async (url: string, tries = 1): Promise<Uint8Array> => {
-		const { data, error } = await attempt(
-			readTarget(
-				{
-					accountId: "",
-					expiresAt: 0,
-					headers: video.headers,
-					kind: "segment",
-					mirrors: mirrorsFor(url, stream.playlistUrl),
-					url,
-				},
-				signal,
-			),
-		);
+	// Stopping kills ffmpeg whatever step the download is at, decoding included.
+	const listening = new AbortController();
 
-		if (!error) {
-			return unwrapDisguised(data.bytes);
-		}
+	signal?.addEventListener(
+		"abort",
+		() => {
+			ffmpeg.kill();
+		},
+		{
+			once: true,
+			signal: listening.signal,
+		},
+	);
 
-		signal?.throwIfAborted();
+	try {
+		const read = async (url: string, tries = 1): Promise<Uint8Array> => {
+			const { data, error } = await attempt(
+				readTarget(
+					{
+						accountId: "",
+						expiresAt: 0,
+						headers: video.headers,
+						kind: "segment",
+						mirrors: mirrorsFor(url, stream.playlistUrl),
+						url,
+					},
+					signal,
+				),
+			);
 
-		if (tries === attempts) {
-			throw error;
-		}
+			if (!error) {
+				return unwrapDisguised(data.bytes);
+			}
 
-		const throttled = error instanceof StreamUpstreamError && error.status === 429;
+			signal?.throwIfAborted();
 
-		if (!throttled) {
-			await wait(tries * 1.5 * second, signal);
+			if (tries === attempts) {
+				throw error;
+			}
+
+			const throttled = error instanceof StreamUpstreamError && error.status === 429;
+
+			if (!throttled) {
+				await wait(tries * 1.5 * second, signal);
+
+				return await read(url, tries + 1);
+			}
+
+			await wait(throttledWaitMs, signal);
+
+			if (!(await keepGoing())) {
+				throw new YieldedError("Someone started streaming");
+			}
 
 			return await read(url, tries + 1);
-		}
+		};
 
-		await wait(throttledWaitMs, signal);
+		const output = new Response(ffmpeg.stdout).bytes();
+		const failure = new Response(ffmpeg.stderr).text();
+		let downloaded = 0;
+		let next = 0;
+		let askedAt = performance.now();
 
-		if (!(await keepGoing())) {
-			throw new YieldedError("Someone started streaming");
-		}
+		// One segment at a time, each read only once ffmpeg has taken the one before.
+		const segments = new ReadableStream<Uint8Array>({
+			pull: async (controller) => {
+				const url = urls[next];
 
-		return await read(url, tries + 1);
-	};
+				if (!url) {
+					controller.close();
 
-	const output = new Response(ffmpeg.stdout).bytes();
-	const failure = new Response(ffmpeg.stderr).text();
-	let downloaded = 0;
-	let next = 0;
-	let askedAt = performance.now();
-
-	// One segment at a time, each read only once ffmpeg has taken the one before.
-	const segments = new ReadableStream<Uint8Array>({
-		pull: async (controller) => {
-			const url = urls[next];
-
-			if (!url) {
-				controller.close();
-
-				return;
-			}
-
-			if (performance.now() - askedAt >= askEveryMs) {
-				if (!(await keepGoing())) {
-					throw new YieldedError("Someone started streaming");
+					return;
 				}
 
-				askedAt = performance.now();
-			}
+				if (performance.now() - askedAt >= askEveryMs) {
+					if (!(await keepGoing())) {
+						throw new YieldedError("Someone started streaming");
+					}
 
-			const startedAt = performance.now();
-			const bytes = await read(url);
+					askedAt = performance.now();
+				}
 
-			downloaded += bytes.length;
-			next += 1;
-			controller.enqueue(bytes);
-			await wait(restAfter(bytes.length, performance.now() - startedAt), signal);
-		},
-	});
+				const startedAt = performance.now();
+				const bytes = await read(url);
 
-	// A segment that cannot be read fails the download; ffmpeg's input
-	// refusing a segment, as it does once ffmpeg stopped reading, is handed
-	// back, so ffmpeg can say why it stopped.
-	const written = await attempt(
-		(async () => {
-			for await (const bytes of segments) {
-				const fed = await attempt(
+				downloaded += bytes.length;
+				next += 1;
+				controller.enqueue(bytes);
+				await wait(restAfter(bytes.length, performance.now() - startedAt), signal);
+			},
+		});
+
+		// A segment that cannot be read fails the download; ffmpeg's input
+		// refusing a segment, as it does once ffmpeg stopped reading, is handed
+		// back, so ffmpeg can say why it stopped.
+		const written = await attempt(
+			(async () => {
+				for await (const bytes of segments) {
+					const fed = await attempt(
+						(async () => {
+							ffmpeg.stdin.write(bytes);
+							await ffmpeg.stdin.flush();
+						})(),
+					);
+
+					if (fed.error) {
+						return fed.error;
+					}
+				}
+
+				const ended = await attempt(
 					(async () => {
-						ffmpeg.stdin.write(bytes);
-						await ffmpeg.stdin.flush();
+						await ffmpeg.stdin.end();
 					})(),
 				);
 
-				if (fed.error) {
-					return fed.error;
-				}
-			}
+				return ended.error;
+			})(),
+		);
 
-			const ended = await attempt(
-				(async () => {
-					await ffmpeg.stdin.end();
-				})(),
-			);
+		if (written.error) {
+			ffmpeg.kill();
+			throw written.error;
+		}
 
-			return ended.error;
-		})(),
-	);
+		const refused = written.data;
+		const exitCode = await ffmpeg.exited;
 
-	if (written.error) {
-		ffmpeg.kill();
-		throw written.error;
+		signal?.throwIfAborted();
+
+		if (exitCode !== 0 || refused) {
+			const message = await failure;
+
+			throw new Error(`ffmpeg failed: ${message.trim()}`, {
+				cause: refused,
+			});
+		}
+
+		return {
+			downloaded,
+			wav: await output,
+		};
+	} finally {
+		listening.abort();
 	}
-
-	const refused = written.data;
-
-	if ((await ffmpeg.exited) !== 0 || refused) {
-		const message = await failure;
-
-		throw new Error(`ffmpeg failed: ${message.trim()}`, {
-			cause: refused,
-		});
-	}
-
-	return {
-		downloaded,
-		wav: await output,
-	};
 };
