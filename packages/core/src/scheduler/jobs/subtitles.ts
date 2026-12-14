@@ -19,8 +19,10 @@ import { isRefining, removeDeadRefinements, requestRefinement } from "../queue";
  * the dub with whisper.cpp, and stores where each line goes; see `hearDub`.
  * Playback uses it from then on. How it went is recorded for the episode, so
  * the backlog moves on (see `backlog.next`); a failure is recorded rather
- * than thrown, and tried again later, so a job only runs again when the
- * scheduler stopped during it.
+ * than thrown, and tried again later. A job the scheduler stops, while it
+ * waits for the battery, downloads or listens, ends without recording
+ * anything, and `backlog.next` picks the episode again. Only a scheduler
+ * killed outright leaves a job for graphile-worker to run again.
  *
  * It waits for the battery before it resolves the streams, so their URLs are
  * fresh when the audio downloads. An episode that is not `played` is left
@@ -56,8 +58,7 @@ export const refineCues = async (
 		throw powered.error;
 	}
 
-	const keepGoing = async () =>
-		!abortSignal.aborted && (request.played || !(await backlog.streaming()));
+	const keepGoing = async () => request.played || !(await backlog.streaming());
 
 	if (!(await keepGoing())) {
 		logger.info(`Left ${episode} for later: someone is streaming`);

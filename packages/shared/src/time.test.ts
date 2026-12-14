@@ -1,6 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
-import { day, formatRetryAfter, hour, minute, parseRetryAfter, second } from "./time";
+import { day, formatRetryAfter, hour, minute, parseRetryAfter, second, wait } from "./time";
 
 describe("durations", () => {
 	test("are milliseconds", () => {
@@ -36,5 +36,43 @@ describe("formatRetryAfter", () => {
 	test("rounds up to whole seconds", () => {
 		expect(formatRetryAfter(1001)).toBe("2");
 		expect(formatRetryAfter(30_000)).toBe("30");
+	});
+});
+
+describe("wait", () => {
+	test("settles once the time has passed", async () => {
+		const startedAt = performance.now();
+
+		await wait(50);
+
+		expect(performance.now() - startedAt).toBeGreaterThanOrEqual(45);
+	});
+
+	test("rejects with the reason it was aborted with, before the time has passed", async () => {
+		const stopping = new AbortController();
+		const startedAt = performance.now();
+		const waiting = wait(10 * second, stopping.signal);
+
+		stopping.abort(new Error("The scheduler stops"));
+
+		await expect(waiting).rejects.toThrow("The scheduler stops");
+		expect(performance.now() - startedAt).toBeLessThan(1000);
+	});
+
+	test("rejects at once when its signal is already aborted", async () => {
+		await expect(wait(10 * second, AbortSignal.abort(new Error("Stopped")))).rejects.toThrow(
+			"Stopped",
+		);
+	});
+
+	test("leaves no listener on its signal once it settles", async () => {
+		const { signal } = new AbortController();
+		const added = spyOn(signal, "addEventListener");
+		const removed = spyOn(signal, "removeEventListener");
+
+		await wait(10, signal);
+
+		expect(added).toHaveBeenCalledTimes(1);
+		expect(removed).toHaveBeenCalledTimes(1);
 	});
 });

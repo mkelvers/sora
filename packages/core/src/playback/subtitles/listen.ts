@@ -92,7 +92,10 @@ export const hearDub = async (
 	/** A track with fewer lines than this is not a script to match speech against. */
 	const minimumCues = 40;
 
+	// Resolving the streams, reading the subtitles and aligning the pictures
+	// take no signal, but each takes seconds; the signal is checked after each.
 	const { sub, dub } = await tools.subAndDub(request);
+	options.signal?.throwIfAborted();
 	const subVideo = sub?.find((video) => video.format === "hls");
 	const dubVideo = dub?.find((video) => video.format === "hls");
 
@@ -104,6 +107,7 @@ export const hearDub = async (
 
 	const key = refinementKey(subVideo.url, dubVideo.url);
 	const read = await tools.readTracks(sub);
+	options.signal?.throwIfAborted();
 
 	/** The sub's English dialogue tracks a person wrote. */
 	const tracks = sub
@@ -137,7 +141,8 @@ export const hearDub = async (
 	// Aligned before the audio downloads, which takes minutes, so the
 	// playlists are read as they were found.
 	const picture = await tools.timelineShifts(sub, dub);
-	const audio = await tools.readAudio(dubVideo, options.keepGoing);
+	options.signal?.throwIfAborted();
+	const audio = await tools.readAudio(dubVideo, options);
 	const words = await tools.whisper.transcribe(audio.wav, options.signal);
 
 	return {

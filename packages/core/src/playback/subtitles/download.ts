@@ -1,4 +1,4 @@
-import { attempt, second } from "@sora/shared";
+import { attempt, second, wait } from "@sora/shared";
 
 import type { ProviderVideo } from "../providers/provider";
 import { unwrapDisguised } from "../proxy/segment";
@@ -58,15 +58,25 @@ export const restAfter = (bytes: number, tookMs: number) => {
  * again during that only adds to the count, so it is asked again ten
  * minutes later, up to five times, with `keepGoing` asked before each.
  *
+ * `signal` gives up on it at once: a wait ends, the segment being read is
+ * dropped, and ffmpeg is killed.
+ *
  * @returns The WAV file, and how many bytes were downloaded for it.
  * @throws {YieldedError} when `keepGoing` says to stop.
  * @throws {MissingAudioError} when the dub lists audio languages and none is English.
  * @throws {Error} when the playlist or a segment cannot be read, the stream
- *   is encrypted, or ffmpeg finds no audio in it.
+ *   is encrypted, or ffmpeg finds no audio in it; once `signal` is aborted,
+ *   whatever the step it stopped threw.
  */
 export const readAudio = async (
 	video: Pick<ProviderVideo, "url" | "headers">,
-	keepGoing: () => Promise<boolean>,
+	{
+		keepGoing,
+		signal,
+	}: {
+		keepGoing: () => Promise<boolean>;
+		signal?: AbortSignal;
+	},
 ) => {
 	/** How often `keepGoing` is asked. */
 	const askEveryMs = 30 * second;
@@ -82,6 +92,7 @@ export const readAudio = async (
 
 	const stream = await audio(video, {
 		language: "en",
+		signal,
 	});
 
 	const urls = stream.segments.map((segment) => segment.url);
@@ -122,19 +133,24 @@ export const readAudio = async (
 
 	const read = async (url: string, tries = 1): Promise<Uint8Array> => {
 		const { data, error } = await attempt(
-			readTarget({
-				accountId: "",
-				expiresAt: 0,
-				headers: video.headers,
-				kind: "segment",
-				mirrors: mirrorsFor(url, stream.playlistUrl),
-				url,
-			}),
+			readTarget(
+				{
+					accountId: "",
+					expiresAt: 0,
+					headers: video.headers,
+					kind: "segment",
+					mirrors: mirrorsFor(url, stream.playlistUrl),
+					url,
+				},
+				signal,
+			),
 		);
 
 		if (!error) {
 			return unwrapDisguised(data.bytes);
 		}
+
+		signal?.throwIfAborted();
 
 		if (tries === attempts) {
 			throw error;
@@ -143,12 +159,12 @@ export const readAudio = async (
 		const throttled = error instanceof StreamUpstreamError && error.status === 429;
 
 		if (!throttled) {
-			await Bun.sleep(tries * 1.5 * second);
+			await wait(tries * 1.5 * second, signal);
 
 			return await read(url, tries + 1);
 		}
 
-		await Bun.sleep(throttledWaitMs);
+		await wait(throttledWaitMs, signal);
 
 		if (!(await keepGoing())) {
 			throw new YieldedError("Someone started streaming");
@@ -188,7 +204,7 @@ export const readAudio = async (
 			downloaded += bytes.length;
 			next += 1;
 			controller.enqueue(bytes);
-			await Bun.sleep(restAfter(bytes.length, performance.now() - startedAt));
+			await wait(restAfter(bytes.length, performance.now() - startedAt), signal);
 		},
 	});
 

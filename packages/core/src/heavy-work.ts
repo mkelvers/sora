@@ -1,6 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
-
-import { attempt, second } from "@sora/shared";
+import { attempt, second, wait } from "@sora/shared";
 import type { Subprocess } from "bun";
 
 import { PowerSupplies } from "./power-supplies";
@@ -206,18 +204,7 @@ export class HeavyWork {
 			return;
 		}
 
-		const slept = await attempt(
-			sleep(this.#checkEveryMs, undefined, {
-				signal,
-			}),
-		);
-
-		// An aborted sleep rejects with an AbortError of its own; the caller gets
-		// the signal's reason, as from every other step.
-		if (slept.error) {
-			signal?.throwIfAborted();
-			throw slept.error;
-		}
+		await wait(this.#checkEveryMs, signal);
 
 		return await this.untilPowered(signal);
 	}

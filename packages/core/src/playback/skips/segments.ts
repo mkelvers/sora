@@ -34,9 +34,12 @@ export const audio = async (
 	{
 		language,
 		read = readPlaylist,
+		signal,
 	}: {
 		language?: string;
 		read?: PlaylistReader;
+		/** Stops reading the playlists once aborted. */
+		signal?: AbortSignal;
 	} = {},
 ): Promise<AudioSegments> => {
 	/** Master playlists followed to the audio, the first included, before giving up on a loop. */
@@ -57,12 +60,18 @@ export const audio = async (
 
 		const next = await read(url, video.headers, {
 			mirrors: mirrorsFor(url, playlist.url),
+			signal,
 		});
 
 		return await follow(next, followed + 1);
 	};
 
-	const playlist = await follow(await read(video.url, video.headers), 1);
+	const playlist = await follow(
+		await read(video.url, video.headers, {
+			signal,
+		}),
+		1,
+	);
 
 	if (/^#EXT-X-KEY:(?!METHOD=NONE)/mu.test(playlist.content)) {
 		throw new Error("The stream is encrypted");

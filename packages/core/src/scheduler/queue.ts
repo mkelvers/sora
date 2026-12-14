@@ -316,7 +316,8 @@ export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
 
 /**
  * Removes the listening jobs that failed every attempt, as one does when the
- * scheduler stops during it each time, and hands back their episodes. A job
+ * scheduler is killed during it each time (one it stops ends unrecorded
+ * instead; see `refineCues`), and hands back their episodes. A job
  * whose payload names no episode is removed and logged. Left in
  * place until `prune-dead-jobs` runs, such a job keeps its episode's job key,
  * and `requestRefinement` queues nothing for a key that is taken.
