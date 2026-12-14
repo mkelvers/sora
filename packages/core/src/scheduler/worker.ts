@@ -1,12 +1,8 @@
-import { setTimeout as sleep } from "node:timers/promises";
-
-import { attempt, hour, minute } from "@sora/shared";
-import type { Runner, Task } from "graphile-worker";
+import type { Task } from "graphile-worker";
 
 import { aniListPriority } from "../anilist/client";
 import { config } from "../config";
 import { whisper } from "../playback/subtitles/whisper";
-import { hasRenderNode } from "../render-nodes";
 import { upscaler } from "../series/realesrgan";
 import { upscales } from "../series/upscale";
 import { fillEmptyCatalog } from "./first-start";
@@ -55,6 +51,7 @@ import {
 	trackAiringTask,
 	upscaleBackdropTask,
 } from "./queue";
+import { startTested } from "./start-tested";
 
 /** The running scheduler. */
 export interface Scheduler {
@@ -229,103 +226,28 @@ export const scheduler = {
 		/** Aborted once the scheduler stops, so a worker that waits to start never does. */
 		const stopping = new AbortController();
 
-		/**
-		 * Starts the worker `name`, whose work runs only on a graphics card, once
-		 * `test` says this machine can do it, while the other workers run. A
-		 * failed test is tried again after `retryMs`, twice as long after each
-		 * failure up to an hour, so a card whose driver was not ready yet, or
-		 * that was failing, is used once it works. A machine where `binary` is
-		 * not set, or that has no graphics card (see {@link hasRenderNode}),
-		 * never tries. The test gives up once the scheduler stops. Settles with
-		 * the worker, or `null` when it does not start; it never rejects.
-		 */
-		const startTested = async (
-			name: string,
-			binary: string | null,
-			test: (signal: AbortSignal) => Promise<void>,
-			options: Parameters<typeof watched.run>[1],
-			retryMs = 10 * minute,
-		): Promise<Runner | null> => {
-			if (!binary) {
-				console.info(`The ${name} worker does not run here: its binary is not set`);
-
-				return null;
-			}
-
-			if (!(await hasRenderNode())) {
-				console.info(
-					`The ${name} worker does not run here: the scheduler sees no graphics card in /dev/dri`,
-				);
-
-				return null;
-			}
-
-			const { error: untested } = await attempt(test(stopping.signal));
-
-			if (stopping.signal.aborted) {
-				return null;
-			}
-
-			if (untested) {
-				console.error(
-					`The ${name} worker does not start yet, trying again in ${retryMs / minute} minutes: ${untested.message}`,
-				);
-			} else {
-				const started = await attempt(watched.run(name, options));
-
-				// A worker that started as the scheduler stopped stops with it.
-				if (!started.error && stopping.signal.aborted) {
-					const stopped = await attempt(started.data.stop());
-
-					if (stopped.error) {
-						console.error(`The ${name} worker did not stop: ${stopped.error.message}`);
-					}
-
-					return null;
-				}
-
-				if (!started.error) {
-					return started.data;
-				}
-
-				console.error(
-					`The ${name} worker could not start, trying again in ${retryMs / minute} minutes: ${started.error.message}`,
-				);
-			}
-
-			const { error: stopped } = await attempt(
-				sleep(retryMs, undefined, {
-					signal: stopping.signal,
-				}),
-			);
-
-			if (stopped) {
-				return null;
-			}
-
-			return await startTested(name, binary, test, options, Math.min(retryMs * 2, hour));
-		};
-
 		// Listening to a dub downloads its audio and hears it on the graphics card
 		// for minutes, so one runs at a time, in a queue of its own; the second
 		// slot feeds the backlog meanwhile. It never runs on the processors, so
-		// where whisper.cpp finds no graphics card the worker does not start,
-		// and dubs stay unheard until it does.
-		const listening = startTested(
-			"listening",
-			config.whisperBinary,
-			(signal) => whisper.test(signal),
-			{
-				concurrency: 2,
-				connectionString: config.databaseUrl,
-				crontab: `*/2 * * * * ${feedRefinementsTask} ?jobKey=${feedRefinementsTask}&jobKeyMode=preserve_run_at`,
-				maxPoolSize: 2,
-				taskList: failInvalid({
-					[feedRefinementsTask]: feedRefinements,
-					[refineSubtitlesTask]: refineCues,
+		// the worker starts only once whisper.cpp runs on a graphics card; see
+		// startTested. An empty WHISPER_BINARY turns it off.
+		const listening = startTested({
+			binary: config.whisperBinary,
+			name: "listening",
+			signal: stopping.signal,
+			start: () =>
+				watched.run("listening", {
+					concurrency: 2,
+					connectionString: config.databaseUrl,
+					crontab: `*/2 * * * * ${feedRefinementsTask} ?jobKey=${feedRefinementsTask}&jobKeyMode=preserve_run_at`,
+					maxPoolSize: 2,
+					taskList: failInvalid({
+						[feedRefinementsTask]: feedRefinements,
+						[refineSubtitlesTask]: refineCues,
+					}),
 				}),
-			},
-		);
+			test: (signal) => whisper.test(signal),
+		});
 
 		// Looking for an episode's theme songs reads several minutes of each of
 		// its videos, so one runs at a time, in a worker of its own, and never
@@ -341,22 +263,24 @@ export const scheduler = {
 
 		// Upscaling a backdrop keeps the graphics card busy for minutes, so one
 		// runs at a time, in a worker of its own. It never runs on the processors,
-		// which it would hold for an hour, so where no graphics card upscales
-		// correctly the worker does not start, and upscales stay queued until it
-		// does.
-		const upscaling = startTested(
-			"upscaling",
-			config.realesrganBinary,
-			(signal) => upscaler.test(signal),
-			{
-				concurrency: 1,
-				connectionString: config.databaseUrl,
-				maxPoolSize: 2,
-				taskList: failInvalid({
-					[upscaleBackdropTask]: enlargeBackdrop,
+		// which it would hold for an hour, so the worker starts only once a
+		// graphics card upscales correctly; see startTested. An empty
+		// REALESRGAN_BINARY turns it off.
+		const upscaling = startTested({
+			binary: config.realesrganBinary,
+			name: "upscaling",
+			signal: stopping.signal,
+			start: () =>
+				watched.run("upscaling", {
+					concurrency: 1,
+					connectionString: config.databaseUrl,
+					maxPoolSize: 2,
+					taskList: failInvalid({
+						[upscaleBackdropTask]: enlargeBackdrop,
+					}),
 				}),
-			},
-		);
+			test: (signal) => upscaler.test(signal),
+		});
 
 		await upscales.remakeOutdated();
 
