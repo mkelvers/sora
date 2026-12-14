@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 
-import { day } from "@sora/shared";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -54,16 +53,6 @@ export const getRefinement = async (key: string) => {
 		attemptedAt: row.attemptedAt,
 		refinement,
 	};
-};
-
-/** Whether a pair has not been listened to, or failed long enough ago to try again. */
-export const isRefinementDue = (stored: Awaited<ReturnType<typeof getRefinement>>) => {
-	/** How long after a failed attempt dub and sub are listened to again. */
-	const retryAfterMs = 7 * day;
-
-	return (
-		!stored || (!stored.refinement && Date.now() - stored.attemptedAt.getTime() >= retryAfterMs)
-	);
 };
 
 /** Stores what listening found for a pair; `null` records that the speech did not match. */

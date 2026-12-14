@@ -60,6 +60,13 @@ export const config = z
 		 * with an account. Share it with the web app as `WEB_CLIENT_KEY`.
 		 */
 		WEB_CLIENT_KEY: z.string().min(32),
+		/**
+		 * The whisper.cpp `whisper-cli` executable, built with a graphics card
+		 * backend, next to the `ggml-small.en.bin` model, which hears what each
+		 * dub says so the sub's subtitles can be moved to when its actors say
+		 * them. Without it, or without a graphics card, dubs are not listened to.
+		 */
+		WHISPER_BINARY: z.string().min(1).optional(),
 	})
 	.transform((environment) => {
 		let anilistClient: {
@@ -98,6 +105,7 @@ export const config = z
 			streamSigningSecret: environment.STREAM_SIGNING_SECRET,
 			tmdbReadAccessToken: environment.TMDB_READ_ACCESS_TOKEN,
 			webClientKey: environment.WEB_CLIENT_KEY,
+			whisperBinary: environment.WHISPER_BINARY ?? null,
 		};
 	})
 	.parse(process.env);

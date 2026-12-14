@@ -167,6 +167,13 @@ describe("HeavyWork", () => {
 		});
 	});
 
+	test("hands the command its input on standard input", async () => {
+		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const { stdout } = await work.run(["cat"], 5000, new TextEncoder().encode("what the dub says"));
+
+		expect(stdout).toBe("what the dub says");
+	});
+
 	test("waits to start until the battery is back at its recharge point", async () => {
 		await supplies.laptop(70);
 

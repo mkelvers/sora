@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
 	bigint,
 	boolean,
+	check,
 	index,
 	integer,
 	pgTable,
@@ -12,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import type { TimelineShift } from "../../playback/streams/align";
+import type { TranscriptionOutcome } from "../../playback/subtitles/backlog";
 import type { CueAnchor } from "../../playback/subtitles/refine";
 import { jsonb, timestamptz } from "./columns";
 import { series } from "./series";
@@ -241,13 +243,14 @@ export const animeScheduleRelease = pgTable(
 
 /**
  * How a sub's English subtitles move onto one dub's timeline so each cue
- * shows while the dub says it, found by matching the cues to the dub's own
- * AI transcript of its speech; see `retimeCues`. Keyed by what identifies the pair of
- * encodes, since stream URLs expire but their paths do not.
+ * shows while the dub says it, found by matching the cues to the words
+ * whisper.cpp hears in the dub; see `retimeCues`. Keyed by what identifies
+ * the pair of encodes, since stream URLs expire but their paths do not.
+ * Rows written before whisper.cpp were matched to the dub's own AI
+ * transcript, and are replaced as {@link dubTranscription} reaches them.
  *
- * A row with null `shifts` records that the dub's speech does not match
- * the sub's script, so it is not tried again until `attemptedAt` is a week
- * old.
+ * A row with null `shifts` records that the dub's speech does not match the
+ * sub's script, or the sub has too few lines to tell.
  */
 export const subtitleRefinement = pgTable("subtitle_refinement", {
 	/** Where each matched cue goes; see `CueAnchor`. */
@@ -258,6 +261,39 @@ export const subtitleRefinement = pgTable("subtitle_refinement", {
 	/** How the sub's timeline maps onto the dub's for cues without an anchor. */
 	shifts: jsonb("shifts").$type<TimelineShift[] | null>(),
 });
+
+/**
+ * How listening to one dub episode went, so the scheduler can work through
+ * every dub an episode at a time and tell which are left; see
+ * `backlog.next`. What listening found is kept per pair of encodes, in
+ * {@link subtitleRefinement}.
+ */
+export const dubTranscription = pgTable(
+	"dub_transcription",
+	{
+		attemptedAt: timestamptz("attempted_at").notNull(),
+		/** The episode's number in the series, from 1. */
+		episode: integer("episode").notNull(),
+		/** How many tries in a row failed; 0 once one did not. */
+		failures: smallint("failures").notNull().default(0),
+		/** See `TranscriptionOutcome`. */
+		outcome: text("outcome").$type<TranscriptionOutcome>().notNull(),
+		seriesId: text("series_id")
+			.notNull()
+			.references(() => series.id, {
+				onDelete: "cascade",
+			}),
+	},
+	(table) => [
+		primaryKey({
+			columns: [table.seriesId, table.episode],
+		}),
+		check(
+			"dub_transcription_outcome_check",
+			sql`${table.outcome} in ('retimed', 'unmatched', 'failed')`,
+		),
+	],
+);
 
 /**
  * Where an episode's theme songs play in one video, found by looking for the

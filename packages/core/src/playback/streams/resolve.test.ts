@@ -6,6 +6,7 @@ import { anime } from "../../catalog/models/anime.fixture";
 import { UnknownEpisodeError, PlaybackUnavailableError } from "../../errors";
 import type { SkipSegment } from "../../models/playback";
 import type { ContentLanguage } from "../../models/series";
+import type { RefineSubtitlesPayload } from "../../scheduler/queue";
 import type { EpisodeVersion } from "../episodes/versions";
 import { Label } from "../providers/label";
 import type { ProviderStream, ProviderVideo, StreamProvider } from "../providers/provider";
@@ -75,8 +76,8 @@ const detections = new Map<string, StoredSkipDetection>();
 /** Episodes `requestSkipDetection` was asked for. */
 const detectionRequests: number[] = [];
 
-/** The pairs of encodes `requestRefinement` was asked to listen to, by key. */
-const refinementRequests: string[] = [];
+/** What `requestRefinement` was asked to listen to. */
+const refinementRequests: RefineSubtitlesPayload[] = [];
 
 /** What `getRefinement` finds, by the key of a pair of encodes. */
 const refinements = new Map<string, Awaited<ReturnType<typeof getRefinement>>>();
@@ -172,7 +173,7 @@ class Fake {
 			return Promise.resolve();
 		},
 		requestRefinement: (payload) => {
-			refinementRequests.push(payload.key);
+			refinementRequests.push(payload);
 
 			return Promise.resolve();
 		},
@@ -1522,12 +1523,9 @@ describe("streams.resolve", () => {
 		expect(playback.media[0]?.subtitles).toEqual([]);
 	});
 
-	test("asks for a dub with its own AI transcript to be listened to", async () => {
+	test("asks for a played dub to be listened to, ahead of the backlog", async () => {
 		fake.use([
 			{
-				extraSubtitles: {
-					dub: ["English (AI)"],
-				},
 				id: "anikoto",
 				languages: ["sub", "dub"],
 				locale: "en",
@@ -1537,16 +1535,42 @@ describe("streams.resolve", () => {
 
 		await streams.resolve(request, options, dependencies);
 		expect(refinementRequests).toEqual([
-			refinementKey("https://anikoto.example/sub.m3u8", "https://anikoto.example/dub.m3u8"),
+			{
+				...request,
+				played: true,
+			},
 		]);
 	});
 
-	test("does not ask for a dub without a transcript to be listened to", async () => {
+	test("does not ask again for a dub that was listened to, even when its speech did not match", async () => {
 		fake.use([
 			{
 				id: "anikoto",
 				languages: ["sub", "dub"],
 				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+
+		refinements.set(
+			refinementKey("https://anikoto.example/sub.m3u8", "https://anikoto.example/dub.m3u8"),
+			{
+				attemptedAt: new Date(0),
+				refinement: null,
+			},
+		);
+
+		await streams.resolve(request, options, dependencies);
+		expect(refinementRequests).toEqual([]);
+	});
+
+	test("does not ask for a dub to be listened to when the sub's subtitles are burned in", async () => {
+		fake.use([
+			{
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+				noSubtitles: true,
 			},
 		]);
 		fake.offered = [dub(), sub()];

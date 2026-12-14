@@ -16,7 +16,7 @@ export interface Finished {
 
 /** A command that is running, and how long it has run, not counting pauses. */
 interface Running {
-	child: Subprocess<"ignore", "pipe", "pipe">;
+	child: Subprocess<Uint8Array | "ignore", "pipe", "pipe">;
 	ranMs: number;
 	timedOut: boolean;
 	timeoutMs: number;
@@ -82,14 +82,17 @@ export class HeavyWork {
 	 * Runs `command` once the power allows it, pausing it whenever the power
 	 * no longer does, and kills it once it has run for `timeoutMs`, not
 	 * counting pauses. Resolves when it exits, whatever its exit code.
+	 *
+	 * @param input - What the command reads from its standard input; it reads
+	 *   nothing when left out.
 	 */
-	async run(command: string[], timeoutMs: number): Promise<Finished> {
-		await this.#untilPowered();
+	async run(command: string[], timeoutMs: number, input?: Uint8Array): Promise<Finished> {
+		await this.untilPowered();
 
 		const running: Running = {
 			child: Bun.spawn(command, {
 				stderr: "pipe",
-				stdin: "ignore",
+				stdin: input ?? "ignore",
 				stdout: "pipe",
 			}),
 			ranMs: 0,
@@ -122,8 +125,12 @@ export class HeavyWork {
 		}
 	}
 
-	/** Settles once heavy work may run, checking the power every `checkEveryMs` until then. */
-	async #untilPowered(): Promise<void> {
+	/**
+	 * Settles once heavy work may run, checking the power every
+	 * `checkEveryMs` until then. Work that must fetch what a command reads
+	 * waits here first, so nothing it fetched sits waiting for the battery.
+	 */
+	async untilPowered(): Promise<void> {
 		await this.#check();
 
 		if (this.#waiting === false) {
@@ -132,7 +139,7 @@ export class HeavyWork {
 
 		await Bun.sleep(this.#checkEveryMs);
 
-		return await this.#untilPowered();
+		return await this.untilPowered();
 	}
 
 	/**

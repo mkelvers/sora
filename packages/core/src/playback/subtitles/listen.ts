@@ -1,18 +1,14 @@
-import { sequence } from "@sora/shared";
-
 import { isServedSubtitle } from "../providers/registry";
-import { readSubtitle } from "../proxy/proxy";
-import { mirrorsFor } from "../proxy/upstream";
 import { subAndDub, timelineShifts } from "../streams/resolve";
 import { isGeneratedSubtitle } from "../streams/subtitle-kind";
 import { readTracks } from "../streams/subtitle-tracks";
+import { readAudio } from "./download";
 import { retimeCues } from "./refine";
-import type { Refinement } from "./refine";
-import { transcriptWords } from "./speech";
 import { refinementKey } from "./store";
-import { readCues } from "./vtt";
+import type { Cue } from "./vtt";
+import { whisper } from "./whisper";
 
-/** The episode's sub and dub, or the dub's transcript, could not be read to retime its subtitles. */
+/** The episode's sub and dub could not both be streamed, so its dub was not listened to. */
 export class SubtitleRefinementError extends Error {
 	constructor(message: string, options?: ErrorOptions) {
 		super(message, options);
@@ -21,25 +17,52 @@ export class SubtitleRefinementError extends Error {
 }
 
 /**
+ * The cues of a dialogue track that can be said, in the order they show:
+ * those with at least three letters outside their markup. A track converted from styled
+ * subtitles can carry an animated sign as thousands of one-letter cues, and
+ * its drawings as cues of drawing commands; Solo Leveling's first episode
+ * has 3,688 cues, of which 340 are lines. Left among the lines, they keep
+ * lines apart that are said one after the other, and nothing matches.
+ * Lines this leaves out, such as "Oh!", still move with the rest of the
+ * track; see `Refinement.shifts`.
+ */
+export const spokenCues = (cues: Cue[]) => {
+	const fewestLetters = 3;
+
+	return cues
+		.filter(
+			(cue) =>
+				(cue.text.replaceAll(/<[^>]*>/gu, "").match(/\p{L}/gu) ?? []).length >= fewestLetters,
+		)
+		.toSorted((left, right) => left.start - right.start);
+};
+
+/**
  * Finds when each line of the sub's English subtitles is said in an
- * episode's dub, from the dub's own English AI transcript, as some of
- * AniKoto's dubs carry; see {@link retimeCues}.
+ * episode's dub, by hearing the dub's audio with whisper.cpp; see
+ * {@link retimeCues}. Nothing of the audio is kept.
  *
- * @param key - What {@link refinementKey} gave the pair of encodes the request
- *   was made for. The pair may have changed since, such as when a provider
- *   went down, and then nothing is stored under it.
- * @returns `null` when the dub's speech does not match the sub's script.
- * @throws {SubtitleRefinementError} when the episode cannot be streamed
- *   in both versions right now, or its dub has no transcript to read.
+ * `keepGoing` is asked now and then while the audio downloads whether to go
+ * on; see {@link readAudio}.
+ *
+ * @returns What identifies the pair of encodes (see {@link refinementKey}),
+ *   where their lines go, `null` when the dub's speech does not match the
+ *   sub's script or the sub has too few lines to tell, and how many bytes
+ *   of audio were downloaded.
+ * @throws {SubtitleRefinementError} when the episode cannot be streamed in
+ *   both versions right now.
+ * @throws {YieldedError} when `keepGoing` says to stop.
+ * @throws {TranscriptionError} when whisper.cpp cannot hear the audio.
+ * @throws {Error} when the dub's audio cannot be read.
  */
 export const hearDub = async (
 	request: {
 		seriesId: string;
 		episode: number;
 	},
-	key: string,
-): Promise<Refinement | null> => {
-	/** A track with fewer cues than this is not a script to match speech against. */
+	keepGoing: () => Promise<boolean>,
+) => {
+	/** A track with fewer lines than this is not a script to match speech against. */
 	const minimumCues = 40;
 
 	const { sub, dub } = await subAndDub(request);
@@ -52,10 +75,7 @@ export const hearDub = async (
 		throw new SubtitleRefinementError("The sub and the dub cannot both be streamed");
 	}
 
-	if (refinementKey(subVideo.url, dubVideo.url) !== key) {
-		throw new SubtitleRefinementError("The streams changed since the request");
-	}
-
+	const key = refinementKey(subVideo.url, dubVideo.url);
 	const read = await readTracks(sub);
 
 	/** The cues of the sub's English dialogue track a person wrote, or none when it has no such track. */
@@ -71,44 +91,26 @@ export const hearDub = async (
 		.map((track) => read.get(track.url)?.cues)
 		.find(Boolean);
 
-	const cues = dialogue ?? [];
+	const cues = spokenCues(dialogue ?? []);
 
 	if (cues.length < minimumCues) {
-		return null;
+		return {
+			downloaded: 0,
+			key,
+			refinement: null,
+		};
 	}
 
-	const transcripts = dub.flatMap((video) =>
-		video.subtitles
-			.filter(
-				(track) =>
-					track.format === "vtt" && isServedSubtitle(track) && isGeneratedSubtitle(track.label),
-			)
-			.map((track) => ({
-				track,
-				video,
-			})),
-	);
+	const audio = await readAudio(dubVideo, keepGoing);
 
-	const [picture, transcript] = await Promise.all([
+	const [picture, words] = await Promise.all([
 		timelineShifts(sub, dub),
-		sequence.first(transcripts, async ({ track, video }) => {
-			const content = await readSubtitle(
-				track.url,
-				video.headers,
-				mirrorsFor(track.url, video.url),
-			);
-
-			if (!content) {
-				return;
-			}
-
-			return readCues(content);
-		}),
+		whisper.transcribe(audio.wav),
 	]);
 
-	if (!transcript) {
-		throw new SubtitleRefinementError("The dub has no transcript to read");
-	}
-
-	return retimeCues(cues, transcriptWords(transcript), picture);
+	return {
+		downloaded: audio.downloaded,
+		key,
+		refinement: retimeCues(cues, words, picture),
+	};
 };

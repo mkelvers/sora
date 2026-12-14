@@ -3,6 +3,7 @@ import type { Runner, Task } from "graphile-worker";
 
 import { aniListPriority } from "../anilist/client";
 import { config } from "../config";
+import { whisper } from "../playback/subtitles/whisper";
 import { upscaler } from "../series/realesrgan";
 import { upscales } from "../series/upscale";
 import { fillEmptyCatalog } from "./first-start";
@@ -31,7 +32,7 @@ import {
 } from "./jobs/series";
 import { detectSegments } from "./jobs/skips";
 import { chooseFrames, chooseFramesTask } from "./jobs/stills";
-import { probeLanguages, refineCues } from "./jobs/subtitles";
+import { feedRefinements, probeLanguages, refineCues } from "./jobs/subtitles";
 import { syncWeeks, syncWeeksTask } from "./jobs/timetables";
 import { storeActivity, storeActivityTask } from "./jobs/trends";
 import { enlargeBackdrop } from "./jobs/upscale";
@@ -39,6 +40,7 @@ import { failInvalid } from "./payload";
 import { pools } from "./pools";
 import {
 	detectSegmentsTask,
+	feedRefinementsTask,
 	lookupNowTask,
 	lookupEpisodesTask,
 	pollAnikotoTask,
@@ -221,16 +223,28 @@ export const scheduler = {
 			),
 		});
 
-		// Listening to a dub reads its transcript and matches a whole episode's
-		// lines to it, so one runs at a time, in a worker of its own.
-		const listening = await watched.run("listening", {
-			concurrency: 1,
-			connectionString: config.databaseUrl,
-			maxPoolSize: 2,
-			taskList: failInvalid({
-				[refineSubtitlesTask]: refineCues,
-			}),
-		});
+		// Listening to a dub downloads its audio and hears it on the graphics card
+		// for minutes, so one runs at a time, in a queue of its own; the second
+		// slot feeds the backlog meanwhile. It never runs on the processors, so
+		// where whisper.cpp finds no graphics card the worker does not start,
+		// and dubs played stay queued until a scheduler that has one starts.
+		let listening: Runner | null = null;
+		const { error: noWhisper } = await attempt(whisper.test());
+
+		if (noWhisper) {
+			console.error(`Dubs are not listened to here: ${noWhisper.message}`);
+		} else {
+			listening = await watched.run("listening", {
+				concurrency: 2,
+				connectionString: config.databaseUrl,
+				crontab: `*/2 * * * * ${feedRefinementsTask} ?jobKey=${feedRefinementsTask}&jobKeyMode=preserve_run_at`,
+				maxPoolSize: 2,
+				taskList: failInvalid({
+					[feedRefinementsTask]: feedRefinements,
+					[refineSubtitlesTask]: refineCues,
+				}),
+			});
+		}
 
 		// Looking for an episode's theme songs reads several minutes of each of
 		// its videos, so one runs at a time, in a worker of its own, and never
@@ -275,7 +289,7 @@ export const scheduler = {
 						waitedOn.promise,
 						lookups.promise,
 						releases.promise,
-						listening.promise,
+						listening?.promise,
 						detecting.promise,
 						upscaling?.promise,
 					]),
@@ -289,7 +303,7 @@ export const scheduler = {
 					waitedOn.stop(),
 					lookups.stop(),
 					releases.stop(),
-					listening.stop(),
+					listening?.stop(),
 					detecting.stop(),
 					upscaling?.stop(),
 				]);

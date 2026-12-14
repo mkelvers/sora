@@ -32,7 +32,7 @@ import { mirrorsFor } from "../proxy/upstream";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { loadDetections, isDue, videoKey } from "../skips/store";
 import type { SkipDetection, StoredSkipDetection } from "../skips/store";
-import { getRefinement, isRefinementDue, refinementKey } from "../subtitles/store";
+import { getRefinement, refinementKey } from "../subtitles/store";
 import { align, invertShifts, shiftTime } from "./align";
 import type { TimelineShift } from "./align";
 import { hasDubAudio, probeVideos } from "./dub-audio";
@@ -947,10 +947,10 @@ class Resolution {
 
 	/**
 	 * What listening to the dub found for this pair of encodes, and asks the
-	 * scheduler to listen when nothing has been found yet, or a failed try is
-	 * old enough to repeat. The scheduler listens by reading the dub's own AI
-	 * transcript, so only a dub that carries one is asked about; see
-	 * `hearDub`. `null` when either is not HLS.
+	 * scheduler to listen to it, ahead of its backlog, when it never has; see
+	 * `hearDub`. A pair it listened to stays as it found it, even when the
+	 * speech did not match, until the streams change. `null` when either is
+	 * not HLS.
 	 */
 	async #storedRefinement(sub: ProviderVideo[], dub: ProviderVideo[], request: PlaybackRequest) {
 		const subVideo = sub.find((video) => video.format === "hls");
@@ -963,19 +963,12 @@ class Resolution {
 		const key = refinementKey(subVideo.url, dubVideo.url);
 		const stored = await this.#dependencies.getRefinement(key);
 
-		const transcribed = dub.some((video) =>
-			video.subtitles.some(
-				(track) =>
-					track.format === "vtt" && isServedSubtitle(track) && isGeneratedSubtitle(track.label),
-			),
-		);
-
-		if (transcribed && isRefinementDue(stored)) {
+		if (!stored) {
 			// Playback goes on with picture-timed subtitles if the job cannot be queued.
 			await attempt(
 				this.#dependencies.requestRefinement({
 					...request,
-					key,
+					played: true,
 				}),
 			);
 		}

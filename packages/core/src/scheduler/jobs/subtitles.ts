@@ -1,43 +1,104 @@
-import { attempt } from "@sora/shared";
+import { attempt, second } from "@sora/shared";
 import type { Task } from "graphile-worker";
 import { z } from "zod";
 
 import { UnknownEpisodeError, UnknownSeriesError } from "../../errors";
+import { heavyWork } from "../../heavy-work";
 import { probeSubtitleLanguages } from "../../playback/streams/resolve";
 import { recordSubtitleLanguages } from "../../playback/streams/subtitle-languages";
+import { backlog } from "../../playback/subtitles/backlog";
+import { YieldedError } from "../../playback/subtitles/download";
 import { hearDub } from "../../playback/subtitles/listen";
-import { getRefinement, isRefinementDue, saveRefinement } from "../../playback/subtitles/store";
+import { saveRefinement } from "../../playback/subtitles/store";
+import { Causes } from "../causes";
 import { parseInput } from "../payload";
+import { isRefining, requestRefinement } from "../queue";
 
 /**
- * Times the sub's subtitles to when the dub's characters speak, from the
- * dub's own AI transcript, and stores where each cue goes; see `hearDub`. Playback uses it from then on. A dub that
- * does not speak the sub's script is recorded as such and tried again in a
- * week.
+ * Times the sub's subtitles to when the dub's actors say them, by hearing
+ * the dub with whisper.cpp, and stores where each line goes; see `hearDub`.
+ * Playback uses it from then on. How it went is recorded for the episode, so
+ * the backlog moves on (see `backlog.next`); a failure is recorded rather
+ * than thrown, and tried again later, so a job only runs again when the
+ * scheduler stopped during it.
+ *
+ * It waits for the battery before it resolves the streams, so their URLs are
+ * fresh when the audio downloads. An episode that is not `played` is left
+ * for later, unrecorded, when someone is streaming, before or while its audio
+ * downloads.
  */
-export const refineCues: Task = async (payload) => {
-	const { seriesId, episode, key } = parseInput(
+export const refineCues = async (
+	payload: Parameters<Task>[0],
+	{ logger }: Pick<Parameters<Task>[1], "logger">,
+) => {
+	const request = parseInput(
 		z.object({
 			episode: z.number().int().positive(),
-			key: z.string().min(1),
+			played: z.boolean().default(true),
 			seriesId: z.string().min(1),
 		}),
 		payload,
 	);
 
-	if (!isRefinementDue(await getRefinement(key))) {
+	const episode = `${request.seriesId} ${request.episode}`;
+
+	await heavyWork.untilPowered();
+
+	const keepGoing = async () => request.played || !(await backlog.streaming());
+
+	if (!(await keepGoing())) {
+		logger.info(`Left ${episode} for later: someone is streaming`);
+
 		return;
 	}
 
-	const refinement = await hearDub(
-		{
-			episode,
-			seriesId,
-		},
-		key,
-	);
+	const startedAt = performance.now();
+	const { data: heard, error } = await attempt(hearDub(request, keepGoing));
 
-	await saveRefinement(key, refinement);
+	if (error instanceof YieldedError) {
+		logger.info(`Left ${episode} for later: ${error.message}`);
+
+		return;
+	}
+
+	if (error) {
+		await backlog.record(request, "failed");
+		logger.info(`Could not listen to ${episode}: ${new Causes(error).described.message}`);
+
+		return;
+	}
+
+	await saveRefinement(heard.key, heard.refinement);
+
+	if (!heard.refinement) {
+		await backlog.record(request, "unmatched");
+		logger.info(`${episode}: the dub does not speak the sub's script`);
+
+		return;
+	}
+
+	await backlog.record(request, "retimed");
+	logger.info(
+		`${episode}: ${heard.refinement.anchors.length} lines timed to the dub in ${Math.round((performance.now() - startedAt) / second)} s, ${Math.round(heard.downloaded / 1e6)} MB downloaded`,
+	);
+};
+
+/**
+ * Queues the next dub to listen to from the backlog (see `backlog.next`),
+ * when none is being listened to or queued. Runs every couple of minutes, so
+ * the backlog is fed one episode at a time, and never more than one is queued
+ * that nobody asked for.
+ */
+export const feedRefinements = async () => {
+	if (await isRefining()) {
+		return;
+	}
+
+	const next = await backlog.next();
+
+	if (next) {
+		await requestRefinement(next);
+	}
 };
 
 /**

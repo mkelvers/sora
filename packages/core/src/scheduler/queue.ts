@@ -275,37 +275,65 @@ export const scheduleEpisodeLookups = async (
   `);
 };
 
-/** The graphile-worker task that times a dub's subtitles to its speech. */
+/** The graphile-worker task that times a dub's subtitles to its speech; see `hearDub`. */
 export const refineSubtitlesTask = "refine-subtitles";
 
-/** Where {@link refineSubtitlesTask} looks: the episode, and what identifies its dub and sub. */
+/** The graphile-worker task that queues the next dub to listen to; see `backlog.next`. */
+export const feedRefinementsTask = "feed-refinements";
+
+/** The dub episode {@link refineSubtitlesTask} listens to. */
 export interface RefineSubtitlesPayload {
 	seriesId: string;
 	episode: number;
-	key: string;
+	/**
+	 * It belongs to a series someone plays in dub, so it is listened to even
+	 * while someone streams; see `DueEpisode.played`.
+	 */
+	played: boolean;
 }
 
 /**
- * Asks for a dub to be listened to, unless that is already queued. Jobs run
- * one at a time in their own queue and behind everything else, and give up
- * after a few tries.
+ * Asks for a dub episode to be listened to, unless that is already queued.
+ * Jobs run one at a time in their own queue. One a viewer played goes ahead
+ * of one the backlog fed, but never stops one that runs.
  */
 export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
+	let priority = 10;
+
+	if (payload.played) {
+		priority = 0;
+	}
+
 	await db.execute(sql`
     select graphile_worker.add_job(
       identifier => ${refineSubtitlesTask},
       payload => json_build_object(
         'seriesId', ${payload.seriesId}::text,
         'episode', ${payload.episode}::int,
-        'key', ${payload.key}::text
+        'played', ${payload.played}::boolean
       ),
       queue_name => 'refine-subtitles',
-      job_key => ${`refine-subtitles:${payload.key}`},
+      job_key => ${`refine-subtitles:${payload.seriesId}:${payload.episode}`},
       job_key_mode => 'unsafe_dedupe',
       max_attempts => 3,
-      priority => 10
+      priority => ${priority}::int
     )
   `);
+};
+
+/** Whether a dub is being listened to, or one is queued to be. */
+export const isRefining = async () => {
+	const [row] = await db.execute<{
+		refining: boolean;
+	}>(sql`
+    select exists (
+      select 1 from graphile_worker.jobs
+      where task_identifier = ${refineSubtitlesTask}
+        and (locked_at is not null or attempts < max_attempts)
+    ) as "refining"
+  `);
+
+	return row?.refining ?? false;
 };
 
 /** The graphile-worker task that finds where an episode's theme songs play; see `findSongs`. */
