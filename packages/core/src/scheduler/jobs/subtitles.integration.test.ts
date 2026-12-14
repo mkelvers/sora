@@ -171,6 +171,29 @@ describe("feedRefinements", () => {
 		expect(await new DubEpisode(2).queued()).toHaveLength(1);
 	});
 
+	test("records the episodes of dead jobs as failed even when another dead job names no episode", async () => {
+		await feedRefinements();
+		await first.giveUp();
+		await db.execute(sql`
+			select graphile_worker.add_job(
+				identifier => ${refineSubtitlesTask},
+				payload => '{"broken": true}'::json,
+				queue_name => 'refine-subtitles',
+				job_key => 'refine-subtitles:broken',
+				max_attempts => 3
+			)
+		`);
+		await db.execute(sql`
+			update graphile_worker._private_jobs
+			set attempts = max_attempts
+			where key = 'refine-subtitles:broken'
+		`);
+		await feedRefinements();
+
+		expect(await first.outcome()).toBe("failed");
+		expect(await new DubEpisode(2).queued()).toHaveLength(1);
+	});
+
 	test("queues nothing more while one is queued", async () => {
 		await feedRefinements();
 		await feedRefinements();

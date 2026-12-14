@@ -1148,7 +1148,11 @@ export const probeSubtitleLanguages = async (
 ) => {
 	const parsed = PlaybackRequestSchema.parse(request);
 
-	const resolution = new Resolution(() => "", "", playbackDeadlineMs, dependencies);
+	// Nothing is played, so the backlog is left as it is.
+	const resolution = new Resolution(() => "", "", playbackDeadlineMs, {
+		...dependencies,
+		forgetTranscription: () => Promise.resolve(),
+	});
 
 	const results = await resolution.versions(parsed);
 	await resolution.fitDub(results, parsed);

@@ -316,7 +316,8 @@ export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
 
 /**
  * Removes the listening jobs that failed every attempt, as one does when the
- * scheduler stops during it each time, and hands back their episodes. Left in
+ * scheduler stops during it each time, and hands back their episodes. A job
+ * whose payload names no episode is removed and logged. Left in
  * place until `prune-dead-jobs` runs, such a job keeps its episode's job key,
  * and `requestRefinement` queues nothing for a key that is taken.
  */
@@ -338,7 +339,19 @@ export const removeDeadRefinements = async () => {
 		seriesId: z.string(),
 	});
 
-	return removed.map(({ payload }) => episode.parse(payload));
+	return removed.flatMap(({ payload }) => {
+		const parsed = episode.safeParse(payload);
+
+		if (!parsed.success) {
+			console.warn(
+				`Removed a dead refine job with a payload of no episode: ${JSON.stringify(payload)}`,
+			);
+
+			return [];
+		}
+
+		return [parsed.data];
+	});
 };
 
 /** Whether a dub is being listened to, or one is queued to be. */

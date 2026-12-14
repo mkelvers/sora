@@ -16,7 +16,7 @@ import type { StoredSkipDetection } from "../skips/store";
 import type { getRefinement } from "../subtitles/store";
 import { refinementKey } from "../subtitles/store";
 import { Encode } from "./align.fixture";
-import { streams, timelineShifts } from "./resolve";
+import { probeSubtitleLanguages, streams, timelineShifts } from "./resolve";
 import type { PlaybackDependencies } from "./resolve";
 import { dub, sub } from "./resolve.fixture";
 import { Script } from "./script.fixture";
@@ -1537,6 +1537,20 @@ describe("streams.resolve", () => {
 
 		await streams.resolve(request, options, dependencies);
 		expect(forgotten).toEqual([request]);
+	});
+
+	test("leaves the backlog alone when only probing which subtitle languages an episode has", async () => {
+		fake.use([
+			{
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+
+		await probeSubtitleLanguages(request, dependencies);
+		expect(forgotten).toEqual([]);
 	});
 
 	test("plays a dub whose encode's playlist cannot be read for its alignment", async () => {
