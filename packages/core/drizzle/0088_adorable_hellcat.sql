@@ -1,0 +1,1 @@
+ALTER TABLE "import_record" ADD COLUMN "ratings" jsonb DEFAULT '[]'::jsonb NOT NULL;

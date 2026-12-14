@@ -74,37 +74,31 @@
 	};
 
 	const summary = (report: LibraryImportReport) => {
-		let titles: string | null = null;
+		const messages: string[] = [];
 
 		if (report.watchlist_added) {
-			titles = count(report.watchlist_added, "title");
+			messages.push(`Added ${count(report.watchlist_added, "title")} to your Watchlist.`);
 		}
-
-		let episodes: string | null = null;
 
 		if (report.episodes_added) {
-			episodes = count(report.episodes_added, "episode");
+			messages.push(`Marked ${count(report.episodes_added, "episode")} as watched.`);
 		}
 
-		let missing = "";
+		if (report.ratings_added) {
+			messages.push(`Added ${count(report.ratings_added, "rating")}.`);
+		}
+
+		if (!messages.length) {
+			messages.push("You're all caught up. Everything in that list is already here.");
+		}
 
 		if (report.not_in_sora_count) {
-			missing = ` ${report.not_in_sora_count.toLocaleString("en-US")} not in Sora yet; Sora is adding them.`;
+			messages.push(
+				`${report.not_in_sora_count.toLocaleString("en-US")} not in Sora yet; Sora is adding them.`,
+			);
 		}
 
-		if (titles && episodes) {
-			return `All done. Added ${titles} to your Watchlist and marked ${episodes} as watched.${missing}`;
-		}
-
-		if (titles) {
-			return `All done. Added ${titles} to your Watchlist.${missing}`;
-		}
-
-		if (episodes) {
-			return `All done. Marked ${episodes} as watched.${missing}`;
-		}
-
-		return `You're all caught up. Everything in that list is already here.${missing}`;
+		return messages.join(" ");
 	};
 
 	const run = async (input: Parameters<typeof runImport>[0], kind: "import" | "file") => {
@@ -367,7 +361,7 @@
 
 <Panel
 	title="Import and Export"
-	description="Bring your Watchlist and history in, or take them with you."
+	description="Bring your Watchlist, history and ratings in, or take them with you."
 >
 	<section class="space-y-8" aria-labelledby="import-heading">
 		<h3 id="import-heading" class="text-lg font-bold">Import</h3>
@@ -454,9 +448,9 @@
 			<div class="flex min-w-0 items-start gap-4">
 				<DownloadSimpleIcon size="1.5rem" class="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
 				<div class="min-w-0">
-					<p class="text-base leading-6 font-semibold">Watchlist and History</p>
+					<p class="text-base leading-6 font-semibold">Watchlist, History and Ratings</p>
 					<p class="mt-1 text-sm leading-relaxed text-muted">
-						One file you can import again anywhere.
+						Includes show details and a taste summary for recommendations.
 					</p>
 				</div>
 			</div>

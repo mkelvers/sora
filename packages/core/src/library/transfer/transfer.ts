@@ -3,11 +3,13 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "../../database/client";
+import { animeSearch, animeSearchTag } from "../../database/schema/catalog";
 import {
 	episodeProgress,
 	importConnection,
 	importRecord,
 	seriesState,
+	seriesRating,
 } from "../../database/schema/library";
 import { series } from "../../database/schema/series";
 import { InvalidInputError } from "../../errors";
@@ -15,7 +17,7 @@ import { ImportConnectionSchema, LibraryImportSchema } from "../../models/transf
 import type {
 	ImportConnection,
 	ImportUndo,
-	LibraryExport,
+	RichLibraryExport,
 	LibraryImport,
 	LibraryImportReport,
 } from "../../models/transfer";
@@ -23,13 +25,18 @@ import { Batches } from "./batches";
 import { Importer } from "./importer";
 import { readAnilistAccount, readMalAccount } from "./oauth";
 import { parseMalExport, readAnilist } from "./sources";
+import { summarizeTaste } from "./taste-summary";
 
 /**
- * A profile's watchlist and history as a file, by AniList ID so another
- * Sora, or this one later, can take it back with {@link importLibrary}.
+ * A profile's watchlist, saved episode progress and ratings, with cached
+ * show details and calculated taste evidence. Context is not imported;
+ * {@link importLibrary} restores the personal records by AniList ID.
  */
-export const exportLibrary = async (userId: string, now = new Date()): Promise<LibraryExport> => {
-	const [watchlist, history] = await Promise.all([
+export const exportLibrary = async (
+	userId: string,
+	now = new Date(),
+): Promise<RichLibraryExport> => {
+	const [watchlist, history, rated] = await Promise.all([
 		db
 			.select({
 				addedAt: seriesState.addedAt,
@@ -56,7 +63,109 @@ export const exportLibrary = async (userId: string, now = new Date()): Promise<L
 			.innerJoin(series, eq(series.id, episodeProgress.seriesId))
 			.where(eq(episodeProgress.userId, userId))
 			.orderBy(asc(episodeProgress.watchedAt)),
+		db
+			.select({
+				anilistId: series.anilistId,
+				ratedAt: seriesRating.ratedAt,
+				rating: seriesRating.rating,
+			})
+			.from(seriesRating)
+			.innerJoin(series, eq(series.id, seriesRating.seriesId))
+			.where(eq(seriesRating.userId, userId))
+			.orderBy(asc(series.anilistId)),
 	]);
+
+	const ids = [...new Set([...watchlist, ...history, ...rated].map((row) => row.anilistId))];
+	const titles: RichLibraryExport["titles"] = [];
+
+	await sequence.all(new Batches(ids).all, async (batch) => {
+		const [rows, tags] = await Promise.all([
+			db
+				.select({
+					anilistId: series.anilistId,
+					franchiseKey: series.key,
+					metadata: animeSearch,
+					title: series.title,
+				})
+				.from(series)
+				.leftJoin(animeSearch, eq(animeSearch.anilistId, series.anilistId))
+				.where(inArray(series.anilistId, batch)),
+			db
+				.select()
+				.from(animeSearchTag)
+				.where(and(inArray(animeSearchTag.anilistId, batch), eq(animeSearchTag.spoiler, false)))
+				.orderBy(asc(animeSearchTag.tag)),
+		]);
+
+		const tagsById = new Map<
+			number,
+			{
+				name: string;
+				rank: number;
+			}[]
+		>();
+
+		for (const tag of tags) {
+			const known = tagsById.get(tag.anilistId) ?? [];
+			known.push({
+				name: tag.tag,
+				rank: tag.rank,
+			});
+			tagsById.set(tag.anilistId, known);
+		}
+
+		for (const row of rows) {
+			const { metadata } = row;
+			let details: RichLibraryExport["titles"][number]["metadata"] = null;
+
+			if (metadata) {
+				details = {
+					english: metadata.english,
+					episode_count: metadata.episodes,
+					format: metadata.format,
+					genres: metadata.genres,
+					minutes_per_episode: metadata.duration,
+					native: metadata.native,
+					romaji: metadata.romaji,
+					source: metadata.source,
+					studios: metadata.studios,
+					tags: tagsById.get(row.anilistId) ?? [],
+					year: metadata.seasonYear,
+				};
+			}
+
+			titles.push({
+				anilist_id: row.anilistId,
+				franchise_key: row.franchiseKey,
+				metadata: details,
+				title: row.title,
+			});
+		}
+	});
+
+	titles.sort((left, right) => left.anilist_id - right.anilist_id);
+
+	const ratings = rated.map((row) => ({
+		anilist_id: row.anilistId,
+		rated_at: row.ratedAt.toISOString(),
+		rating: row.rating,
+	}));
+
+	const listed = watchlist.flatMap((row) => {
+		if (row.status && row.addedAt) {
+			return [
+				{
+					added_at: row.addedAt.toISOString(),
+					anilist_id: row.anilistId,
+					changed_at: (row.changedAt ?? row.addedAt).toISOString(),
+					status: row.status,
+					title: row.title,
+				},
+			];
+		}
+
+		return [];
+	});
 
 	return {
 		exported_at: now.toISOString(),
@@ -70,22 +179,15 @@ export const exportLibrary = async (userId: string, now = new Date()): Promise<L
 			rewatch: row.rewatch,
 			watched_at: row.watchedAt.toISOString(),
 		})),
-		version: 1,
-		watchlist: watchlist.flatMap((row) => {
-			if (row.status && row.addedAt) {
-				return [
-					{
-						added_at: row.addedAt.toISOString(),
-						anilist_id: row.anilistId,
-						changed_at: (row.changedAt ?? row.addedAt).toISOString(),
-						status: row.status,
-						title: row.title,
-					},
-				];
-			}
-
-			return [];
+		ratings,
+		taste: summarizeTaste({
+			ratings,
+			titles,
+			watchlist: listed,
 		}),
+		titles,
+		version: 2,
+		watchlist: listed,
 	};
 };
 
@@ -166,12 +268,14 @@ export const disconnectImport = async (userId: string, source: ImportConnection[
 
 /**
  * Takes back what an import added: the titles it put on the watchlist and
- * the episodes it marked watched. Only the profile's latest import can be
+ * the episodes it marked watched, and ratings it added that have not since
+ * been edited. Only the profile's latest import can be
  * undone; `importId` that is not it, or already undone, undoes nothing.
  */
 export const undoImport = async (userId: string, importId: string): Promise<ImportUndo> => {
 	const undone: ImportUndo = {
 		episodes_removed: 0,
+		ratings_removed: 0,
 		watchlist_removed: 0,
 	};
 
@@ -185,6 +289,32 @@ export const undoImport = async (userId: string, importId: string): Promise<Impo
 		if (!record) {
 			return;
 		}
+
+		const ratings = z
+			.array(
+				z.object({
+					rated_at: z.iso.datetime(),
+					rating: z.number().int().min(1).max(5),
+					series_id: z.string(),
+				}),
+			)
+			.parse(record.ratings);
+
+		await sequence.all(new Batches(ratings).all, async (batch) => {
+			const rows = JSON.stringify(batch);
+
+			const removed = await tx.execute(sql`
+				delete from series_rating as rating
+				using jsonb_to_recordset(${rows}::text::jsonb) as added(series_id text, rating int, rated_at timestamptz)
+				where rating.user_id = ${userId}
+					and rating.series_id = added.series_id
+					and rating.rating = added.rating
+					and rating.rated_at = added.rated_at
+				returning 1
+			`);
+
+			undone.ratings_removed += removed.length;
+		});
 
 		const seriesIds = z.array(z.string()).parse(record.seriesIds);
 		const episodes = z.array(z.tuple([z.string(), z.number(), z.boolean()])).parse(record.episodes);
