@@ -596,6 +596,27 @@
       "when": 1795976878783,
       "tag": "0084_mapping_version",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1797202208159,
+      "tag": "0085_shift_rate",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1797205464192,
+      "tag": "0086_redetect_unread_skips",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797210666136,
+      "tag": "0087_dub_transcription",
+      "breakpoints": true
     }
   ]
 }

@@ -52,7 +52,12 @@ export class StreamToken {
 			}),
 		),
 		r: z.string().min(1).optional(),
-		t: z.array(z.tuple([z.number(), z.number()])).optional(),
+		/** Tokens signed before shifts had a rate carry `[from, offset]`, read as rate 0. */
+		t: z
+			.array(
+				z.union([z.tuple([z.number(), z.number(), z.number()]), z.tuple([z.number(), z.number()])]),
+			)
+			.optional(),
 		u: z.url({
 			protocol: /^https?$/u,
 		}),
@@ -89,7 +94,7 @@ export class StreamToken {
 					l: target.audio,
 					m: target.mirrors,
 					r: target.refinement,
-					t: target.shifts?.map(({ from, offset }) => [from, offset]),
+					t: target.shifts?.map(({ from, offset, rate }) => [from, offset, rate]),
 					u: target.url,
 				}),
 				"utf-8",
@@ -161,9 +166,10 @@ export class StreamToken {
 			kind: parsed.data.k,
 			mirrors: parsed.data.m,
 			refinement: parsed.data.r,
-			shifts: parsed.data.t?.map(([from, offset]) => ({
+			shifts: parsed.data.t?.map(([from, offset, rate = 0]) => ({
 				from,
 				offset,
+				rate,
 			})),
 			url: parsed.data.u,
 		};

@@ -38,9 +38,12 @@ export const config = z
 		PRELOAD_TITLES: z.stringbool().default(true),
 		/**
 		 * The `realesrgan-ncnn-vulkan` executable, next to its `models` folder,
-		 * which upscales backdrops. Without it, upscaling a backdrop fails.
+		 * which upscales backdrops. Without it, upscaling a backdrop fails; the
+		 * scheduler image sets it, so set it empty to turn upscaling off on a
+		 * machine whose graphics card it cannot use. With it, upscaling starts
+		 * once a graphics card upscales correctly, tested hourly until one does.
 		 */
-		REALESRGAN_BINARY: z.string().min(1).optional(),
+		REALESRGAN_BINARY: z.string().optional(),
 		/**
 		 * Where the image model that finds text on episode stills is kept. Left
 		 * out, it is fetched into the dependency's own folder on first use, and
@@ -60,6 +63,16 @@ export const config = z
 		 * with an account. Share it with the web app as `WEB_CLIENT_KEY`.
 		 */
 		WEB_CLIENT_KEY: z.string().min(32),
+		/**
+		 * The whisper.cpp `whisper-cli` executable, built with a graphics card
+		 * backend, next to the `ggml-small.en.bin` model, which hears what each
+		 * dub says so the sub's subtitles can be moved to when its actors say
+		 * them. Without it, dubs are not listened to; the scheduler image sets it,
+		 * so set it empty to turn listening off on a machine whose graphics card
+		 * whisper.cpp cannot use. With it, listening starts once whisper.cpp runs
+		 * on a graphics card, tested hourly until it does.
+		 */
+		WHISPER_BINARY: z.string().optional(),
 	})
 	.transform((environment) => {
 		let anilistClient: {
@@ -93,11 +106,12 @@ export const config = z
 			databaseUrl: environment.DATABASE_URL,
 			myAnimeListOAuth: malClient,
 			preloadTitles: environment.PRELOAD_TITLES,
-			realesrganBinary: environment.REALESRGAN_BINARY ?? null,
+			realesrganBinary: environment.REALESRGAN_BINARY || null,
 			stillModelDir: environment.STILL_MODEL_DIR ?? null,
 			streamSigningSecret: environment.STREAM_SIGNING_SECRET,
 			tmdbReadAccessToken: environment.TMDB_READ_ACCESS_TOKEN,
 			webClientKey: environment.WEB_CLIENT_KEY,
+			whisperBinary: environment.WHISPER_BINARY || null,
 		};
 	})
 	.parse(process.env);

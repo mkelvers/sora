@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { audioLanguages, rewrite, withDefaultAudio } from "./playlist";
+import { audioLanguages, audioUri, MissingAudioError, rewrite, withDefaultAudio } from "./playlist";
+import { multiAudioMaster } from "./playlist.fixture";
 
 describe("rewrite", () => {
 	test("marks master playlist variants and renditions as playlists", () => {
@@ -123,5 +124,104 @@ describe("withDefaultAudio", () => {
 		const master = overgearedMaster.replace(/^.*NAME="English".*\n/mu, "");
 
 		expect(withDefaultAudio(master, "en")).toBe(master);
+	});
+});
+
+describe("audioUri", () => {
+	/** A master playlist whose audio comes with the video, as MegaPlay served Ragna Crimson. */
+	const muxedMaster = [
+		"#EXTM3U",
+		"#EXT-X-STREAM-INF:BANDWIDTH=2200000,RESOLUTION=1920x1080",
+		"1080/index.m3u8",
+		"#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=1280x720",
+		"720/index.m3u8",
+	].join("\n");
+
+	test("reads the original language's playlist when each language has its own", () => {
+		expect(audioUri(multiAudioMaster)).toBe("audio/ja/index.m3u8");
+	});
+
+	test("reads the playlist in the language asked for", () => {
+		expect(audioUri(multiAudioMaster, "en")).toBe("audio/en/index.m3u8");
+		expect(audioUri(multiAudioMaster, "de")).toBe("audio/de/index.m3u8");
+	});
+
+	test("refuses a language the master lists no audio in", () => {
+		expect(() => audioUri(multiAudioMaster, "fr")).toThrow(MissingAudioError);
+	});
+
+	test("reads the lowest variant when the audio comes with the video", () => {
+		expect(audioUri(muxedMaster)).toBe("720/index.m3u8");
+	});
+
+	test("takes a language on trust when the audio comes with the video", () => {
+		expect(audioUri(muxedMaster, "en")).toBe("720/index.m3u8");
+	});
+
+	test("keeps an absolute rendition URI as listed", () => {
+		const content = [
+			"#EXTM3U",
+			'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",LANGUAGE="ja",DEFAULT=YES,URI="https://audio.example/ja/index.m3u8"',
+			'#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="aac"',
+			"index-f3.m3u8",
+		].join("\n");
+
+		expect(audioUri(content)).toBe("https://audio.example/ja/index.m3u8");
+	});
+
+	test("reads the variant for a rendition without a URI, which plays from the variant", () => {
+		const content = [
+			"#EXTM3U",
+			'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",LANGUAGE="ja",DEFAULT=YES',
+			'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",LANGUAGE="en",URI="audio/en/index.m3u8"',
+			'#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="aac"',
+			"index-f3.m3u8",
+		].join("\n");
+
+		expect(audioUri(content)).toBe("index-f3.m3u8");
+		expect(audioUri(content, "en")).toBe("audio/en/index.m3u8");
+	});
+
+	test("reads the audio group the lowest variant plays", () => {
+		const content = [
+			"#EXTM3U",
+			'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="high",LANGUAGE="ja",DEFAULT=YES,URI="high/ja.m3u8"',
+			'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="low",LANGUAGE="ja",DEFAULT=YES,URI="low/ja.m3u8"',
+			'#EXT-X-STREAM-INF:BANDWIDTH=5000000,AUDIO="high"',
+			"1080.m3u8",
+			'#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="low"',
+			"360.m3u8",
+		].join("\n");
+
+		expect(audioUri(content)).toBe("low/ja.m3u8");
+	});
+
+	test("reads the variant when its audio group lists no renditions", () => {
+		const content = [
+			"#EXTM3U",
+			'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="other",LANGUAGE="ja",URI="other/ja.m3u8"',
+			'#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="aac"',
+			"360.m3u8",
+		].join("\n");
+
+		expect(audioUri(content)).toBe("360.m3u8");
+	});
+
+	test("reads the first rendition when none is the default", () => {
+		const content = [
+			"#EXTM3U",
+			'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",LANGUAGE="ja",URI="audio/ja.m3u8"',
+			'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",LANGUAGE="en",URI="audio/en.m3u8"',
+			'#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="aac"',
+			"360.m3u8",
+		].join("\n");
+
+		expect(audioUri(content)).toBe("audio/ja.m3u8");
+	});
+
+	test("gives nothing for a media playlist, whose segments carry the audio", () => {
+		expect(audioUri(["#EXTM3U", "#EXTINF:4.0,", "seg-0.ts", "#EXT-X-ENDLIST"].join("\n"))).toBe(
+			null,
+		);
 	});
 });

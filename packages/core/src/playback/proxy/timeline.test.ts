@@ -1,32 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { master } from "./playlist.fixture";
+import { master, Playlists } from "./playlist.fixture";
 import { streamTimeline } from "./proxy";
-import type { PlaylistReader } from "./proxy";
-
-/** Playlists served by URL, a reader of them, and the URLs it was asked for. */
-class Playlists {
-	readonly requested: string[] = [];
-	readonly #playlists: Record<string, string>;
-
-	constructor(playlists: Record<string, string>) {
-		this.#playlists = playlists;
-	}
-
-	read: PlaylistReader = (url) => {
-		this.requested.push(url);
-		const content = this.#playlists[url];
-
-		if (content === undefined) {
-			return Promise.reject(new Error(`${url} is not served`));
-		}
-
-		return Promise.resolve({
-			content,
-			url,
-		});
-	};
-}
 
 const mediaPlaylist = [
 	"#EXTM3U",

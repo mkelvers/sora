@@ -16,7 +16,7 @@ import type { StoredSkipDetection } from "../skips/store";
 import type { getRefinement } from "../subtitles/store";
 import { refinementKey } from "../subtitles/store";
 import { Encode } from "./align.fixture";
-import { streams } from "./resolve";
+import { probeSubtitleLanguages, streams, timelineShifts } from "./resolve";
 import type { PlaybackDependencies } from "./resolve";
 import { dub, sub } from "./resolve.fixture";
 import { Script } from "./script.fixture";
@@ -75,8 +75,11 @@ const detections = new Map<string, StoredSkipDetection>();
 /** Episodes `requestSkipDetection` was asked for. */
 const detectionRequests: number[] = [];
 
-/** The pairs of encodes `requestRefinement` was asked to listen to, by key. */
-const refinementRequests: string[] = [];
+/** The episodes `forgetTranscription` handed back to the backlog. */
+const forgotten: {
+	seriesId: string;
+	episode: number;
+}[] = [];
 
 /** What `getRefinement` finds, by the key of a pair of encodes. */
 const refinements = new Map<string, Awaited<ReturnType<typeof getRefinement>>>();
@@ -120,6 +123,11 @@ class Fake {
 			}
 
 			return token;
+		},
+		forgetTranscription: (episode) => {
+			forgotten.push(episode);
+
+			return Promise.resolve();
 		},
 		getAnime: (id) => Promise.resolve(anime(id)),
 		getProviderUnits: (_anime, provider) =>
@@ -168,11 +176,6 @@ class Fake {
 		readSubtitle: (url) => Promise.resolve(subtitleFiles.get(url) ?? null),
 		recordSubtitleLanguages: (_seriesId, languages) => {
 			this.recordedLanguages = languages;
-
-			return Promise.resolve();
-		},
-		requestRefinement: (payload) => {
-			refinementRequests.push(payload.key);
 
 			return Promise.resolve();
 		},
@@ -321,7 +324,7 @@ beforeEach(() => {
 	detections.clear();
 	detectionRequests.length = 0;
 	refinements.clear();
-	refinementRequests.length = 0;
+	forgotten.length = 0;
 });
 
 describe("streams.resolve", () => {
@@ -1100,7 +1103,7 @@ describe("streams.resolve", () => {
 		const [dubbed] = playback.media;
 		expect(dubbed?.audio).toBe("dub");
 		expect(dubbed?.subtitles.map((track) => decodeURIComponent(track.url))).toEqual([
-			'https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":2}]',
+			'https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":2,"rate":0}]',
 		]);
 	});
 
@@ -1146,7 +1149,13 @@ describe("streams.resolve", () => {
 				true,
 				`https://anikoto.example/dub/${encodeURIComponent("English (English Closed Captions [CR])")}.vtt`,
 			],
-			["English", null, false, false, 'https://anikoto.example/en.vtt@[{"from":0,"offset":2}]'],
+			[
+				"English",
+				null,
+				false,
+				false,
+				'https://anikoto.example/en.vtt@[{"from":0,"offset":2,"rate":0}]',
+			],
 			[
 				"English (AI)",
 				null,
@@ -1159,7 +1168,7 @@ describe("streams.resolve", () => {
 				null,
 				true,
 				false,
-				`https://anikoto.example/sub/${encodeURIComponent("English (AI)")}.vtt@[{"from":0,"offset":2}]`,
+				`https://anikoto.example/sub/${encodeURIComponent("English (AI)")}.vtt@[{"from":0,"offset":2,"rate":0}]`,
 			],
 			[
 				"English (Signs)",
@@ -1251,7 +1260,7 @@ describe("streams.resolve", () => {
 
 		const playback = await streams.resolve(request, options, dependencies);
 		const [dubbed, subbed] = playback.media;
-		const lineUp = '@[{"from":0,"offset":0}]';
+		const lineUp = '@[{"from":0,"offset":0,"rate":0}]';
 
 		expect(
 			dubbed?.subtitles.map((track) => [
@@ -1326,7 +1335,7 @@ describe("streams.resolve", () => {
 
 		const playback = await streams.resolve(request, options, dependencies);
 		const [dubbed, subbed] = playback.media;
-		const later = '@[{"from":0,"offset":11}]';
+		const later = '@[{"from":0,"offset":11,"rate":0}]';
 
 		expect(
 			dubbed?.subtitles.map((track) =>
@@ -1392,7 +1401,7 @@ describe("streams.resolve", () => {
 			),
 		).toEqual([
 			"https://anikoto.example/en.vtt",
-			'https://anikoto.example/dub/German.vtt@[{"from":0,"offset":-5}]',
+			'https://anikoto.example/dub/German.vtt@[{"from":0,"offset":-5,"rate":0}]',
 			"https://anikoto.example/pt.vtt",
 		]);
 	});
@@ -1453,6 +1462,53 @@ describe("streams.resolve", () => {
 		expect(subbed?.subtitles.map((track) => track.label)).toEqual(["English", "Portuguese"]);
 	});
 
+	test("moves a dub's tracks nothing tells the timing of when the encodes line up", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["Arabic"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+		const subTimeline = new Encode(1).boundaries;
+		timelines.set("https://anikoto.example/sub.m3u8", subTimeline);
+		timelines.set("https://anikoto.example/dub.m3u8", subTimeline);
+
+		const playback = await streams.resolve(request, options, dependencies);
+		const [dubbed] = playback.media;
+
+		expect(dubbed?.subtitles.map((track) => track.label)).toContain("Arabic");
+	});
+
+	test("leaves out a dub's tracks nothing tells the timing of when the encodes start lined up but drift apart, as Ragna Crimson episode 11's do", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["Arabic"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+		const subTimeline = new Encode(1).boundaries;
+		timelines.set("https://anikoto.example/sub.m3u8", subTimeline);
+		timelines.set(
+			"https://anikoto.example/dub.m3u8",
+			subTimeline.map((time) => time * (1 - 0.0002)),
+		);
+
+		const playback = await streams.resolve(request, options, dependencies);
+		const [dubbed] = playback.media;
+
+		expect(dubbed?.subtitles.map((track) => track.label)).toEqual(["English"]);
+	});
+
 	test("gives a dub no subtitles when its encode does not align with the sub's", async () => {
 		fake.use([
 			{
@@ -1469,12 +1525,9 @@ describe("streams.resolve", () => {
 		expect(playback.media[0]?.subtitles).toEqual([]);
 	});
 
-	test("asks for a dub with its own AI transcript to be listened to", async () => {
+	test("hands an episode back to the backlog when its encodes were never listened to", async () => {
 		fake.use([
 			{
-				extraSubtitles: {
-					dub: ["English (AI)"],
-				},
 				id: "anikoto",
 				languages: ["sub", "dub"],
 				locale: "en",
@@ -1483,12 +1536,10 @@ describe("streams.resolve", () => {
 		fake.offered = [dub(), sub()];
 
 		await streams.resolve(request, options, dependencies);
-		expect(refinementRequests).toEqual([
-			refinementKey("https://anikoto.example/sub.m3u8", "https://anikoto.example/dub.m3u8"),
-		]);
+		expect(forgotten).toEqual([request]);
 	});
 
-	test("does not ask for a dub without a transcript to be listened to", async () => {
+	test("leaves the backlog alone when only probing which subtitle languages an episode has", async () => {
 		fake.use([
 			{
 				id: "anikoto",
@@ -1498,8 +1549,65 @@ describe("streams.resolve", () => {
 		]);
 		fake.offered = [dub(), sub()];
 
+		await probeSubtitleLanguages(request, dependencies);
+		expect(forgotten).toEqual([]);
+	});
+
+	test("plays a dub whose encode's playlist cannot be read for its alignment", async () => {
+		fake.use([
+			{
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+
+		const playback = await streams.resolve(request, options, {
+			...dependencies,
+			streamTimeline: () =>
+				Promise.reject(new StreamUpstreamError("Upstream could not be reached", null)),
+		});
+
+		expect(playback.media.map((version) => version.audio)).toEqual(["dub", "sub"]);
+		expect(playback.media[0]?.subtitles).toEqual([]);
+	});
+
+	test("leaves a dub that was listened to as it is, even when its speech did not match", async () => {
+		fake.use([
+			{
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+
+		refinements.set(
+			refinementKey("https://anikoto.example/sub.m3u8", "https://anikoto.example/dub.m3u8"),
+			{
+				attemptedAt: new Date(0),
+				refinement: null,
+			},
+		);
+
 		await streams.resolve(request, options, dependencies);
-		expect(refinementRequests).toEqual([]);
+		expect(forgotten).toEqual([]);
+	});
+
+	test("leaves the backlog alone when the sub's subtitles are burned in", async () => {
+		fake.use([
+			{
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+				noSubtitles: true,
+			},
+		]);
+		fake.offered = [dub(), sub()];
+
+		await streams.resolve(request, options, dependencies);
+		expect(forgotten).toEqual([]);
 	});
 
 	test("shows the sub's dialogue timed to the dub's speech before the dub's own AI transcript once it was listened to", async () => {
@@ -1530,6 +1638,7 @@ describe("streams.resolve", () => {
 					{
 						from: 0,
 						offset: 0,
+						rate: 0,
 					},
 				],
 			},
@@ -1542,7 +1651,7 @@ describe("streams.resolve", () => {
 			["English", false, true],
 			["English (AI)", true, false],
 		]);
-		expect(refinementRequests).toEqual([]);
+		expect(forgotten).toEqual([]);
 	});
 
 	test("times a dub's subtitles to its speech once it was listened to, even when its encode does not align with the sub's", async () => {
@@ -1570,6 +1679,7 @@ describe("streams.resolve", () => {
 					{
 						from: 0,
 						offset: 0.5,
+						rate: 0,
 					},
 				],
 			},
@@ -1577,7 +1687,7 @@ describe("streams.resolve", () => {
 
 		const playback = await streams.resolve(request, options, dependencies);
 		expect(playback.media[0]?.subtitles.map((track) => decodeURIComponent(track.url))).toEqual([
-			`https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":0.5}]#${key}`,
+			`https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":0.5,"rate":0}]#${key}`,
 		]);
 	});
 
@@ -1710,6 +1820,48 @@ describe("streams.resolve", () => {
 		await expect(streams.resolve(request, options, dependencies)).rejects.toBeInstanceOf(
 			UnknownEpisodeError,
 		);
+	});
+});
+
+describe("timelineShifts", () => {
+	const encodes = {
+		dub: [
+			{
+				format: "hls",
+				headers: {},
+				quality: "1080p",
+				subtitles: [],
+				url: "https://a.example/dub.m3u8",
+			},
+		],
+		sub: [
+			{
+				format: "hls",
+				headers: {},
+				quality: "1080p",
+				subtitles: [],
+				url: "https://a.example/sub.m3u8",
+			},
+		],
+	} satisfies Record<string, ProviderVideo[]>;
+
+	test("throws when a playlist cannot be read, rather than taking the encodes as unaligned", async () => {
+		const unreadable = {
+			...dependencies,
+			streamTimeline: () =>
+				Promise.reject(new StreamUpstreamError("Upstream could not be reached", null)),
+		};
+
+		await expect(timelineShifts(encodes.sub, encodes.dub, unreadable)).rejects.toBeInstanceOf(
+			StreamUpstreamError,
+		);
+	});
+
+	test("finds no shifts for encodes it read that do not align", async () => {
+		timelines.set("https://a.example/sub.m3u8", new Encode(1).boundaries);
+		timelines.set("https://a.example/dub.m3u8", new Encode(2).boundaries);
+
+		await expect(timelineShifts(encodes.sub, encodes.dub, dependencies)).resolves.toBeNull();
 	});
 });
 

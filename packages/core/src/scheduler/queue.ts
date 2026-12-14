@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { SQLWrapper } from "drizzle-orm";
+import { z } from "zod";
 
 import { viewerWaitingPriority } from "../anilist/client";
 import { db } from "../database/client";
@@ -275,20 +276,26 @@ export const scheduleEpisodeLookups = async (
   `);
 };
 
-/** The graphile-worker task that times a dub's subtitles to its speech. */
+/** The graphile-worker task that times a dub's subtitles to its speech; see `hearDub`. */
 export const refineSubtitlesTask = "refine-subtitles";
 
-/** Where {@link refineSubtitlesTask} looks: the episode, and what identifies its dub and sub. */
+/** The graphile-worker task that queues the next dub to listen to; see `backlog.next`. */
+export const feedRefinementsTask = "feed-refinements";
+
+/** The dub episode {@link refineSubtitlesTask} listens to. */
 export interface RefineSubtitlesPayload {
 	seriesId: string;
 	episode: number;
-	key: string;
+	/**
+	 * It belongs to a series someone plays in dub, so it is listened to even
+	 * while someone streams; see `DueEpisode.played`.
+	 */
+	played: boolean;
 }
 
 /**
- * Asks for a dub to be listened to, unless that is already queued. Jobs run
- * one at a time in their own queue and behind everything else, and give up
- * after a few tries.
+ * Asks for a dub episode to be listened to, unless that is already queued.
+ * Jobs run one at a time in their own queue.
  */
 export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
 	await db.execute(sql`
@@ -297,15 +304,70 @@ export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
       payload => json_build_object(
         'seriesId', ${payload.seriesId}::text,
         'episode', ${payload.episode}::int,
-        'key', ${payload.key}::text
+        'played', ${payload.played}::boolean
       ),
       queue_name => 'refine-subtitles',
-      job_key => ${`refine-subtitles:${payload.key}`},
+      job_key => ${`refine-subtitles:${payload.seriesId}:${payload.episode}`},
       job_key_mode => 'unsafe_dedupe',
-      max_attempts => 3,
-      priority => 10
+      max_attempts => 3
     )
   `);
+};
+
+/**
+ * Removes the listening jobs that failed every attempt, as one does when the
+ * scheduler is killed during it each time (one it stops ends unrecorded
+ * instead; see `refineCues`), and hands back their episodes. A job
+ * whose payload names no episode is removed and logged. Left in
+ * place until `prune-dead-jobs` runs, such a job keeps its episode's job key,
+ * and `requestRefinement` queues nothing for a key that is taken.
+ */
+export const removeDeadRefinements = async () => {
+	const removed = await db.execute<{
+		payload: unknown;
+	}>(sql`
+    select removed.payload
+    from graphile_worker.jobs dead
+    cross join lateral graphile_worker.remove_job(dead.key) removed
+    where dead.task_identifier = ${refineSubtitlesTask}
+      and dead.attempts >= dead.max_attempts
+      and dead.locked_at is null
+      and dead.key is not null
+  `);
+
+	const episode = z.object({
+		episode: z.number().int(),
+		seriesId: z.string(),
+	});
+
+	return removed.flatMap(({ payload }) => {
+		const parsed = episode.safeParse(payload);
+
+		if (!parsed.success) {
+			console.warn(
+				`Removed a dead refine job with a payload of no episode: ${JSON.stringify(payload)}`,
+			);
+
+			return [];
+		}
+
+		return [parsed.data];
+	});
+};
+
+/** Whether a dub is being listened to, or one is queued to be. */
+export const isRefining = async () => {
+	const [row] = await db.execute<{
+		refining: boolean;
+	}>(sql`
+    select exists (
+      select 1 from graphile_worker.jobs
+      where task_identifier = ${refineSubtitlesTask}
+        and (locked_at is not null or attempts < max_attempts)
+    ) as "refining"
+  `);
+
+	return row?.refining ?? false;
 };
 
 /** The graphile-worker task that finds where an episode's theme songs play; see `findSongs`. */

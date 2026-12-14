@@ -9,7 +9,7 @@ import { UnknownEpisodeError, InvalidInputError, PlaybackUnavailableError } from
 import type { ProviderAttempt } from "../../errors";
 import type { PlaybackMedia, PlaybackSubtitle, SkipSegment } from "../../models/playback";
 import type { ContentLanguage } from "../../models/series";
-import { requestRefinement, requestSkipDetection } from "../../scheduler/queue";
+import { requestSkipDetection } from "../../scheduler/queue";
 import { locate } from "../../series/episodes";
 import { getProviderUnits } from "../episodes/episodes";
 import type { ProviderUnit } from "../episodes/episodes";
@@ -32,7 +32,8 @@ import { mirrorsFor } from "../proxy/upstream";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { loadDetections, isDue, videoKey } from "../skips/store";
 import type { SkipDetection, StoredSkipDetection } from "../skips/store";
-import { getRefinement, isRefinementDue, refinementKey } from "../subtitles/store";
+import { backlog } from "../subtitles/backlog";
+import { getRefinement, refinementKey } from "../subtitles/store";
 import { align, invertShifts, shiftTime } from "./align";
 import type { TimelineShift } from "./align";
 import { hasDubAudio, probeVideos } from "./dub-audio";
@@ -81,7 +82,7 @@ export interface PlaybackDependencies {
 	readPlaylist: PlaylistReader;
 	readSubtitle: typeof readSubtitle;
 	getRefinement: typeof getRefinement;
-	requestRefinement: typeof requestRefinement;
+	forgetTranscription: typeof backlog.forget;
 	getSkipDetections: typeof loadDetections;
 	requestSkipDetection: typeof requestSkipDetection;
 	recordSubtitleLanguages: typeof recordSubtitleLanguages;
@@ -91,6 +92,7 @@ export interface PlaybackDependencies {
 const live: PlaybackDependencies = {
 	canFetchStream,
 	createStreamToken,
+	forgetTranscription: backlog.forget,
 	getAnime: catalog.anime,
 	getProviderUnits,
 	getRefinement,
@@ -100,7 +102,6 @@ const live: PlaybackDependencies = {
 	readPlaylist,
 	readSubtitle,
 	recordSubtitleLanguages,
-	requestRefinement,
 	requestSkipDetection,
 	streamTimeline,
 	warmStream,
@@ -168,13 +169,15 @@ const alwaysTried: readonly EpisodeVersion[] = [
 /**
  * How the sub's timeline maps onto the dub's, found by aligning the two
  * encodes' segment boundaries (see {@link align}). `null` when either
- * is not HLS, a playlist cannot be read, or the encodes do not align.
+ * is not HLS or the encodes do not align.
  *
  * Encodes of the same length that do not align are taken to line up as they
  * are. A dub cut into segments of one fixed length, as That Time I Got
  * Reincarnated as a Slime season 4's is, has no boundaries at scene cuts to
  * align by, and every one of 28 pairs of the same length that did align
  * lined up as they were.
+ *
+ * @throws {StreamUpstreamError} when a playlist cannot be read.
  */
 export const timelineShifts = async (
 	sub: ProviderVideo[],
@@ -188,22 +191,14 @@ export const timelineShifts = async (
 		return null;
 	}
 
-	const timelines = await attempt(
-		Promise.all([
-			dependencies.streamTimeline(subVideo.url, subVideo.headers, dependencies.readPlaylist),
-			dependencies.streamTimeline(dubVideo.url, dubVideo.headers, dependencies.readPlaylist),
-		]),
-		StreamUpstreamError,
-	);
-
-	if (timelines.error) {
-		return null;
-	}
+	const [subTimeline, dubTimeline] = await Promise.all([
+		dependencies.streamTimeline(subVideo.url, subVideo.headers, dependencies.readPlaylist),
+		dependencies.streamTimeline(dubVideo.url, dubVideo.headers, dependencies.readPlaylist),
+	]);
 
 	/** How much two encodes' lengths may differ and still be one cut, in seconds. */
 	const sameLength = 0.1;
 
-	const [subTimeline, dubTimeline] = timelines.data;
 	const shifts = align(subTimeline.starts, dubTimeline.starts);
 
 	if (shifts) {
@@ -223,6 +218,7 @@ export const timelineShifts = async (
 		{
 			from: 0,
 			offset: 0,
+			rate: 0,
 		},
 	];
 };
@@ -440,10 +436,17 @@ class Resolution {
 
 		if (sub?.version && sub.videos) {
 			const refined = await this.#storedRefinement(sub.videos, videos, request);
+			shifts = refined?.refinement?.shifts ?? null;
 
-			shifts =
-				refined?.refinement?.shifts ??
-				(await timelineShifts(sub.videos, videos, this.#dependencies));
+			if (!shifts) {
+				// A playlist that cannot be read leaves the sub's subtitles where they are.
+				const aligned = await attempt(
+					timelineShifts(sub.videos, videos, this.#dependencies),
+					StreamUpstreamError,
+				);
+
+				shifts = aligned.data;
+			}
 
 			if (refined?.refinement) {
 				refinement = refined.key;
@@ -945,11 +948,11 @@ class Resolution {
 	}
 
 	/**
-	 * What listening to the dub found for this pair of encodes, and asks the
-	 * scheduler to listen when nothing has been found yet, or a failed try is
-	 * old enough to repeat. The scheduler listens by reading the dub's own AI
-	 * transcript, so only a dub that carries one is asked about; see
-	 * `hearDub`. `null` when either is not HLS.
+	 * What listening to the dub found for this pair of encodes; see `hearDub`.
+	 * A pair it listened to stays as it found it, even when the speech did not
+	 * match. A pair never listened to whose episode was, as other encodes, is
+	 * handed back to the backlog, which listens to it again; playback queues
+	 * nothing itself. `null` when either is not HLS.
 	 */
 	async #storedRefinement(sub: ProviderVideo[], dub: ProviderVideo[], request: PlaybackRequest) {
 		const subVideo = sub.find((video) => video.format === "hls");
@@ -962,21 +965,9 @@ class Resolution {
 		const key = refinementKey(subVideo.url, dubVideo.url);
 		const stored = await this.#dependencies.getRefinement(key);
 
-		const transcribed = dub.some((video) =>
-			video.subtitles.some(
-				(track) =>
-					track.format === "vtt" && isServedSubtitle(track) && isGeneratedSubtitle(track.label),
-			),
-		);
-
-		if (transcribed && isRefinementDue(stored)) {
-			// Playback goes on with picture-timed subtitles if the job cannot be queued.
-			await attempt(
-				this.#dependencies.requestRefinement({
-					...request,
-					key,
-				}),
-			);
+		if (!stored) {
+			// Playback goes on with picture-timed subtitles if this cannot be written.
+			await attempt(this.#dependencies.forgetTranscription(request));
 		}
 
 		return {
@@ -1059,7 +1050,11 @@ class Resolution {
 
 		const decided = new Set(told.filter((timeline) => timeline !== null));
 		const [only] = decided;
-		const linedUp = shifts?.every(({ offset }) => Math.abs(offset) < lineUp) ?? false;
+
+		// Encodes that drift apart do not line up throughout, however close they start.
+		const linedUp =
+			shifts?.every(({ offset, rate }) => rate === 0 && Math.abs(offset) < lineUp) ?? false;
+
 		let untold: Timeline | null = null;
 
 		if (decided.size === 1 && only) {
@@ -1153,10 +1148,10 @@ export const probeSubtitleLanguages = async (
 ) => {
 	const parsed = PlaybackRequestSchema.parse(request);
 
-	// Nothing is played, so no dub is asked to be listened to.
+	// Nothing is played, so the backlog is left as it is.
 	const resolution = new Resolution(() => "", "", playbackDeadlineMs, {
 		...dependencies,
-		requestRefinement: () => Promise.resolve(),
+		forgetTranscription: () => Promise.resolve(),
 	});
 
 	const results = await resolution.versions(parsed);

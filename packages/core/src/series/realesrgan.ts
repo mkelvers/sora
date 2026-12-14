@@ -7,7 +7,6 @@ import sharp from "sharp";
 
 import { config } from "../config";
 import { heavyWork } from "../heavy-work";
-import type { Finished } from "../heavy-work";
 import { UpscaleError } from "./upscale-error";
 
 /**
@@ -104,21 +103,21 @@ class Upscaler {
 		 */
 		const timeoutMinutes = 15;
 
-		return await this.#run(
-			picture,
-			async (command) => await heavyWork.run(command, timeoutMinutes * minute),
-		);
+		return await this.#run(picture, {
+			timeoutMs: timeoutMinutes * minute,
+		});
 	}
 
 	/**
-	 * Upscales a small test picture straight away, without waiting on the
-	 * battery, to tell whether this machine can upscale at all: whether the
-	 * upscaler is set up and a graphics card runs it correctly. It takes about
-	 * a second.
+	 * Upscales a small test picture to tell whether this machine can upscale
+	 * at all: whether the upscaler is set up and a graphics card runs it
+	 * correctly. It takes about a second, once its turn comes and the battery
+	 * allows it; see {@link heavyWork}. `signal` gives up on it.
 	 *
 	 * @throws {UpscaleError} saying why it cannot.
+	 * @throws {Error} the signal's reason, once `signal` is aborted.
 	 */
-	async test() {
+	async test(signal?: AbortSignal) {
 		/** The test picture's side, in pixels: four of the upscaler's pieces. */
 		const side = 128;
 
@@ -145,41 +144,26 @@ class Upscaler {
 			.png()
 			.toBuffer();
 
-		await this.#run(picture, async (command) => {
-			const signal = AbortSignal.timeout(timeoutMs);
-
-			const child = Bun.spawn(command, {
-				signal,
-				stderr: "pipe",
-				stdin: "ignore",
-				stdout: "pipe",
-			});
-
-			const [stdout, stderr, code] = await Promise.all([
-				new Response(child.stdout).text(),
-				new Response(child.stderr).text(),
-				child.exited,
-			]);
-
-			return {
-				code,
-				stderr,
-				stdout,
-				timedOut: signal.aborted,
-			};
+		await this.#run(picture, {
+			signal,
+			timeoutMs,
 		});
 	}
 
 	/**
-	 * Runs the upscaler on `picture` through `start`, and returns the PNG four
-	 * times larger once {@link compare} finds nothing broken in it.
+	 * Runs the upscaler on `picture` through {@link heavyWork} with `options`,
+	 * and returns the PNG four times larger once
+	 * {@link compare} finds nothing broken in it.
 	 *
 	 * @throws {UpscaleError} when `REALESRGAN_BINARY` is not set, the upscaler
 	 *   fails or runs too long, or its picture is broken.
 	 */
 	async #run(
 		picture: Uint8Array,
-		start: (command: string[]) => Promise<Finished>,
+		options: {
+			timeoutMs: number;
+			signal?: AbortSignal;
+		},
 	): Promise<Uint8Array> {
 		/**
 		 * The size of the square pieces the picture is upscaled in, in its own
@@ -202,23 +186,26 @@ class Upscaler {
 			const output = path.join(folder, "out.png");
 			await writeFile(input, picture);
 
-			const finished = await start([
-				this.#binary,
-				"-i",
-				input,
-				"-o",
-				output,
-				"-n",
-				"realesrgan-x4plus-anime",
-				"-s",
-				"4",
-				"-t",
-				String(tileSize),
-				"-f",
-				"png",
-				"-m",
-				path.join(path.dirname(this.#binary), "models"),
-			]);
+			const finished = await heavyWork.run(
+				[
+					this.#binary,
+					"-i",
+					input,
+					"-o",
+					output,
+					"-n",
+					"realesrgan-x4plus-anime",
+					"-s",
+					"4",
+					"-t",
+					String(tileSize),
+					"-f",
+					"png",
+					"-m",
+					path.join(path.dirname(this.#binary), "models"),
+				],
+				options,
+			);
 
 			if (finished.timedOut) {
 				throw new UpscaleError("Upscaling ran too long");

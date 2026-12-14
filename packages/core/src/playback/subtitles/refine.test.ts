@@ -104,6 +104,7 @@ describe("retimeCues", () => {
 			{
 				from: 0,
 				offset: 7.01,
+				rate: 0,
 			},
 		]);
 
@@ -111,8 +112,23 @@ describe("retimeCues", () => {
 			{
 				from: 0,
 				offset: 7.01,
+				rate: 0,
 			},
 		]);
+	});
+
+	test("keeps the rate of a picture that drifts when the speech agrees with it", () => {
+		const cues = script.slice(0, 30);
+
+		const picture = [
+			{
+				from: 0,
+				offset: 7.01,
+				rate: -0.0002,
+			},
+		];
+
+		expect(retimeCues(cues, new Dub(cues).words(7.2), picture)?.shifts).toEqual(picture);
 	});
 
 	test("matches words a recognizer misheard by a letter, as in a character's name", () => {

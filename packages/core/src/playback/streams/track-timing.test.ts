@@ -20,6 +20,7 @@ const baraouShifts = [
 	{
 		from: 0,
 		offset: 11,
+		rate: 0,
 	},
 ];
 

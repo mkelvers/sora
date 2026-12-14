@@ -1,8 +1,8 @@
-import { attempt } from "@sora/shared";
-import type { Runner, Task } from "graphile-worker";
+import type { Task } from "graphile-worker";
 
 import { aniListPriority } from "../anilist/client";
 import { config } from "../config";
+import { whisper } from "../playback/subtitles/whisper";
 import { upscaler } from "../series/realesrgan";
 import { upscales } from "../series/upscale";
 import { fillEmptyCatalog } from "./first-start";
@@ -31,7 +31,7 @@ import {
 } from "./jobs/series";
 import { detectSegments } from "./jobs/skips";
 import { chooseFrames, chooseFramesTask } from "./jobs/stills";
-import { probeLanguages, refineCues } from "./jobs/subtitles";
+import { feedRefinements, probeLanguages, refineCues } from "./jobs/subtitles";
 import { syncWeeks, syncWeeksTask } from "./jobs/timetables";
 import { storeActivity, storeActivityTask } from "./jobs/trends";
 import { enlargeBackdrop } from "./jobs/upscale";
@@ -39,6 +39,7 @@ import { failInvalid } from "./payload";
 import { pools } from "./pools";
 import {
 	detectSegmentsTask,
+	feedRefinementsTask,
 	lookupNowTask,
 	lookupEpisodesTask,
 	pollAnikotoTask,
@@ -50,6 +51,7 @@ import {
 	trackAiringTask,
 	upscaleBackdropTask,
 } from "./queue";
+import { startTested } from "./start-tested";
 
 /** The running scheduler. */
 export interface Scheduler {
@@ -221,15 +223,30 @@ export const scheduler = {
 			),
 		});
 
-		// Listening to a dub reads its transcript and matches a whole episode's
-		// lines to it, so one runs at a time, in a worker of its own.
-		const listening = await watched.run("listening", {
-			concurrency: 1,
-			connectionString: config.databaseUrl,
-			maxPoolSize: 2,
-			taskList: failInvalid({
-				[refineSubtitlesTask]: refineCues,
-			}),
+		/** Aborted once the scheduler stops, so a worker that waits to start never does. */
+		const stopping = new AbortController();
+
+		// Listening to a dub downloads its audio and hears it on the graphics card
+		// for minutes, so one runs at a time, in a queue of its own; the second
+		// slot feeds the backlog meanwhile. It never runs on the processors, so
+		// the worker starts only once whisper.cpp runs on a graphics card; see
+		// startTested. An empty WHISPER_BINARY turns it off.
+		const listening = startTested({
+			binary: config.whisperBinary,
+			name: "listening",
+			signal: stopping.signal,
+			start: () =>
+				watched.run("listening", {
+					concurrency: 2,
+					connectionString: config.databaseUrl,
+					crontab: `*/2 * * * * ${feedRefinementsTask} ?jobKey=${feedRefinementsTask}&jobKeyMode=preserve_run_at`,
+					maxPoolSize: 2,
+					taskList: failInvalid({
+						[feedRefinementsTask]: feedRefinements,
+						[refineSubtitlesTask]: refineCues,
+					}),
+				}),
+			test: (signal) => whisper.test(signal),
 		});
 
 		// Looking for an episode's theme songs reads several minutes of each of
@@ -246,52 +263,62 @@ export const scheduler = {
 
 		// Upscaling a backdrop keeps the graphics card busy for minutes, so one
 		// runs at a time, in a worker of its own. It never runs on the processors,
-		// which it would hold for an hour, so where no graphics card upscales
-		// correctly the worker does not start, and upscales stay queued until a
-		// scheduler that has one starts.
-		let upscaling: Runner | null = null;
-		const { error: noUpscaler } = await attempt(upscaler.test());
-
-		if (noUpscaler) {
-			console.error(`Backdrops are not upscaled here: ${noUpscaler.message}`);
-		} else {
-			upscaling = await watched.run("upscaling", {
-				concurrency: 1,
-				connectionString: config.databaseUrl,
-				maxPoolSize: 2,
-				taskList: failInvalid({
-					[upscaleBackdropTask]: enlargeBackdrop,
+		// which it would hold for an hour, so the worker starts only once a
+		// graphics card upscales correctly; see startTested. An empty
+		// REALESRGAN_BINARY turns it off.
+		const upscaling = startTested({
+			binary: config.realesrganBinary,
+			name: "upscaling",
+			signal: stopping.signal,
+			start: () =>
+				watched.run("upscaling", {
+					concurrency: 1,
+					connectionString: config.databaseUrl,
+					maxPoolSize: 2,
+					taskList: failInvalid({
+						[upscaleBackdropTask]: enlargeBackdrop,
+					}),
 				}),
-			});
-		}
+			test: (signal) => upscaler.test(signal),
+		});
 
 		await upscales.remakeOutdated();
 
 		return {
 			promise: (async () => {
-				await Promise.race([
-					Promise.all([
-						main.promise,
-						waitedOn.promise,
-						lookups.promise,
-						releases.promise,
-						listening.promise,
-						detecting.promise,
-						upscaling?.promise,
-					]),
-					watched.stalled,
-				]);
+				const always = Promise.all([
+					main.promise,
+					waitedOn.promise,
+					lookups.promise,
+					releases.promise,
+					detecting.promise,
+				]).finally(() => {
+					stopping.abort();
+				});
+
+				const tested = Promise.all(
+					[listening, upscaling].map(async (starting) => {
+						const runner = await starting;
+						await runner?.promise;
+					}),
+				);
+
+				await Promise.race([Promise.all([always, tested]), watched.stalled]);
 				await watched.stop();
 			})(),
 			stop: async () => {
+				stopping.abort();
+
 				await Promise.all([
 					main.stop(),
 					waitedOn.stop(),
 					lookups.stop(),
 					releases.stop(),
-					listening.stop(),
 					detecting.stop(),
-					upscaling?.stop(),
+					...[listening, upscaling].map(async (starting) => {
+						const runner = await starting;
+						await runner?.stop();
+					}),
 				]);
 				await watched.stop();
 			},

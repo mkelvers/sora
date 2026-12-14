@@ -266,6 +266,7 @@ class Matching {
 			shifts.push({
 				from,
 				offset,
+				rate: 0,
 			});
 		}
 
@@ -442,8 +443,8 @@ class Matching {
 	/**
 	 * The offsets for cues without an anchor. The picture's are exact, so they
 	 * stand wherever the speech agrees with them to within
-	 * `pictureTolerance`; otherwise the speech's offset does, less the
-	 * lead cues have over speech.
+	 * `pictureTolerance`, keeping the rate at which the picture drifts;
+	 * otherwise the speech's offset does, less the lead cues have over speech.
 	 */
 	#baseShifts(voted: TimelineShift[]) {
 		/** A picture shift further than this from what the speech says is not trusted. */
@@ -463,22 +464,31 @@ class Matching {
 
 		for (const from of boundaries) {
 			const heard = shiftTime(voted, from) - from;
-			let seen: number | null = null;
+			let offset = heard - typicalLag;
+			let rate = 0;
 
 			if (picture) {
-				seen = shiftTime(picture, from) - from;
+				const seen = shiftTime(picture, from) - from;
+
+				if (Math.abs(seen - heard) <= pictureTolerance) {
+					offset = seen;
+					rate = picture.findLast((shift) => shift.from <= from)?.rate ?? 0;
+				}
 			}
 
-			let offset = heard - typicalLag;
+			const previous = shifts.at(-1);
 
-			if (seen !== null && Math.abs(seen - heard) <= pictureTolerance) {
-				offset = seen;
-			}
+			// The piece before already reaches this offset at this rate.
+			const continues =
+				previous !== undefined &&
+				previous.rate === rate &&
+				Math.abs(shiftTime([previous], from) - from - offset) < 1e-9;
 
-			if (shifts.at(-1)?.offset !== offset) {
+			if (!continues) {
 				shifts.push({
 					from,
 					offset,
+					rate,
 				});
 			}
 		}
