@@ -6,6 +6,7 @@ import { z } from "zod";
 import { config } from "../../config";
 import { heavyWork } from "../../heavy-work";
 import type { Finished } from "../../heavy-work";
+import { MissingGpuError } from "../../missing-gpu-error";
 import type { SpokenWord } from "./refine";
 import { TranscriptionError } from "./transcription-error";
 
@@ -129,7 +130,11 @@ class Whisper {
 		 */
 		const timeoutMs = 5 * minute + (wav.length / (sampleRate * 2)) * second;
 
-		const finished = await heavyWork.run(this.#command(["--no-prints"]), timeoutMs, wav);
+		const finished = await heavyWork.run(this.#command(["--no-prints"]), {
+			input: wav,
+			timeoutMs,
+		});
+
 		const output = Whisper.#output(finished);
 
 		const json = attempt(() => JSON.parse(output));
@@ -155,11 +160,13 @@ class Whisper {
 	 * Transcribes a second of silence to tell whether this machine can listen
 	 * to dubs at all: whether whisper.cpp is set up and runs on a graphics
 	 * card. It loads the model, which takes a few seconds, once its turn comes
-	 * and the battery allows it; see {@link heavyWork}.
+	 * and the battery allows it; see {@link heavyWork}. `signal` gives up on it.
 	 *
-	 * @throws {TranscriptionError} saying why it cannot.
+	 * @throws {MissingGpuError} when whisper.cpp finds no graphics card.
+	 * @throws {TranscriptionError} when it is not set up or fails.
+	 * @throws {Error} the signal's reason, once `signal` is aborted.
 	 */
-	async test() {
+	async test(signal?: AbortSignal) {
 		const timeoutMs = 2 * minute;
 
 		/** The bytes of a WAV header with nothing but its format and data chunks. */
@@ -185,7 +192,12 @@ class Whisper {
 		silence.set(text.encode("data"), 36);
 		view.setUint32(40, dataSize, true);
 
-		const finished = await heavyWork.run(this.#command([]), timeoutMs, silence);
+		const finished = await heavyWork.run(this.#command([]), {
+			input: silence,
+			signal,
+			timeoutMs,
+		});
+
 		Whisper.#output(finished);
 
 		const { stderr } = finished;
@@ -193,7 +205,7 @@ class Whisper {
 		// whisper.cpp says which backend it runs on, and falls back to the
 		// processors when it finds no graphics card.
 		if (!/using \S+ backend/u.test(stderr) || /no GPU found/iu.test(stderr)) {
-			throw new TranscriptionError(
+			throw new MissingGpuError(
 				`whisper.cpp finds no graphics card: ${stderr.trim().split("\n").slice(-3).join(" ")}`,
 			);
 		}

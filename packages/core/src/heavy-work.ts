@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
 import { attempt, second } from "@sora/shared";
 import type { Subprocess } from "bun";
 
@@ -18,6 +20,8 @@ export interface Finished {
 interface Running {
 	child: Subprocess<Uint8Array | "ignore", "pipe", "pipe">;
 	ranMs: number;
+	/** When it started, on `performance.now()`'s clock. */
+	startedAt: number;
 	timedOut: boolean;
 	timeoutMs: number;
 }
@@ -89,25 +93,45 @@ export class HeavyWork {
 	 * it once it has run for `timeoutMs`, not counting pauses or waits.
 	 * Resolves when it exits, whatever its exit code.
 	 *
-	 * @param input - What the command reads from its standard input; it reads
-	 *   nothing when left out.
+	 * @param options.input - What the command reads from its standard input;
+	 *   it reads nothing when left out.
+	 * @param options.signal - Gives up on the command when aborted: it stops
+	 *   waiting, or is killed if it runs. Commands asked for after it keep
+	 *   their order.
+	 * @throws {Error} the signal's reason, once it is aborted.
 	 */
-	async run(command: string[], timeoutMs: number, input?: Uint8Array): Promise<Finished> {
+	async run(
+		command: string[],
+		options: {
+			timeoutMs: number;
+			input?: Uint8Array;
+			signal?: AbortSignal;
+		},
+	): Promise<Finished> {
+		const { input, signal, timeoutMs } = options;
 		const before = this.#turn;
 		const { promise: exited, resolve: exit } = Promise.withResolvers<null>();
-		this.#turn = exited;
+
+		// The next command waits for this one and every one before it, so one
+		// given up while it waits lets none start early.
+		this.#turn = Promise.all([before, exited]).then(() => null);
+
+		let running: Running | null = null;
 
 		try {
-			await before;
-			await this.untilPowered();
+			await Promise.race([before, HeavyWork.#abandoned(signal)]);
+			await this.untilPowered(signal);
 
-			const running: Running = {
-				child: Bun.spawn(command, {
-					stderr: "pipe",
-					stdin: input ?? "ignore",
-					stdout: "pipe",
-				}),
+			const child = Bun.spawn(command, {
+				stderr: "pipe",
+				stdin: input ?? "ignore",
+				stdout: "pipe",
+			});
+
+			running = {
+				child,
 				ranMs: 0,
+				startedAt: performance.now(),
 				timedOut: false,
 				timeoutMs,
 			};
@@ -119,11 +143,19 @@ export class HeavyWork {
 				this.#watch(performance.now());
 			}
 
+			const kill = () => child.kill("SIGKILL");
+			signal?.addEventListener("abort", kill, {
+				once: true,
+			});
+
 			const [stdout, stderr, code] = await Promise.all([
-				new Response(running.child.stdout).text(),
-				new Response(running.child.stderr).text(),
-				running.child.exited,
+				new Response(child.stdout).text(),
+				new Response(child.stderr).text(),
+				child.exited,
 			]);
+
+			signal?.removeEventListener("abort", kill);
+			signal?.throwIfAborted();
 
 			return {
 				code,
@@ -132,7 +164,10 @@ export class HeavyWork {
 				timedOut: running.timedOut,
 			};
 		} finally {
-			this.#running = null;
+			if (running && this.#running === running) {
+				this.#running = null;
+			}
+
 			exit(null);
 		}
 	}
@@ -141,17 +176,52 @@ export class HeavyWork {
 	 * Settles once heavy work may run, checking the power every
 	 * `checkEveryMs` until then. Work that must fetch what a command reads
 	 * waits here first, so nothing it fetched sits waiting for the battery.
+	 *
+	 * @throws {Error} the signal's reason, once `signal` is aborted.
 	 */
-	async untilPowered(): Promise<void> {
+	async untilPowered(signal?: AbortSignal): Promise<void> {
+		signal?.throwIfAborted();
 		await this.#check();
 
 		if (this.#waiting === false) {
 			return;
 		}
 
-		await Bun.sleep(this.#checkEveryMs);
+		const slept = await attempt(
+			sleep(this.#checkEveryMs, undefined, {
+				signal,
+			}),
+		);
 
-		return await this.untilPowered();
+		// An aborted sleep rejects with an AbortError of its own; the caller gets
+		// the signal's reason, as from every other step.
+		if (slept.error) {
+			signal?.throwIfAborted();
+			throw slept.error;
+		}
+
+		return await this.untilPowered(signal);
+	}
+
+	/** Rejects with the reason once `signal` is aborted, and never settles otherwise. */
+	static #abandoned(signal: AbortSignal | undefined) {
+		const { promise, reject } = Promise.withResolvers<never>();
+
+		if (signal?.aborted) {
+			reject(signal.reason);
+		}
+
+		signal?.addEventListener(
+			"abort",
+			() => {
+				reject(signal.reason);
+			},
+			{
+				once: true,
+			},
+		);
+
+		return promise;
 	}
 
 	/**
@@ -171,8 +241,9 @@ export class HeavyWork {
 
 		const now = performance.now();
 
+		// A command that started after the last check ran only since it started.
 		if (this.#running && this.#waiting === false) {
-			this.#running.ranMs += now - since;
+			this.#running.ranMs += now - Math.max(since, this.#running.startedAt);
 		}
 
 		await this.#check();

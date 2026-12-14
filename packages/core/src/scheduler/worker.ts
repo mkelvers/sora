@@ -1,10 +1,11 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { attempt, minute } from "@sora/shared";
+import { attempt, day, minute } from "@sora/shared";
 import type { Runner, Task } from "graphile-worker";
 
 import { aniListPriority } from "../anilist/client";
 import { config } from "../config";
+import { MissingGpuError } from "../missing-gpu-error";
 import { whisper } from "../playback/subtitles/whisper";
 import { upscaler } from "../series/realesrgan";
 import { upscales } from "../series/upscale";
@@ -230,17 +231,20 @@ export const scheduler = {
 
 		/**
 		 * Starts the worker `name`, whose work runs only on a graphics card, once
-		 * `test` says this machine can do it, trying again every ten minutes
-		 * until it can, while the other workers run. So a card that was busy or
-		 * missing at first is used once it works. A machine where `binary` is
-		 * not set never tries. Settles with the worker, or `null` once the
-		 * scheduler stops first; it never rejects.
+		 * `test` says this machine can do it, while the other workers run. A
+		 * failed test is tried again after `retryMs`, twice as long after each
+		 * failure up to a day, so a card that was busy or failing at first is
+		 * used once it works. A machine where `binary` is not set, or the test
+		 * finds no graphics card, never tries again. The test gives up once the
+		 * scheduler stops. Settles with the worker, or `null` when it does not
+		 * start; it never rejects.
 		 */
 		const startTested = async (
 			name: string,
 			binary: string | null,
-			test: () => Promise<void>,
+			test: (signal: AbortSignal) => Promise<void>,
 			options: Parameters<typeof watched.run>[1],
+			retryMs = 10 * minute,
 		): Promise<Runner | null> => {
 			if (!binary) {
 				console.info(`The ${name} worker does not run here: its binary is not set`);
@@ -248,20 +252,32 @@ export const scheduler = {
 				return null;
 			}
 
-			const { error: untested } = await attempt(test());
+			const { error: untested } = await attempt(test(stopping.signal));
 
 			if (stopping.signal.aborted) {
 				return null;
 			}
 
+			if (untested instanceof MissingGpuError) {
+				console.error(`The ${name} worker does not run here: ${untested.message}`);
+
+				return null;
+			}
+
 			if (untested) {
-				console.error(`The ${name} worker does not start yet: ${untested.message}`);
+				console.error(
+					`The ${name} worker does not start yet, trying again in ${retryMs / minute} minutes: ${untested.message}`,
+				);
 			} else {
 				const started = await attempt(watched.run(name, options));
 
 				// A worker that started as the scheduler stopped stops with it.
 				if (!started.error && stopping.signal.aborted) {
-					await started.data.stop();
+					const stopped = await attempt(started.data.stop());
+
+					if (stopped.error) {
+						console.error(`The ${name} worker did not stop: ${stopped.error.message}`);
+					}
 
 					return null;
 				}
@@ -270,11 +286,13 @@ export const scheduler = {
 					return started.data;
 				}
 
-				console.error(`The ${name} worker could not start: ${started.error.message}`);
+				console.error(
+					`The ${name} worker could not start, trying again in ${retryMs / minute} minutes: ${started.error.message}`,
+				);
 			}
 
 			const { error: stopped } = await attempt(
-				sleep(10 * minute, undefined, {
+				sleep(retryMs, undefined, {
 					signal: stopping.signal,
 				}),
 			);
@@ -283,7 +301,7 @@ export const scheduler = {
 				return null;
 			}
 
-			return await startTested(name, binary, test, options);
+			return await startTested(name, binary, test, options, Math.min(retryMs * 2, day));
 		};
 
 		// Listening to a dub downloads its audio and hears it on the graphics card
@@ -291,16 +309,21 @@ export const scheduler = {
 		// slot feeds the backlog meanwhile. It never runs on the processors, so
 		// where whisper.cpp finds no graphics card the worker does not start,
 		// and dubs stay unheard until it does.
-		const listening = startTested("listening", config.whisperBinary, () => whisper.test(), {
-			concurrency: 2,
-			connectionString: config.databaseUrl,
-			crontab: `*/2 * * * * ${feedRefinementsTask} ?jobKey=${feedRefinementsTask}&jobKeyMode=preserve_run_at`,
-			maxPoolSize: 2,
-			taskList: failInvalid({
-				[feedRefinementsTask]: feedRefinements,
-				[refineSubtitlesTask]: refineCues,
-			}),
-		});
+		const listening = startTested(
+			"listening",
+			config.whisperBinary,
+			(signal) => whisper.test(signal),
+			{
+				concurrency: 2,
+				connectionString: config.databaseUrl,
+				crontab: `*/2 * * * * ${feedRefinementsTask} ?jobKey=${feedRefinementsTask}&jobKeyMode=preserve_run_at`,
+				maxPoolSize: 2,
+				taskList: failInvalid({
+					[feedRefinementsTask]: feedRefinements,
+					[refineSubtitlesTask]: refineCues,
+				}),
+			},
+		);
 
 		// Looking for an episode's theme songs reads several minutes of each of
 		// its videos, so one runs at a time, in a worker of its own, and never
@@ -319,14 +342,19 @@ export const scheduler = {
 		// which it would hold for an hour, so where no graphics card upscales
 		// correctly the worker does not start, and upscales stay queued until it
 		// does.
-		const upscaling = startTested("upscaling", config.realesrganBinary, () => upscaler.test(), {
-			concurrency: 1,
-			connectionString: config.databaseUrl,
-			maxPoolSize: 2,
-			taskList: failInvalid({
-				[upscaleBackdropTask]: enlargeBackdrop,
-			}),
-		});
+		const upscaling = startTested(
+			"upscaling",
+			config.realesrganBinary,
+			(signal) => upscaler.test(signal),
+			{
+				concurrency: 1,
+				connectionString: config.databaseUrl,
+				maxPoolSize: 2,
+				taskList: failInvalid({
+					[upscaleBackdropTask]: enlargeBackdrop,
+				}),
+			},
+		);
 
 		await upscales.remakeOutdated();
 

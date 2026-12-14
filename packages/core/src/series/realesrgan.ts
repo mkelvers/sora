@@ -103,18 +103,21 @@ class Upscaler {
 		 */
 		const timeoutMinutes = 15;
 
-		return await this.#run(picture, timeoutMinutes * minute);
+		return await this.#run(picture, {
+			timeoutMs: timeoutMinutes * minute,
+		});
 	}
 
 	/**
 	 * Upscales a small test picture to tell whether this machine can upscale
 	 * at all: whether the upscaler is set up and a graphics card runs it
 	 * correctly. It takes about a second, once its turn comes and the battery
-	 * allows it; see {@link heavyWork}.
+	 * allows it; see {@link heavyWork}. `signal` gives up on it.
 	 *
 	 * @throws {UpscaleError} saying why it cannot.
+	 * @throws {Error} the signal's reason, once `signal` is aborted.
 	 */
-	async test() {
+	async test(signal?: AbortSignal) {
 		/** The test picture's side, in pixels: four of the upscaler's pieces. */
 		const side = 128;
 
@@ -141,18 +144,27 @@ class Upscaler {
 			.png()
 			.toBuffer();
 
-		await this.#run(picture, timeoutMs);
+		await this.#run(picture, {
+			signal,
+			timeoutMs,
+		});
 	}
 
 	/**
-	 * Runs the upscaler on `picture` through {@link heavyWork}, killing it
-	 * after `timeoutMs`, and returns the PNG four times larger once
+	 * Runs the upscaler on `picture` through {@link heavyWork} with `options`,
+	 * and returns the PNG four times larger once
 	 * {@link compare} finds nothing broken in it.
 	 *
 	 * @throws {UpscaleError} when `REALESRGAN_BINARY` is not set, the upscaler
 	 *   fails or runs too long, or its picture is broken.
 	 */
-	async #run(picture: Uint8Array, timeoutMs: number): Promise<Uint8Array> {
+	async #run(
+		picture: Uint8Array,
+		options: {
+			timeoutMs: number;
+			signal?: AbortSignal;
+		},
+	): Promise<Uint8Array> {
 		/**
 		 * The size of the square pieces the picture is upscaled in, in its own
 		 * pixels. The graphics card upscales one piece per job, and the kernel
@@ -192,7 +204,7 @@ class Upscaler {
 					"-m",
 					path.join(path.dirname(this.#binary), "models"),
 				],
-				timeoutMs,
+				options,
 			);
 
 			if (finished.timedOut) {

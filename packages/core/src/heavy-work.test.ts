@@ -159,7 +159,7 @@ describe("HeavyWork", () => {
 	test("runs straight away without a battery", async () => {
 		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
 
-		expect(await work.run(["echo", "done"], 5000)).toEqual({
+		expect(await work.run(["echo", "done"], { timeoutMs: 5000 })).toEqual({
 			code: 0,
 			stderr: "",
 			stdout: "done\n",
@@ -169,7 +169,11 @@ describe("HeavyWork", () => {
 
 	test("hands the command its input on standard input", async () => {
 		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
-		const { stdout } = await work.run(["cat"], 5000, new TextEncoder().encode("what the dub says"));
+
+		const { stdout } = await work.run(["cat"], {
+			input: new TextEncoder().encode("what the dub says"),
+			timeoutMs: 5000,
+		});
 
 		expect(stdout).toBe("what the dub says");
 	});
@@ -180,7 +184,7 @@ describe("HeavyWork", () => {
 		const work = new HeavyWork(new PowerSupplies(supplies.folder), 20);
 		let settled = false;
 
-		const finished = work.run(["echo", "done"], 5000).finally(() => {
+		const finished = work.run(["echo", "done"], { timeoutMs: 5000 }).finally(() => {
 			settled = true;
 		});
 
@@ -208,7 +212,9 @@ describe("HeavyWork", () => {
 					"-e",
 					"let n = 0; const t = setInterval(() => { console.log(++n); if (n === 5) clearInterval(t); }, 50);",
 				],
-				1000,
+				{
+					timeoutMs: 1000,
+				},
 			)
 			.finally(() => {
 				settled = true;
@@ -237,7 +243,10 @@ describe("HeavyWork", () => {
 			"console.log(Date.now()); setTimeout(() => console.log(Date.now()), 200);",
 		];
 
-		const [first, second] = await Promise.all([work.run(stamped, 5000), work.run(stamped, 5000)]);
+		const [first, second] = await Promise.all([
+			work.run(stamped, { timeoutMs: 5000 }),
+			work.run(stamped, { timeoutMs: 5000 }),
+		]);
 
 		const [, firstEnded] = first.stdout.trim().split("\n").map(Number);
 		const [secondStarted] = second.stdout.trim().split("\n").map(Number);
@@ -249,8 +258,8 @@ describe("HeavyWork", () => {
 		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
 
 		const [failed, ran] = await Promise.allSettled([
-			work.run([path.join(supplies.folder, "no-such-command")], 5000),
-			work.run(["echo", "done"], 5000),
+			work.run([path.join(supplies.folder, "no-such-command")], { timeoutMs: 5000 }),
+			work.run(["echo", "done"], { timeoutMs: 5000 }),
 		]);
 
 		expect(failed.status).toBe("rejected");
@@ -269,17 +278,127 @@ describe("HeavyWork", () => {
 		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
 
 		const [, waited] = await Promise.all([
-			work.run(["sleep", "0.4"], 5000),
-			work.run(["echo", "done"], 200),
+			work.run(["sleep", "0.4"], { timeoutMs: 5000 }),
+			work.run(["echo", "done"], { timeoutMs: 200 }),
 		]);
 
 		expect(waited.timedOut).toBe(false);
 		expect(waited.stdout).toBe("done\n");
 	});
 
+	test("gives up waiting for the power once its signal is aborted", async () => {
+		await supplies.laptop(70);
+
+		const work = new HeavyWork(new PowerSupplies(supplies.folder), 20);
+		const stopping = new AbortController();
+
+		const finished = work.run(["echo", "done"], {
+			signal: stopping.signal,
+			timeoutMs: 5000,
+		});
+
+		await Bun.sleep(100);
+		stopping.abort(new Error("The scheduler stops"));
+
+		await expect(finished).rejects.toThrow("The scheduler stops");
+	});
+
+	test("kills a running command once its signal is aborted", async () => {
+		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const stopping = new AbortController();
+		const startedAt = performance.now();
+
+		const finished = work.run(["sleep", "5"], {
+			signal: stopping.signal,
+			timeoutMs: 10_000,
+		});
+
+		await Bun.sleep(100);
+		stopping.abort(new Error("The scheduler stops"));
+
+		await expect(finished).rejects.toThrow("The scheduler stops");
+		expect(performance.now() - startedAt).toBeLessThan(2000);
+	});
+
+	test("keeps the order when a command waiting its turn is given up", async () => {
+		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const stopping = new AbortController();
+
+		// Prints when it starts and when it ends, 300 ms later.
+		const stamped = [
+			process.execPath,
+			"-e",
+			"console.log(Date.now()); setTimeout(() => console.log(Date.now()), 300);",
+		];
+
+		const first = work.run(stamped, {
+			timeoutMs: 5000,
+		});
+
+		const givenUp = work.run(["echo", "given up"], {
+			signal: stopping.signal,
+			timeoutMs: 5000,
+		});
+
+		const third = work.run(stamped, {
+			timeoutMs: 5000,
+		});
+
+		stopping.abort(new Error("The scheduler stops"));
+
+		await expect(givenUp).rejects.toThrow("The scheduler stops");
+
+		const [firstRan, thirdRan] = await Promise.all([first, third]);
+		const [, firstEnded] = firstRan.stdout.trim().split("\n").map(Number);
+		const [thirdStarted] = thirdRan.stdout.trim().split("\n").map(Number);
+
+		expect(thirdStarted).toBeGreaterThanOrEqual(firstEnded ?? Number.POSITIVE_INFINITY);
+	});
+
+	test("still times out the running command after one waiting behind it is given up", async () => {
+		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const stopping = new AbortController();
+		const startedAt = performance.now();
+
+		const running = work.run(["sleep", "5"], {
+			timeoutMs: 200,
+		});
+
+		const givenUp = work.run(["echo", "given up"], {
+			signal: stopping.signal,
+			timeoutMs: 5000,
+		});
+
+		await Bun.sleep(50);
+		stopping.abort(new Error("The scheduler stops"));
+
+		await expect(givenUp).rejects.toThrow("The scheduler stops");
+		const { timedOut } = await running;
+
+		expect(timedOut).toBe(true);
+		expect(performance.now() - startedAt).toBeLessThan(2000);
+	});
+
+	test("counts a command's time from when it starts, not from the check before", async () => {
+		// Checks every 300 ms; the second command starts about 250 ms after the
+		// first check began, and runs 150 ms of its 200 ms.
+		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 300);
+
+		const [, second] = await Promise.all([
+			work.run(["sleep", "0.25"], {
+				timeoutMs: 5000,
+			}),
+			work.run(["sleep", "0.15"], {
+				timeoutMs: 200,
+			}),
+		]);
+
+		expect(second.timedOut).toBe(false);
+	});
+
 	test("kills a command that runs past its timeout", async () => {
 		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
-		const finished = await work.run(["sleep", "5"], 100);
+		const finished = await work.run(["sleep", "5"], { timeoutMs: 100 });
 
 		expect(finished.timedOut).toBe(true);
 		expect(finished.code).not.toBe(0);
