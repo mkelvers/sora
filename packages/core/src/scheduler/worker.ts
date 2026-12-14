@@ -1,4 +1,6 @@
-import { attempt } from "@sora/shared";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { attempt, minute } from "@sora/shared";
 import type { Runner, Task } from "graphile-worker";
 
 import { aniListPriority } from "../anilist/client";
@@ -223,28 +225,82 @@ export const scheduler = {
 			),
 		});
 
+		/** Aborted once the scheduler stops, so a worker that waits to start never does. */
+		const stopping = new AbortController();
+
+		/**
+		 * Starts the worker `name`, whose work runs only on a graphics card, once
+		 * `test` says this machine can do it, trying again every ten minutes
+		 * until it can, while the other workers run. So a card that was busy or
+		 * missing at first is used once it works. A machine where `binary` is
+		 * not set never tries. Settles with the worker, or `null` once the
+		 * scheduler stops first; it never rejects.
+		 */
+		const startTested = async (
+			name: string,
+			binary: string | null,
+			test: () => Promise<void>,
+			options: Parameters<typeof watched.run>[1],
+		): Promise<Runner | null> => {
+			if (!binary) {
+				console.info(`The ${name} worker does not run here: its binary is not set`);
+
+				return null;
+			}
+
+			const { error: untested } = await attempt(test());
+
+			if (stopping.signal.aborted) {
+				return null;
+			}
+
+			if (untested) {
+				console.error(`The ${name} worker does not start yet: ${untested.message}`);
+			} else {
+				const started = await attempt(watched.run(name, options));
+
+				// A worker that started as the scheduler stopped stops with it.
+				if (!started.error && stopping.signal.aborted) {
+					await started.data.stop();
+
+					return null;
+				}
+
+				if (!started.error) {
+					return started.data;
+				}
+
+				console.error(`The ${name} worker could not start: ${started.error.message}`);
+			}
+
+			const { error: stopped } = await attempt(
+				sleep(10 * minute, undefined, {
+					signal: stopping.signal,
+				}),
+			);
+
+			if (stopped) {
+				return null;
+			}
+
+			return await startTested(name, binary, test, options);
+		};
+
 		// Listening to a dub downloads its audio and hears it on the graphics card
 		// for minutes, so one runs at a time, in a queue of its own; the second
 		// slot feeds the backlog meanwhile. It never runs on the processors, so
 		// where whisper.cpp finds no graphics card the worker does not start,
-		// and dubs played stay queued until a scheduler that has one starts.
-		let listening: Runner | null = null;
-		const { error: noWhisper } = await attempt(whisper.test());
-
-		if (noWhisper) {
-			console.error(`Dubs are not listened to here: ${noWhisper.message}`);
-		} else {
-			listening = await watched.run("listening", {
-				concurrency: 2,
-				connectionString: config.databaseUrl,
-				crontab: `*/2 * * * * ${feedRefinementsTask} ?jobKey=${feedRefinementsTask}&jobKeyMode=preserve_run_at`,
-				maxPoolSize: 2,
-				taskList: failInvalid({
-					[feedRefinementsTask]: feedRefinements,
-					[refineSubtitlesTask]: refineCues,
-				}),
-			});
-		}
+		// and dubs stay unheard until it does.
+		const listening = startTested("listening", config.whisperBinary, () => whisper.test(), {
+			concurrency: 2,
+			connectionString: config.databaseUrl,
+			crontab: `*/2 * * * * ${feedRefinementsTask} ?jobKey=${feedRefinementsTask}&jobKeyMode=preserve_run_at`,
+			maxPoolSize: 2,
+			taskList: failInvalid({
+				[feedRefinementsTask]: feedRefinements,
+				[refineSubtitlesTask]: refineCues,
+			}),
+		});
 
 		// Looking for an episode's theme songs reads several minutes of each of
 		// its videos, so one runs at a time, in a worker of its own, and never
@@ -261,51 +317,54 @@ export const scheduler = {
 		// Upscaling a backdrop keeps the graphics card busy for minutes, so one
 		// runs at a time, in a worker of its own. It never runs on the processors,
 		// which it would hold for an hour, so where no graphics card upscales
-		// correctly the worker does not start, and upscales stay queued until a
-		// scheduler that has one starts.
-		let upscaling: Runner | null = null;
-		const { error: noUpscaler } = await attempt(upscaler.test());
-
-		if (noUpscaler) {
-			console.error(`Backdrops are not upscaled here: ${noUpscaler.message}`);
-		} else {
-			upscaling = await watched.run("upscaling", {
-				concurrency: 1,
-				connectionString: config.databaseUrl,
-				maxPoolSize: 2,
-				taskList: failInvalid({
-					[upscaleBackdropTask]: enlargeBackdrop,
-				}),
-			});
-		}
+		// correctly the worker does not start, and upscales stay queued until it
+		// does.
+		const upscaling = startTested("upscaling", config.realesrganBinary, () => upscaler.test(), {
+			concurrency: 1,
+			connectionString: config.databaseUrl,
+			maxPoolSize: 2,
+			taskList: failInvalid({
+				[upscaleBackdropTask]: enlargeBackdrop,
+			}),
+		});
 
 		await upscales.remakeOutdated();
 
 		return {
 			promise: (async () => {
-				await Promise.race([
-					Promise.all([
-						main.promise,
-						waitedOn.promise,
-						lookups.promise,
-						releases.promise,
-						listening?.promise,
-						detecting.promise,
-						upscaling?.promise,
-					]),
-					watched.stalled,
-				]);
+				const always = Promise.all([
+					main.promise,
+					waitedOn.promise,
+					lookups.promise,
+					releases.promise,
+					detecting.promise,
+				]).finally(() => {
+					stopping.abort();
+				});
+
+				const tested = Promise.all(
+					[listening, upscaling].map(async (starting) => {
+						const runner = await starting;
+						await runner?.promise;
+					}),
+				);
+
+				await Promise.race([Promise.all([always, tested]), watched.stalled]);
 				await watched.stop();
 			})(),
 			stop: async () => {
+				stopping.abort();
+
 				await Promise.all([
 					main.stop(),
 					waitedOn.stop(),
 					lookups.stop(),
 					releases.stop(),
-					listening?.stop(),
 					detecting.stop(),
-					upscaling?.stop(),
+					...[listening, upscaling].map(async (starting) => {
+						const runner = await starting;
+						await runner?.stop();
+					}),
 				]);
 				await watched.stop();
 			},

@@ -152,10 +152,10 @@ class Whisper {
 	}
 
 	/**
-	 * Transcribes a second of silence straight away, without waiting on the
-	 * battery, to tell whether this machine can listen to dubs at all: whether
-	 * whisper.cpp is set up and runs on a graphics card. It loads the model,
-	 * which takes a few seconds.
+	 * Transcribes a second of silence to tell whether this machine can listen
+	 * to dubs at all: whether whisper.cpp is set up and runs on a graphics
+	 * card. It loads the model, which takes a few seconds, once its turn comes
+	 * and the battery allows it; see {@link heavyWork}.
 	 *
 	 * @throws {TranscriptionError} saying why it cannot.
 	 */
@@ -185,27 +185,10 @@ class Whisper {
 		silence.set(text.encode("data"), 36);
 		view.setUint32(40, dataSize, true);
 
-		const signal = AbortSignal.timeout(timeoutMs);
+		const finished = await heavyWork.run(this.#command([]), timeoutMs, silence);
+		Whisper.#output(finished);
 
-		const child = Bun.spawn(this.#command([]), {
-			signal,
-			stderr: "pipe",
-			stdin: silence,
-			stdout: "pipe",
-		});
-
-		const [stdout, stderr, code] = await Promise.all([
-			new Response(child.stdout).text(),
-			new Response(child.stderr).text(),
-			child.exited,
-		]);
-
-		Whisper.#output({
-			code,
-			stderr,
-			stdout,
-			timedOut: signal.aborted,
-		});
+		const { stderr } = finished;
 
 		// whisper.cpp says which backend it runs on, and falls back to the
 		// processors when it finds no graphics card.

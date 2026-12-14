@@ -58,13 +58,18 @@ export const mustWait = (reading: PowerReading | null, waiting: boolean) => {
  * {@link mustWait} says so; a paused command keeps its progress and goes on
  * where it stopped.
  *
- * Where there is no battery, commands run straight away and never pause.
- * Every command shares one battery, so one pause stops them all.
+ * Commands run one at a time, in the order they were asked for: the
+ * homelab's graphics card and its 5 GB of memory carry one, and whisper.cpp
+ * alone peaks at about 1 GB. One waits for the one before it to exit before
+ * it waits for the power. Where there is no battery, commands never pause.
  */
 export class HeavyWork {
 	readonly #checkEveryMs: number;
-	readonly #running = new Set<Running>();
+	/** The command that runs now. */
+	#running: Running | null = null;
 	readonly #supplies: PowerSupplies;
+	/** Settles once the command asked for last has exited, when the next may start. */
+	#turn: Promise<unknown> = Promise.resolve();
 	/**
 	 * `null` until the battery is first read, which counts as waiting, so a
 	 * scheduler started on a drained battery lets it charge first, and the
@@ -79,35 +84,41 @@ export class HeavyWork {
 	}
 
 	/**
-	 * Runs `command` once the power allows it, pausing it whenever the power
-	 * no longer does, and kills it once it has run for `timeoutMs`, not
-	 * counting pauses. Resolves when it exits, whatever its exit code.
+	 * Runs `command` once every command asked for before it has exited and the
+	 * power allows it, pausing it whenever the power no longer does, and kills
+	 * it once it has run for `timeoutMs`, not counting pauses or waits.
+	 * Resolves when it exits, whatever its exit code.
 	 *
 	 * @param input - What the command reads from its standard input; it reads
 	 *   nothing when left out.
 	 */
 	async run(command: string[], timeoutMs: number, input?: Uint8Array): Promise<Finished> {
-		await this.untilPowered();
-
-		const running: Running = {
-			child: Bun.spawn(command, {
-				stderr: "pipe",
-				stdin: input ?? "ignore",
-				stdout: "pipe",
-			}),
-			ranMs: 0,
-			timedOut: false,
-			timeoutMs,
-		};
-
-		this.#running.add(running);
-
-		if (!this.#watching) {
-			this.#watching = true;
-			this.#watch(performance.now());
-		}
+		const before = this.#turn;
+		const { promise: exited, resolve: exit } = Promise.withResolvers<null>();
+		this.#turn = exited;
 
 		try {
+			await before;
+			await this.untilPowered();
+
+			const running: Running = {
+				child: Bun.spawn(command, {
+					stderr: "pipe",
+					stdin: input ?? "ignore",
+					stdout: "pipe",
+				}),
+				ranMs: 0,
+				timedOut: false,
+				timeoutMs,
+			};
+
+			this.#running = running;
+
+			if (!this.#watching) {
+				this.#watching = true;
+				this.#watch(performance.now());
+			}
+
 			const [stdout, stderr, code] = await Promise.all([
 				new Response(running.child.stdout).text(),
 				new Response(running.child.stderr).text(),
@@ -121,7 +132,8 @@ export class HeavyWork {
 				timedOut: running.timedOut,
 			};
 		} finally {
-			this.#running.delete(running);
+			this.#running = null;
+			exit(null);
 		}
 	}
 
@@ -143,13 +155,13 @@ export class HeavyWork {
 	}
 
 	/**
-	 * Checks the power every `checkEveryMs` while any command runs, counts
-	 * how long each has run since `since`, and kills those past their
-	 * timeout. Stops once none runs; `#watching` is cleared in the same step
-	 * that sees none left, so a command started after that starts a new watch.
+	 * Checks the power every `checkEveryMs` while a command runs, counts how
+	 * long it has run since `since`, and kills it once past its timeout.
+	 * Stops once none runs; `#watching` is cleared in the same step that sees
+	 * none, so a command started after that starts a new watch.
 	 */
 	async #watch(since: number): Promise<void> {
-		if (this.#running.size === 0) {
+		if (!this.#running) {
 			this.#watching = false;
 
 			return;
@@ -159,21 +171,18 @@ export class HeavyWork {
 
 		const now = performance.now();
 
-		if (this.#waiting === false) {
-			for (const running of this.#running) {
-				running.ranMs += now - since;
-			}
+		if (this.#running && this.#waiting === false) {
+			this.#running.ranMs += now - since;
 		}
 
 		await this.#check();
 
-		for (const running of this.#running) {
-			const isOverdue = running.ranMs > running.timeoutMs && !running.timedOut;
+		const running = this.#running;
+		const isOverdue = running && running.ranMs > running.timeoutMs && !running.timedOut;
 
-			if (isOverdue) {
-				running.timedOut = true;
-				running.child.kill("SIGKILL");
-			}
+		if (running && isOverdue) {
+			running.timedOut = true;
+			running.child.kill("SIGKILL");
 		}
 
 		return await this.#watch(now);
@@ -181,7 +190,7 @@ export class HeavyWork {
 
 	/**
 	 * Reads the battery and, when that changes whether heavy work must wait,
-	 * pauses or resumes every running command. A battery that cannot be read
+	 * pauses or resumes the running command. A battery that cannot be read
 	 * leaves things as they are.
 	 */
 	async #check() {
@@ -201,12 +210,10 @@ export class HeavyWork {
 
 		this.#waiting = waiting;
 
-		for (const running of this.#running) {
-			if (waiting) {
-				running.child.kill("SIGSTOP");
-			} else {
-				running.child.kill("SIGCONT");
-			}
+		if (waiting) {
+			this.#running?.child.kill("SIGSTOP");
+		} else {
+			this.#running?.child.kill("SIGCONT");
 		}
 
 		if (!reading) {

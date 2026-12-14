@@ -227,6 +227,56 @@ describe("HeavyWork", () => {
 		expect(timedOut).toBe(false);
 	});
 
+	test("runs one command at a time, in the order they were asked for", async () => {
+		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+
+		// Prints when it starts and when it ends, 200 ms later.
+		const stamped = [
+			process.execPath,
+			"-e",
+			"console.log(Date.now()); setTimeout(() => console.log(Date.now()), 200);",
+		];
+
+		const [first, second] = await Promise.all([work.run(stamped, 5000), work.run(stamped, 5000)]);
+
+		const [, firstEnded] = first.stdout.trim().split("\n").map(Number);
+		const [secondStarted] = second.stdout.trim().split("\n").map(Number);
+
+		expect(secondStarted).toBeGreaterThanOrEqual(firstEnded ?? Number.POSITIVE_INFINITY);
+	});
+
+	test("runs the next command after one that could not start", async () => {
+		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+
+		const [failed, ran] = await Promise.allSettled([
+			work.run([path.join(supplies.folder, "no-such-command")], 5000),
+			work.run(["echo", "done"], 5000),
+		]);
+
+		expect(failed.status).toBe("rejected");
+		expect(ran).toEqual({
+			status: "fulfilled",
+			value: {
+				code: 0,
+				stderr: "",
+				stdout: "done\n",
+				timedOut: false,
+			},
+		});
+	});
+
+	test("does not count the wait for its turn against a command's timeout", async () => {
+		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+
+		const [, waited] = await Promise.all([
+			work.run(["sleep", "0.4"], 5000),
+			work.run(["echo", "done"], 200),
+		]);
+
+		expect(waited.timedOut).toBe(false);
+		expect(waited.stdout).toBe("done\n");
+	});
+
 	test("kills a command that runs past its timeout", async () => {
 		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
 		const finished = await work.run(["sleep", "5"], 100);
