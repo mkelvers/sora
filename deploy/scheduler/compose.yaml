@@ -22,6 +22,10 @@ services:
       - "${RENDER_GROUP_ID:?set RENDER_GROUP_ID to the host's render group ID}"
     # Leaves the API and websites processors to answer with while the scheduler is busy.
     cpus: 2
+    # The scheduler idles at about 700 MB and whisper.cpp adds about 1 GB.
+    # Past this, Linux swaps out or kills the scheduler's own work, such as a
+    # whisper.cpp run, rather than the database or the API.
+    mem_limit: 2.5g
     networks:
       - dokploy-network
 

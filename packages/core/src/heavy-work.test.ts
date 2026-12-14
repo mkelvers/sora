@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { HeavyWork, mustWait } from "./heavy-work";
+import { Memory } from "./memory";
 import { PowerSupplies } from "./power-supplies";
 import { WatchedSupplies } from "./power-supplies.fixture";
 
@@ -38,6 +39,21 @@ class FakeSupplies {
 		);
 	}
 
+	/**
+	 * Writes a `/proc/meminfo` stand-in listing `megabytes` free, beside the
+	 * supplies, and returns its path.
+	 */
+	async meminfo(megabytes: number) {
+		const file = path.join(this.#folder, "meminfo");
+
+		await writeFile(
+			file,
+			`MemTotal:        5452312 kB\nMemFree:          470000 kB\nMemAvailable:    ${megabytes * 1024} kB\n`,
+		);
+
+		return file;
+	}
+
 	/** A laptop on its charger whose firmware charges the battery from 75% to 80%. */
 	async laptop(capacity: number) {
 		await this.add("AC", {
@@ -56,6 +72,9 @@ class FakeSupplies {
 }
 
 const supplies = new FakeSupplies();
+
+/** A machine whose free memory is unknown, as off Linux, so nothing waits for memory. */
+const unknownMemory = new Memory("/nonexistent/meminfo");
 
 beforeEach(async () => {
 	await supplies.open();
@@ -156,9 +175,31 @@ describe("PowerSupplies", () => {
 	});
 });
 
+describe("Memory", () => {
+	test("knows nothing where the file is missing", async () => {
+		expect(await unknownMemory.available()).toBeNull();
+	});
+
+	test("reads the memory Linux can hand out, in bytes", async () => {
+		expect(await new Memory(await supplies.meminfo(1800)).available()).toBe(1800 * 1024 ** 2);
+	});
+
+	test("fails on a file without MemAvailable rather than guessing", async () => {
+		const file = path.join(supplies.folder, "meminfo");
+
+		await writeFile(file, "MemTotal:        5452312 kB\n");
+
+		await expect(new Memory(file).available()).rejects.toThrow("lists no MemAvailable");
+	});
+});
+
 describe("HeavyWork", () => {
 	test("runs straight away without a battery", async () => {
-		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			unknownMemory,
+			20,
+		);
 
 		expect(await work.run(["echo", "done"], { timeoutMs: 5000 })).toEqual({
 			code: 0,
@@ -169,7 +210,11 @@ describe("HeavyWork", () => {
 	});
 
 	test("hands the command its input on standard input", async () => {
-		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			unknownMemory,
+			20,
+		);
 
 		const { stdout } = await work.run(["cat"], {
 			input: new TextEncoder().encode("what the dub says"),
@@ -182,7 +227,7 @@ describe("HeavyWork", () => {
 	test("waits to start until the battery is back at its recharge point", async () => {
 		await supplies.laptop(70);
 
-		const work = new HeavyWork(new PowerSupplies(supplies.folder), 20);
+		const work = new HeavyWork(new PowerSupplies(supplies.folder), unknownMemory, 20);
 		let settled = false;
 
 		const finished = work.run(["echo", "done"], { timeoutMs: 5000 }).finally(() => {
@@ -202,7 +247,7 @@ describe("HeavyWork", () => {
 	test("pauses a running command and does not count the pause against its timeout", async () => {
 		await supplies.laptop(80);
 
-		const work = new HeavyWork(new PowerSupplies(supplies.folder), 20);
+		const work = new HeavyWork(new PowerSupplies(supplies.folder), unknownMemory, 20);
 		let settled = false;
 
 		// One process printing 1 to 5 over a quarter of a second, so a pause stops all of it.
@@ -235,7 +280,11 @@ describe("HeavyWork", () => {
 	});
 
 	test("runs one command at a time, in the order they were asked for", async () => {
-		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			unknownMemory,
+			20,
+		);
 
 		// Prints when it starts and when it ends, 200 ms later.
 		const stamped = [
@@ -256,7 +305,11 @@ describe("HeavyWork", () => {
 	});
 
 	test("runs the next command after one that could not start", async () => {
-		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			unknownMemory,
+			20,
+		);
 
 		const [failed, ran] = await Promise.allSettled([
 			work.run([path.join(supplies.folder, "no-such-command")], { timeoutMs: 5000 }),
@@ -276,7 +329,11 @@ describe("HeavyWork", () => {
 	});
 
 	test("does not count the wait for its turn against a command's timeout", async () => {
-		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			unknownMemory,
+			20,
+		);
 
 		const [, waited] = await Promise.all([
 			work.run(["sleep", "0.4"], { timeoutMs: 5000 }),
@@ -290,7 +347,7 @@ describe("HeavyWork", () => {
 	test("gives up waiting for the power once its signal is aborted", async () => {
 		await supplies.laptop(70);
 
-		const work = new HeavyWork(new PowerSupplies(supplies.folder), 20);
+		const work = new HeavyWork(new PowerSupplies(supplies.folder), unknownMemory, 20);
 		const stopping = new AbortController();
 
 		const finished = work.run(["echo", "done"], {
@@ -312,6 +369,7 @@ describe("HeavyWork", () => {
 			new WatchedSupplies(() => {
 				stopping.abort(new Error("The scheduler stops"));
 			}),
+			unknownMemory,
 			20,
 		);
 
@@ -325,7 +383,12 @@ describe("HeavyWork", () => {
 	});
 
 	test("leaves no listener on its signal once a command exits", async () => {
-		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			unknownMemory,
+			20,
+		);
+
 		const { signal } = new AbortController();
 		const added = spyOn(signal, "addEventListener");
 		const removed = spyOn(signal, "removeEventListener");
@@ -340,7 +403,12 @@ describe("HeavyWork", () => {
 	});
 
 	test("kills a running command once its signal is aborted", async () => {
-		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			unknownMemory,
+			20,
+		);
+
 		const stopping = new AbortController();
 		const startedAt = performance.now();
 
@@ -357,7 +425,12 @@ describe("HeavyWork", () => {
 	});
 
 	test("keeps the order when a command waiting its turn is given up", async () => {
-		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			unknownMemory,
+			20,
+		);
+
 		const stopping = new AbortController();
 
 		// Prints when it starts and when it ends, 300 ms later.
@@ -392,7 +465,12 @@ describe("HeavyWork", () => {
 	});
 
 	test("still times out the running command after one waiting behind it is given up", async () => {
-		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			unknownMemory,
+			20,
+		);
+
 		const stopping = new AbortController();
 		const startedAt = performance.now();
 
@@ -418,7 +496,11 @@ describe("HeavyWork", () => {
 	test("counts a command's time from when it starts, not from the check before", async () => {
 		// Checks every 300 ms; the second command starts about 250 ms after the
 		// first check began, and runs 150 ms of its 200 ms.
-		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 300);
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			unknownMemory,
+			300,
+		);
 
 		const [, second] = await Promise.all([
 			work.run(["sleep", "0.25"], {
@@ -432,8 +514,103 @@ describe("HeavyWork", () => {
 		expect(second.timedOut).toBe(false);
 	});
 
+	test("waits to start until the machine has the memory for it", async () => {
+		const file = await supplies.meminfo(1000);
+
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			new Memory(file),
+			20,
+		);
+
+		let settled = false;
+
+		const finished = work.run(["echo", "done"], { timeoutMs: 5000 }).finally(() => {
+			settled = true;
+		});
+
+		await Bun.sleep(200);
+
+		expect(settled).toBe(false);
+
+		await supplies.meminfo(2000);
+		const { stdout } = await finished;
+
+		expect(stdout).toBe("done\n");
+	});
+
+	test("starts work that fetches its input only once the memory is there", async () => {
+		const file = await supplies.meminfo(1000);
+
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			new Memory(file),
+			20,
+		);
+
+		let settled = false;
+
+		const allowed = work.untilAllowed().finally(() => {
+			settled = true;
+		});
+
+		await Bun.sleep(200);
+
+		expect(settled).toBe(false);
+
+		await supplies.meminfo(2000);
+		await allowed;
+
+		expect(settled).toBe(true);
+	});
+
+	test("gives up waiting for memory once its signal is aborted", async () => {
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			new Memory(await supplies.meminfo(1000)),
+			20,
+		);
+
+		const stopping = new AbortController();
+
+		const finished = work.run(["echo", "done"], {
+			signal: stopping.signal,
+			timeoutMs: 5000,
+		});
+
+		await Bun.sleep(100);
+		stopping.abort(new Error("The scheduler stops"));
+
+		await expect(finished).rejects.toThrow("The scheduler stops");
+	});
+
+	test("goes on when the free memory cannot be read", async () => {
+		const file = path.join(supplies.folder, "meminfo");
+
+		await writeFile(file, "garbled\n");
+
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			new Memory(file),
+			20,
+		);
+
+		const warned = spyOn(console, "warn").mockImplementation(() => null);
+
+		const { stdout } = await work.run(["echo", "done"], { timeoutMs: 5000 });
+
+		expect(stdout).toBe("done\n");
+		expect(warned).toHaveBeenCalledWith(expect.stringContaining("lists no MemAvailable"));
+		warned.mockRestore();
+	});
+
 	test("kills a command that runs past its timeout", async () => {
-		const work = new HeavyWork(new PowerSupplies(path.join(supplies.folder, "missing")), 20);
+		const work = new HeavyWork(
+			new PowerSupplies(path.join(supplies.folder, "missing")),
+			unknownMemory,
+			20,
+		);
+
 		const finished = await work.run(["sleep", "5"], { timeoutMs: 100 });
 
 		expect(finished.timedOut).toBe(true);

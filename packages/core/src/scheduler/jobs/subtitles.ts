@@ -20,12 +20,12 @@ import { isRefining, removeDeadRefinements, requestRefinement } from "../queue";
  * Playback uses it from then on. How it went is recorded for the episode, so
  * the backlog moves on (see `backlog.next`); a failure is recorded rather
  * than thrown, and tried again later. A job the scheduler stops, while it
- * waits for the battery, downloads or listens, ends without recording
- * anything, and `backlog.next` picks the episode again. Only a scheduler
- * killed outright leaves a job for graphile-worker to run again.
+ * waits for the battery or memory, downloads or listens, ends without
+ * recording anything, and `backlog.next` picks the episode again. Only a
+ * scheduler killed outright leaves a job for graphile-worker to run again.
  *
- * It waits for the battery before it resolves the streams, so their URLs are
- * fresh when the audio downloads. An episode that is not `played` is left
+ * It waits for the battery and memory before it resolves the streams, so
+ * their URLs are fresh when the audio downloads. An episode that is not `played` is left
  * for later, unrecorded, when someone is streaming, before or while its audio
  * downloads.
  */
@@ -44,9 +44,9 @@ export const refineCues = async (
 
 	const episode = `${request.seriesId} ${request.episode}`;
 
-	// Waiting for the battery gives up once the scheduler stops; the episode
-	// stays due, unrecorded.
-	const powered = await attempt(heavyWork.untilPowered(abortSignal));
+	// Waiting for the battery and memory gives up once the scheduler stops;
+	// the episode stays due, unrecorded.
+	const allowed = await attempt(heavyWork.untilAllowed(abortSignal));
 
 	if (abortSignal.aborted) {
 		logger.info(`Left ${episode} for later: the scheduler stops`);
@@ -54,8 +54,8 @@ export const refineCues = async (
 		return;
 	}
 
-	if (powered.error) {
-		throw powered.error;
+	if (allowed.error) {
+		throw allowed.error;
 	}
 
 	const keepGoing = async () => request.played || !(await backlog.streaming());

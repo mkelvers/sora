@@ -1,6 +1,7 @@
 import { attempt, second, wait } from "@sora/shared";
 import type { Subprocess } from "bun";
 
+import { Memory } from "./memory";
 import { PowerSupplies } from "./power-supplies";
 import type { PowerReading } from "./power-supplies";
 
@@ -52,6 +53,13 @@ export const mustWait = (reading: PowerReading | null, waiting: boolean) => {
 };
 
 /**
+ * The free memory, in bytes, a heavy command waits for before it starts:
+ * whisper.cpp's peak of about 1 GB, and half a gigabyte to spare for the
+ * database, the API and whoever streams.
+ */
+const memoryNeeded = 1.5 * 1024 ** 3;
+
+/**
  * Runs commands that keep the processors or the graphics card busy for
  * minutes, such as upscaling a backdrop (about 20 W on the homelab's
  * graphics card), only while the machine's power can carry them. On a laptop whose charger delivers less than such a command
@@ -60,6 +68,12 @@ export const mustWait = (reading: PowerReading | null, waiting: boolean) => {
  * {@link mustWait} says so; a paused command keeps its progress and goes on
  * where it stopped.
  *
+ * A command also waits to start until the machine has {@link memoryNeeded}
+ * free. The homelab has about 2 GB to spare, so one started while that is
+ * short would push the database and the API into swap, or have Linux kill
+ * one of them. A running command is not paused for memory: paused, it
+ * holds all of it still.
+ *
  * Commands run one at a time, in the order they were asked for: the
  * homelab's graphics card and its 5 GB of memory carry one, and whisper.cpp
  * alone peaks at about 1 GB. One waits for the one before it to exit before
@@ -67,11 +81,14 @@ export const mustWait = (reading: PowerReading | null, waiting: boolean) => {
  */
 export class HeavyWork {
 	readonly #checkEveryMs: number;
+	readonly #memory: Memory;
 	/** The command that runs now. */
 	#running: Running | null = null;
 	readonly #supplies: PowerSupplies;
 	/** Settles once the command asked for last has exited, when the next may start. */
 	#turn: Promise<unknown> = Promise.resolve();
+	/** Whether commands wait for memory now, so a change is logged once. */
+	#short = false;
 	/**
 	 * `null` until the battery is first read, which counts as waiting, so a
 	 * scheduler started on a drained battery lets it charge first, and the
@@ -80,14 +97,15 @@ export class HeavyWork {
 	#waiting: boolean | null = null;
 	#watching = false;
 
-	constructor(supplies: PowerSupplies, checkEveryMs: number) {
+	constructor(supplies: PowerSupplies, memory: Memory, checkEveryMs: number) {
 		this.#supplies = supplies;
+		this.#memory = memory;
 		this.#checkEveryMs = checkEveryMs;
 	}
 
 	/**
 	 * Runs `command` once every command asked for before it has exited and the
-	 * power allows it, pausing it whenever the power no longer does, and kills
+	 * power and memory allow it (see {@link untilAllowed}), pausing it whenever the power no longer does, and kills
 	 * it once it has run for `timeoutMs`, not counting pauses or waits.
 	 * Resolves when it exits, whatever its exit code.
 	 *
@@ -131,7 +149,7 @@ export class HeavyWork {
 				signal?.removeEventListener("abort", giveUp);
 			}
 
-			await this.untilPowered(signal);
+			await this.untilAllowed(signal);
 
 			// Nothing awaits from here until the kill below listens, so an abort
 			// either lands before this check or reaches the listener.
@@ -189,24 +207,60 @@ export class HeavyWork {
 	}
 
 	/**
-	 * Settles once heavy work may run, checking the power every
-	 * `checkEveryMs` until then. Work that must fetch what a command reads
-	 * waits here first, so nothing it fetched sits waiting for the battery.
+	 * Settles once heavy work may run, checking the power and the free memory
+	 * every `checkEveryMs` until then. Work that must fetch what a command
+	 * reads waits here first, so nothing it fetched sits waiting for the
+	 * battery or for memory.
 	 *
 	 * @throws {Error} the signal's reason, once `signal` is aborted.
 	 */
-	async untilPowered(signal?: AbortSignal): Promise<void> {
+	async untilAllowed(signal?: AbortSignal): Promise<void> {
 		signal?.throwIfAborted();
 		await this.#check();
+		const hasMemory = await this.#hasMemory();
 		signal?.throwIfAborted();
 
-		if (this.#waiting === false) {
+		if (this.#waiting === false && hasMemory) {
 			return;
 		}
 
 		await wait(this.#checkEveryMs, signal);
 
-		return await this.untilPowered(signal);
+		return await this.untilAllowed(signal);
+	}
+
+	/**
+	 * Whether the machine has {@link memoryNeeded} free, logging when that
+	 * changes. A machine whose memory cannot be read counts as having it, so
+	 * a reading gone wrong slows nothing down.
+	 */
+	async #hasMemory() {
+		const { data: available, error } = await attempt(this.#memory.available());
+
+		if (error) {
+			console.warn(`Could not read the free memory: ${error.message}`);
+
+			return true;
+		}
+
+		if (available === null) {
+			return true;
+		}
+
+		const short = available < memoryNeeded;
+		const megabytes = Math.round(available / 1024 ** 2);
+
+		if (short && !this.#short) {
+			console.info(
+				`Heavy work waits: ${megabytes} MB of memory free, starts at ${Math.round(memoryNeeded / 1024 ** 2)} MB`,
+			);
+		} else if (!short && this.#short) {
+			console.info(`Heavy work goes on: ${megabytes} MB of memory free`);
+		}
+
+		this.#short = short;
+
+		return !short;
 	}
 
 	/**
@@ -289,4 +343,8 @@ export class HeavyWork {
 }
 
 /** The one runner every heavy command goes through, so they share one view of the battery. */
-export const heavyWork = new HeavyWork(new PowerSupplies("/sys/class/power_supply"), 15 * second);
+export const heavyWork = new HeavyWork(
+	new PowerSupplies("/sys/class/power_supply"),
+	new Memory("/proc/meminfo"),
+	15 * second,
+);
