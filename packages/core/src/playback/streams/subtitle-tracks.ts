@@ -1,5 +1,6 @@
 import type { ProviderVideo } from "../providers/provider";
 import { readSubtitle } from "../proxy/proxy";
+import { cleanWebVtt } from "../proxy/subtitle";
 import { mirrorsFor } from "../proxy/upstream";
 import { readCues } from "../subtitles/vtt";
 import type { Cue } from "../subtitles/vtt";
@@ -9,7 +10,10 @@ import type { SubtitleKind } from "./subtitle-kind";
 /** What reading a subtitle track found. */
 export interface ReadTrack {
 	kind: SubtitleKind | null;
-	/** Its cues, or `null` when it is no WebVTT file or could not be read. */
+	/**
+	 * Its cues as a viewer is shown them (see `cleanWebVtt`), or `null` when it
+	 * is no WebVTT file or could not be read.
+	 */
 	cues: Cue[] | null;
 }
 
@@ -51,7 +55,7 @@ export const readTracks = async (
 			let cues: Cue[] | null = null;
 
 			if (content !== null) {
-				cues = readCues(content);
+				cues = readCues(cleanWebVtt(content));
 			}
 
 			return [

@@ -1,4 +1,5 @@
 import { StreamUpstreamError } from "../proxy/upstream-error";
+import type { ReadTrack } from "../streams/subtitle-tracks";
 import type { ListeningDependencies } from "./listen";
 
 /**
@@ -8,6 +9,8 @@ import type { ListeningDependencies } from "./listen";
 export class FakeEpisode {
 	/** How many lines the sub's track has, or `null` when it cannot be read. */
 	lines: number | null = 50;
+	/** Whether the sub also carries, listed first, a track of signs and songs whose kind is unclear. */
+	songs = false;
 	/** Whether the two encodes' playlists can be read to align their pictures. */
 	playlistsReadable = true;
 	/** Whether the dub's audio was downloaded. */
@@ -26,12 +29,28 @@ export class FakeEpisode {
 		},
 		readTracks: () =>
 			Promise.resolve(
-				new Map([
+				new Map<string, ReadTrack>([
+					[
+						"https://a.example/songs.vtt",
+						{
+							cues: Array.from(
+								{
+									length: 60,
+								},
+								(_, index) => ({
+									end: index * 3 + 2,
+									start: index * 3,
+									text: `Lyrics nobody speaks, verse ${index}`,
+								}),
+							),
+							kind: null,
+						},
+					],
 					[
 						"https://a.example/sub.vtt",
 						{
 							cues: this.#cues(),
-							kind: "dialogue" as const,
+							kind: "dialogue",
 						},
 					],
 				]),
@@ -55,11 +74,17 @@ export class FakeEpisode {
 						subtitles: [
 							{
 								format: "vtt" as const,
-								label: "English",
+								label: "English (Signs & Songs)",
+								language: "en",
+								url: "https://a.example/songs.vtt",
+							},
+							{
+								format: "vtt" as const,
+								label: "English (Dialogue)",
 								language: "en",
 								url: "https://a.example/sub.vtt",
 							},
-						],
+						].filter((track) => this.songs || track.label !== "English (Signs & Songs)"),
 						url: "https://a.example/sub.m3u8",
 					},
 				],

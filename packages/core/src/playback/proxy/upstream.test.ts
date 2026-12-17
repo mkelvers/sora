@@ -273,8 +273,10 @@ describe("readBounded", () => {
 
 		let arrivals = 0;
 
-		const bytes = await readBounded(new Response(body), 64, () => {
-			arrivals += 1;
+		const bytes = await readBounded(new Response(body), 64, {
+			received: () => {
+				arrivals += 1;
+			},
 		});
 
 		expect(bytes.byteLength).toBe(12);

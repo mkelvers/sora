@@ -6,7 +6,7 @@ import { isDisguised, unwrapDisguised } from "./segment";
 import { cleanWebVtt, paceWebVtt, retimeWebVtt } from "./subtitle";
 import { StreamToken } from "./token";
 import type { StreamTarget } from "./token";
-import { fetchTarget, mirrorsFor, readTarget } from "./upstream";
+import { fetchTarget, largestSubtitleBytes, mirrorsFor, readTarget } from "./upstream";
 import { StreamUpstreamError } from "./upstream-error";
 
 /** One stream resource a token lets the proxy serve. */
@@ -106,7 +106,13 @@ export class Resource {
 		const webVttHeader = /^﻿?WEBVTT/u;
 
 		const target = this.#target;
-		const upstream = await readTarget(target, signal);
+		let maximumBytes: number | undefined;
+
+		if (target.kind === "subtitle") {
+			maximumBytes = largestSubtitleBytes;
+		}
+
+		const upstream = await readTarget(target, signal, maximumBytes);
 		let text = "";
 
 		if (target.kind === "subtitle") {

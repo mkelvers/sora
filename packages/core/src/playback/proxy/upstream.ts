@@ -11,6 +11,13 @@ const defaultTimeoutMs = 15 * second;
 /** Segments arrive at about the stream's bitrate from a cold host, so they get longer. */
 const segmentTimeoutMs = 45 * second;
 
+/**
+ * The most a subtitle file may hold when it is served or heard against, rather
+ * than only looked at before playback starts: animated signs make some 48 MB;
+ * see `WithoutDrawings`.
+ */
+export const largestSubtitleBytes = 64 * 1024 * 1024;
+
 /** How long a host may go without answering before the next candidate also starts. */
 const hedgeDelayMs = 1.5 * second;
 
@@ -73,12 +80,15 @@ export const fetchTarget = async (
  * without another byte of the body, and the first to finish wins, so a
  * stalled host costs a few seconds instead of the whole timeout.
  *
+ * @param maximumBytes - The most the body may hold, where that is not what its
+ *   kind usually does; see `Hops.read`. It gets as long as a segment to arrive.
  * @throws {StreamUpstreamError} with the primary host's failure when
  *   every candidate fails.
  */
 export const readTarget = async (
 	target: StreamTarget,
 	signal?: AbortSignal,
+	maximumBytes?: number,
 ): Promise<UpstreamBytes> => {
 	/**
 	 * How long a host that answered may go without sending a byte of a segment
@@ -92,7 +102,7 @@ export const readTarget = async (
 	let timeoutMs = defaultTimeoutMs;
 	let bodyHedgeMs = hedgeDelayMs;
 
-	if (target.kind === "segment") {
+	if (target.kind === "segment" || maximumBytes !== undefined) {
 		timeoutMs = segmentTimeoutMs;
 		bodyHedgeMs = segmentStallMs;
 	}
@@ -172,7 +182,7 @@ export const readTarget = async (
 			}
 		};
 
-		void settle(attempt(hops.read(candidate, target.kind, answered)), launch);
+		void settle(attempt(hops.read(candidate, target.kind, answered, maximumBytes)), launch);
 	};
 
 	launch();

@@ -175,12 +175,16 @@ class Master {
 /**
  * A subtitle file's text, from its own host or a mirror.
  *
- * @returns `null` when neither can serve it right now.
+ * @param maximumBytes - Reads a file up to this large, without its drawings;
+ *   see `WithoutDrawings`. Left out, a file too large to look at before
+ *   playback starts is not read.
+ * @returns `null` when neither can serve it right now, or it is too large.
  */
 export const readSubtitle = async (
 	url: string,
 	headers: Record<string, string>,
 	mirrors: string[],
+	maximumBytes?: number,
 ) => {
 	const { data, error } = await attempt(
 		readTarget(
@@ -193,6 +197,7 @@ export const readSubtitle = async (
 				url,
 			},
 			undefined,
+			maximumBytes,
 		),
 		StreamUpstreamError,
 	);

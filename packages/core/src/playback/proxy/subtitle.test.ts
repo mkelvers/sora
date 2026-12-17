@@ -394,6 +394,62 @@ Welcome to the
 		}
 	});
 
+	test("drops drawings, and the numbers animated signs give their frames", () => {
+		const cleaned = cleanWebVtt(
+			[
+				"WEBVTT",
+				"00:01.000 --> 00:01.040\n<b>{=38=41=44}m -108.71 -20.46 l 118.34 6.02 111.12 20.46</b>",
+				"00:02.000 --> 00:02.500\nm 0 0 l 300 0 300 70 0 70",
+				"00:03.000 --> 00:04.000\n{=1395}Can I love myself?",
+				"00:05.000 --> 00:06.000\nm 5 people",
+			].join("\n\n"),
+		);
+
+		expect(cleaned).toBe(
+			[
+				"WEBVTT",
+				"00:03.000 --> 00:04.000\nCan I love myself?",
+				"00:05.000 --> 00:06.000\nm 5 people",
+			].join("\n\n"),
+		);
+	});
+
+	test("drops a song animated syllable by syllable, and keeps short lines said alone", () => {
+		const syllables = ["na", "ri", "ta", "i", "bo", "ku", "no", "shi", "n", "ji"].map(
+			(syllable, index) => `00:1${index}.000 --> 00:30.000\n${syllable}`,
+		);
+
+		const lines = [
+			"00:10.000 --> 00:30.000\nWho I want to be",
+			"01:00.000 --> 01:01.000\nOh!",
+			"01:00.500 --> 01:01.500\nNo.",
+		];
+
+		expect(cleanWebVtt(["WEBVTT", ...syllables, ...lines].join("\n\n"))).toBe(
+			["WEBVTT", ...lines].join("\n\n"),
+		);
+	});
+
+	test("joins copies of a line that show over one another, but not the line said again later", () => {
+		expect(
+			cleanWebVtt(
+				[
+					"WEBVTT",
+					"00:10.000 --> 00:14.000\nMy own excuses",
+					"00:10.100 --> 00:14.200\nMy own excuses",
+					"00:09.900 --> 00:13.000\nMy own excuses",
+					"00:20.000 --> 00:22.000\nMy own excuses",
+				].join("\n\n"),
+			),
+		).toBe(
+			[
+				"WEBVTT",
+				"00:00:09.900 --> 00:00:14.200\nMy own excuses",
+				"00:20.000 --> 00:22.000\nMy own excuses",
+			].join("\n\n"),
+		);
+	});
+
 	test("drops cues left with no text", () => {
 		expect(
 			cleanWebVtt(`WEBVTT
@@ -436,11 +492,7 @@ What are you listening to?
 10:17.000 --> 10:19.000
 What are you listening to?
 
-10:19.510 --> 10:25.270 line:0
-<b>How I
-Imagine</b>
-
-10:20.000 --> 10:25.270 line:0
+00:10:19.510 --> 00:10:25.270 line:0
 <b>How I
 Imagine</b>`);
 });
