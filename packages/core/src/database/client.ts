@@ -25,7 +25,15 @@ import * as series from "./schema/series";
 class Connection {
 	static readonly #rollback = new Error("Rolled back on purpose.");
 
-	readonly #pool = new SQL(config.databaseUrl);
+	/**
+	 * Prepared statements stay unnamed. A named one is kept on its connection
+	 * for every distinct query text, and a list or bulk insert has a text per
+	 * length: after a day the scheduler's ten connections each held about
+	 * 200 MB of them, on a homelab with 5 GB.
+	 */
+	readonly #pool = new SQL(config.databaseUrl, {
+		prepare: false,
+	});
 	#held: TransactionSQL | undefined;
 	/** The last savepoint opened in the held transaction; the next waits for it, since one connection runs one at a time. */
 	#savepoint: Promise<unknown> = Promise.resolve();
