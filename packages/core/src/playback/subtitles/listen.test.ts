@@ -93,6 +93,22 @@ describe("hearDub", () => {
 		expect(heard.refinement).not.toBeNull();
 	});
 
+	test("matches the dialogue, not a track of signs and songs listed before it", async () => {
+		const episode = new FakeEpisode();
+		episode.songs = true;
+
+		const heard = await hearDub(
+			request,
+			{
+				keepGoing: () => Promise.resolve(true),
+			},
+			episode.dependencies,
+		);
+
+		// Every line of the dialogue is said, and no lyric is.
+		expect(heard.refinement?.anchors).toHaveLength(50);
+	});
+
 	test("hands whisper.cpp the signal that gives up on hearing", async () => {
 		const episode = new FakeEpisode();
 		const { signal } = new AbortController();

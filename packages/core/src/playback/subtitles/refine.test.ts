@@ -206,6 +206,22 @@ describe("retimeCues", () => {
 		expect(retimeCues(cues, new Dub(other).words(2), null)).toBeNull();
 	});
 
+	test("gives up when the dub would say the first half of the script after the second", () => {
+		const [first, second] = [script.slice(0, 20), script.slice(20)];
+		const words = [...new Dub(second).words(-100), ...new Dub(first).words(100)];
+
+		expect(retimeCues(script, words, null)).toBeNull();
+	});
+
+	test("follows an offset that changes where the dub cuts footage", () => {
+		const [first, second] = [script.slice(0, 20), script.slice(25)];
+		const words = [...new Dub(first).words(0), ...new Dub(second).words(-25)];
+		const refinement = retimeCues([...first, ...second], words, null);
+
+		expect(refinement?.anchors).toHaveLength(35);
+		expect(refinement?.anchors.at(-1)?.movedStart).toBeCloseTo(195 - 25 - 0.15, 2);
+	});
+
 	test("gives up when only a few lines match", () => {
 		const cues = script.slice(0, 30);
 

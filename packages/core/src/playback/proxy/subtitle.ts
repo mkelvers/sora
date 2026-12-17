@@ -6,6 +6,7 @@ import { readTiming, splitBlocks, writeTiming } from "../subtitles/vtt";
 import { Anchors } from "./anchors";
 import { CueText } from "./cue-text";
 import { MisreadFile } from "./misread";
+import { Pieces } from "./pieces";
 
 /** A cue's timing line, without its line break. */
 const timingLine = /^[^\n]*-->[^\n]*/mu;
@@ -34,8 +35,11 @@ interface CleanBlock {
  *   {@link MisreadFile.repair}.
  * - A cue with the same timing, settings, and text as an earlier one is
  *   dropped: ASS draws a sign as stacked layers, such as a shadow under its
- *   text, which become copies of one cue. One shown again right as it ends,
- *   as an animated sign is, is joined to it instead of flickering.
+ *   text, which become copies of one cue. One shown again while it shows or
+ *   right as it ends, as an animated sign is, is joined to it instead of
+ *   stacking or flickering.
+ * - The letters of a song or sign animated piece by piece are dropped; see
+ *   {@link Pieces}.
  * - A sign whose words the dialogue shown with it says is dropped, such as a
  *   skill name on screen while a character announces it.
  * - Every other sign without a position of its own goes to the top, so it
@@ -93,9 +97,14 @@ export const cleanWebVtt = (content: string) => {
 		const cleaned = new CueText(text);
 		const key = `${timing.settings}\n${cleaned.plain}`;
 		const earlier = shown.get(key);
-		const shownAgain = earlier?.cue && Math.abs(timing.start - earlier.cue.end) <= flickerGap;
+
+		const shownAgain =
+			earlier?.cue &&
+			timing.start <= earlier.cue.end + flickerGap &&
+			timing.end >= earlier.cue.start - flickerGap;
 
 		if (earlier?.cue && shownAgain) {
+			earlier.cue.start = Math.min(earlier.cue.start, timing.start);
 			earlier.cue.end = Math.max(earlier.cue.end, timing.end);
 			earlier.block = writeTiming(earlier.block, earlier.cue.start, earlier.cue.end);
 			continue;
@@ -115,10 +124,13 @@ export const cleanWebVtt = (content: string) => {
 		blocks.push(kept);
 	}
 
-	const marksSigns = CueText.marksSigns(blocks.flatMap(({ cue }) => cue?.text ?? []));
+	const pieces = new Pieces(blocks.flatMap(({ cue }) => cue ?? []));
+	const whole = blocks.filter(({ cue }) => !cue || !pieces.animate(cue));
+
+	const marksSigns = CueText.marksSigns(whole.flatMap(({ cue }) => cue?.text ?? []));
 	const isSign = (text: CueText) => marksSigns && text.sign;
 
-	const dialogue = blocks.flatMap(({ cue }) => {
+	const dialogue = whole.flatMap(({ cue }) => {
 		if (cue && !isSign(cue.text)) {
 			return [cue];
 		}
@@ -131,7 +143,7 @@ export const cleanWebVtt = (content: string) => {
 	// styles its signs.
 	const boldDialogue = !marksSigns && classifySubtitle(content) === "dialogue";
 
-	return blocks
+	return whole
 		.flatMap(({ block, cue }) => {
 			if (!cue) {
 				return [block];

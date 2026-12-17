@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { attempt, parseRetryAfter, second } from "@sora/shared";
 
 import { StreamTokenError } from "../../errors";
+import { WithoutDrawings } from "./drawings";
 import { Host } from "./host";
 import { isBareImage } from "./segment";
 import type { StreamTargetKind } from "./token";
@@ -28,14 +29,21 @@ export interface UpstreamBytes {
 
 /**
  * Reads a response's whole body, giving up as soon as it passes `maximumBytes`.
- * `received` is called each time bytes arrive.
+ * `received` is called each time bytes arrive. `withoutDrawings` leaves out a
+ * subtitle file's drawings; see {@link WithoutDrawings}.
  *
  * @throws {StreamUpstreamError} when the body is larger than `maximumBytes`.
  */
 export const readBounded = async (
 	response: Response,
 	maximumBytes: number,
-	received?: () => void,
+	{
+		received,
+		withoutDrawings = false,
+	}: {
+		received?: () => void;
+		withoutDrawings?: boolean;
+	} = {},
 ) => {
 	if (Number(response.headers.get("Content-Length")) > maximumBytes) {
 		await response.body?.cancel();
@@ -43,6 +51,7 @@ export const readBounded = async (
 	}
 
 	const chunks: Uint8Array[] = [];
+	const subtitles = new WithoutDrawings();
 	let total = 0;
 
 	// Leaving the loop early, as by the throw below, cancels the stream.
@@ -53,8 +62,17 @@ export const readBounded = async (
 			throw new StreamUpstreamError(`Upstream body is larger than ${maximumBytes} bytes`, null);
 		}
 
-		chunks.push(chunk);
+		if (withoutDrawings) {
+			subtitles.push(chunk);
+		} else {
+			chunks.push(chunk);
+		}
+
 		received?.();
+	}
+
+	if (withoutDrawings) {
+		return subtitles.bytes();
 	}
 
 	const bytes = new Uint8Array(total);
@@ -150,10 +168,18 @@ export class Hops {
 	 * Fetches `url` and reads its whole body, calling `answered` when the host
 	 * answers and each time bytes arrive.
 	 *
+	 * @param maximumBytes - The most the body may hold, where that is not what
+	 *   its kind usually does. A subtitle file allowed more is read without its
+	 *   drawings; see {@link WithoutDrawings}.
 	 * @throws {StreamUpstreamError} when the host fails, stops sending, sends
-	 *   nothing, or sends an image in place of a segment.
+	 *   too much or nothing, or sends an image in place of a segment.
 	 */
-	async read(url: string, kind: StreamTargetKind, answered: () => void): Promise<UpstreamBytes> {
+	async read(
+		url: string,
+		kind: StreamTargetKind,
+		answered: () => void,
+		maximumBytes?: number,
+	): Promise<UpstreamBytes> {
 		/**
 		 * The most a body read in full may hold, by what it is. A host that sends
 		 * more is not serving that, and reading on would fill memory until the
@@ -170,7 +196,12 @@ export class Hops {
 		const upstream = await this.follow(url);
 		answered();
 
-		const body = await attempt(readBounded(upstream.response, maximumBodyBytes[kind], answered));
+		const body = await attempt(
+			readBounded(upstream.response, maximumBytes ?? maximumBodyBytes[kind], {
+				received: answered,
+				withoutDrawings: kind === "subtitle" && maximumBytes !== undefined,
+			}),
+		);
 
 		if (body.error) {
 			if (body.error instanceof StreamUpstreamError) {

@@ -1,4 +1,6 @@
 import { isServedSubtitle } from "../providers/registry";
+import { readSubtitle } from "../proxy/proxy";
+import { largestSubtitleBytes } from "../proxy/upstream";
 import { subAndDub, timelineShifts } from "../streams/resolve";
 import { isGeneratedSubtitle } from "../streams/subtitle-kind";
 import { readTracks } from "../streams/subtitle-tracks";
@@ -106,18 +108,31 @@ export const hearDub = async (
 	}
 
 	const key = refinementKey(subVideo.url, dubVideo.url);
-	const read = await tools.readTracks(sub);
+
+	/** The sub's videos with only the English tracks a person wrote. */
+	const written = sub.map((video) => ({
+		...video,
+		subtitles: video.subtitles.filter(
+			(track) =>
+				isServedSubtitle(track) && track.format === "vtt" && !isGeneratedSubtitle(track.label),
+		),
+	}));
+
+	const read = await tools.readTracks(written, (url, headers, mirrors) =>
+		readSubtitle(url, headers, mirrors, largestSubtitleBytes),
+	);
+
 	options.signal?.throwIfAborted();
 
-	/** The sub's English dialogue tracks a person wrote. */
-	const tracks = sub
+	const kindOf = (track: { url: string }) => read.get(track.url)?.kind ?? null;
+
+	// A track whose kind is unclear may be dialogue, or signs and songs with
+	// more cues than the dialogue, so one known to be dialogue goes first.
+	const tracks = written
 		.flatMap((video) => video.subtitles)
-		.filter(
-			(track) =>
-				isServedSubtitle(track) &&
-				track.format === "vtt" &&
-				!isGeneratedSubtitle(track.label) &&
-				(read.get(track.url)?.kind ?? "dialogue") === "dialogue",
+		.filter((track) => (kindOf(track) ?? "dialogue") === "dialogue")
+		.toSorted(
+			(left, right) => Number(kindOf(right) === "dialogue") - Number(kindOf(left) === "dialogue"),
 		);
 
 	const dialogue = tracks.map((track) => read.get(track.url)?.cues).find(Boolean);

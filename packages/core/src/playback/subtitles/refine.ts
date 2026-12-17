@@ -90,7 +90,7 @@ class Matching {
 
 		const voted = this.#vote();
 
-		if (!voted) {
+		if (!voted || this.#goesBack(voted)) {
 			return null;
 		}
 
@@ -116,6 +116,17 @@ class Matching {
 			anchors: this.#tidy([...matched, ...this.#placeByTime(shifts, matched)]),
 			shifts,
 		};
+	}
+
+	/**
+	 * Whether `shifts` say a later cue long before an earlier one. A dub can cut
+	 * or add footage but not play it in another order, so the offsets were
+	 * found from words that only happen to match.
+	 */
+	#goesBack(shifts: TimelineShift[]) {
+		const moved = this.#cues.map((cue) => shiftTime(shifts, cue.start));
+
+		return moved.some((time, index) => time < (moved[index - 1] ?? time) - searchSeconds);
 	}
 
 	/** Runs of words with no pause or sentence end between them, as indexes into the words. */
@@ -715,7 +726,7 @@ class Matching {
  * @param words - What the dub says, in order.
  * @param picture - How the encodes' picture aligns, when it could be told.
  * @returns `null` when too few cues match the speech for the dub to be the
- *   same script.
+ *   same script, or they match it in another order.
  */
 export const retimeCues = (
 	cues: Cue[],
