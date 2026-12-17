@@ -41,12 +41,16 @@ const typicalLag = 0.1;
 /** How far from where a cue should be, once offsets are known, speech may match it. */
 const searchSeconds = 3.5;
 
+/** How close a speech onset needs to be when the words alone cannot place it. */
+const onsetTolerance = 0.35;
+
 /** Matching offsets need this many cues behind them. */
 const minimumVotes = 4;
 
 const offsetBucketSeconds = 0.5;
 
 interface Phrase {
+	beginsSpeech: boolean;
 	first: number;
 	last: number;
 }
@@ -88,7 +92,8 @@ class Matching {
 		/** Fewer matched cues than this and the dub's speech is not the sub's script. */
 		const minimumAnchors = 12;
 
-		const voted = this.#vote();
+		const phrases = this.#phrases;
+		const voted = this.#vote(phrases);
 
 		if (!voted || this.#goesBack(voted)) {
 			return null;
@@ -110,10 +115,11 @@ class Matching {
 		}
 
 		const shifts = this.#baseShifts(voted);
-		const matched = this.#place(picked);
+		const matched = this.#place(picked, phrases, shifts);
+		const timed = this.#placeByTime(shifts, matched, phrases, picked);
 
 		return {
-			anchors: this.#tidy([...matched, ...this.#placeByTime(shifts, matched)]),
+			anchors: this.#tidy([...matched, ...timed]),
 			shifts,
 		};
 	}
@@ -133,22 +139,24 @@ class Matching {
 	get #phrases() {
 		const words = this.#words;
 		const phrases: Phrase[] = [];
+		let beginsSpeech = true;
 		let first = 0;
 
 		for (let index = 0; index < words.length; index += 1) {
 			const next = words[index + 1];
 
-			const ends =
+			const endsSpeech =
 				!next ||
 				next.start - defined(words[index]).end > 0.35 ||
-				/[.?!…]["')\]]?$/u.test(defined(words[index]).text.trim()) ||
-				index - first >= 24;
+				/[.?!…]["')\]]?$/u.test(defined(words[index]).text.trim());
 
-			if (ends) {
+			if (endsSpeech || index - first >= 24) {
 				phrases.push({
+					beginsSpeech,
 					first,
 					last: index,
 				});
+				beginsSpeech = endsSpeech;
 				first = index + 1;
 			}
 		}
@@ -162,7 +170,7 @@ class Matching {
 	 * the same, wherever on the dub's timeline the phrase is, and followed along
 	 * the episode so an offset can change where the dub cuts or adds footage.
 	 */
-	#vote(): TimelineShift[] | null {
+	#vote(phrases: Phrase[]): TimelineShift[] | null {
 		/** A cue votes for an offset when its best phrase scores at least this well. */
 		const voteScore = 0.5;
 
@@ -170,7 +178,6 @@ class Matching {
 
 		const cues = this.#cues;
 		const words = this.#words;
-		const phrases = this.#phrases;
 
 		const phraseTokens = phrases.map((phrase) =>
 			this.#spoken.slice(phrase.first, phrase.last + 1).flatMap((token) => {
@@ -190,11 +197,13 @@ class Matching {
 			}
 
 			return phrases
+				.values()
 				.map((phrase, other) => ({
 					offset: defined(words[phrase.first]).start - cue.start,
 					score: line.dice(defined(phraseTokens[other])),
 				}))
 				.filter((vote) => vote.score >= voteScore)
+				.toArray()
 				.toSorted((a, b) => b.score - a.score)
 				.slice(0, 2)
 				.map((vote) => vote.offset);
@@ -542,11 +551,16 @@ class Matching {
 	}
 
 	/**
-	 * Where each picked cue goes: the start of its first shared word and the end
-	 * of its last; see {@link Matching.#show}.
+	 * Shared words identify the speech but can start halfway through it. Use
+	 * its phrase boundary when the match starts there and is strong, or when
+	 * the boundary agrees with the cue's expected timing.
 	 */
-	#place(picked: Pick[]) {
-		return picked.map((pick): Placed => {
+	#place(picked: Pick[], phrases: Phrase[], shifts: TimelineShift[]) {
+		const strongSimilarity = 0.7;
+		const minimumContentWords = 2;
+
+		return picked.flatMap((pick, position) => {
+			const cue = defined(this.#cues[pick.cue]);
 			const line = defined(this.#lines[pick.cue]);
 
 			const shared = (index: number) => {
@@ -566,7 +580,53 @@ class Matching {
 				last -= 1;
 			}
 
-			return this.#show(defined(this.#cues[pick.cue]), pick.cue, first, last);
+			const phrase = defined(phrases.findLast((candidate) => candidate.first <= first));
+
+			if (!phrase.beginsSpeech) {
+				return [];
+			}
+
+			const onset = phrase.first;
+			const previous = picked[position - 1];
+
+			const crossesPrevious =
+				previous &&
+				onset < first &&
+				onset <= previous.last &&
+				cue.start >= defined(this.#cues[previous.cue]).end - 0.05;
+
+			if (crossesPrevious) {
+				return [];
+			}
+
+			const expected = shiftTime(shifts, cue.start) + typicalLag;
+			const close = Math.abs(defined(this.#words[onset]).start - expected) <= onsetTolerance;
+
+			if (close) {
+				return [this.#show(cue, pick.cue, onset, last)];
+			}
+
+			const opening = this.#spoken[onset];
+			const [cueOpening] = line.tokens;
+			const sameOpening = onset === first && opening && cueOpening?.stem.same(opening.stem);
+
+			if (!sameOpening) {
+				return [];
+			}
+
+			// Judge the words in this phrase alone. The search may have included
+			// words from the previous sentence to reach the expected start.
+			const spoken = this.#spoken
+				.slice(onset, Math.min(last, phrase.last) + 1)
+				.filter((token) => token !== null);
+
+			const content = spoken.filter((token) => token.weight === 1);
+
+			if (line.dice(spoken) >= strongSimilarity || line.shared(content) >= minimumContentWords) {
+				return [this.#show(cue, pick.cue, onset, last)];
+			}
+
+			return [];
 		});
 	}
 
@@ -607,16 +667,12 @@ class Matching {
 	/**
 	 * Places cues whose words the dub does not share, such as when its script
 	 * words a line differently, by when they are said. With the offset known, a
-	 * cue that lies over a run of speech nothing else claimed is that speech.
-	 * Cues that share a run, because the sub breaks a sentence up where the dub
-	 * does not, split it between them by their length.
+	 * cue that lies over a single unclaimed phrase can take its start. When
+	 * the sub and dub split the line differently, the cues keep their timing.
 	 */
-	#placeByTime(shifts: TimelineShift[], matched: Placed[]) {
+	#placeByTime(shifts: TimelineShift[], matched: Placed[], phrases: Phrase[], picked: Pick[]) {
 		/** Speech a placed cue covers this much of is already said. */
 		const claimedShare = 0.3;
-
-		/** Speech is taken as a cue's only if it starts this near where the cue should. */
-		const nearRunSeconds = 1;
 
 		/** A cue is placed by time when this much of the shorter of it and the speech overlaps. */
 		const minimumOverlap = 0.5;
@@ -624,13 +680,17 @@ class Matching {
 		const cues = this.#cues;
 		const words = this.#words;
 
-		const runs = this.#phrases.map((run) => ({
-			...run,
-			end: defined(words[run.last]).end,
-			start: defined(words[run.first]).start,
-		}));
+		const runs = phrases
+			.values()
+			.filter((run) => run.beginsSpeech)
+			.map((run) => ({
+				...run,
+				end: defined(words[run.last]).end,
+				start: defined(words[run.first]).start,
+			}))
+			.toArray();
 
-		const claimedCues = new Set(matched.map((placed) => placed.cue));
+		const pickedCues = new Set(picked.map((pick) => pick.cue));
 
 		const free = runs.filter(
 			(run) =>
@@ -647,65 +707,41 @@ class Matching {
 		const claims = new Map<(typeof runs)[number], number[]>();
 
 		for (const [index, cue] of cues.entries()) {
-			if (claimedCues.has(index) || defined(this.#lines[index]).weight < 0.5) {
+			if (pickedCues.has(index) || defined(this.#lines[index]).weight < 0.5) {
 				continue;
 			}
 
-			const offset = shiftTime(shifts, cue.start) - cue.start + typicalLag;
-
 			const expected = {
-				end: cue.end + offset,
-				start: cue.start + offset,
+				end: shiftTime(shifts, cue.end) + typicalLag,
+				start: shiftTime(shifts, cue.start) + typicalLag,
 			};
 
-			let best: {
-				run: (typeof runs)[number];
-				share: number;
-			} | null = null;
+			const nearby = free.filter((run) => {
+				const overlap = Math.min(expected.end, run.end) - Math.max(expected.start, run.start);
+				const shorter = Math.min(expected.end - expected.start, run.end - run.start);
 
-			for (const run of free) {
-				const share =
-					Math.max(0, Math.min(expected.end, run.end) - Math.max(expected.start, run.start)) /
-					Math.min(expected.end - expected.start, run.end - run.start);
+				return (
+					Math.abs(run.start - expected.start) <= onsetTolerance &&
+					overlap > 0 &&
+					overlap >= minimumOverlap * shorter
+				);
+			});
 
-				const closer =
-					share >= minimumOverlap &&
-					Math.abs(run.start - expected.start) <= nearRunSeconds &&
-					(!best || share > best.share);
+			const [run] = nearby;
 
-				if (closer) {
-					best = {
-						run,
-						share,
-					};
-				}
-			}
-
-			if (best) {
-				claims.set(best.run, [...(claims.get(best.run) ?? []), index]);
+			if (run && nearby.length === 1) {
+				claims.set(run, [...(claims.get(run) ?? []), index]);
 			}
 		}
 
 		return [...claims].flatMap(([run, claiming]) => {
-			const count = run.last - run.first + 1;
-			const total = claiming.reduce((sum, index) => sum + defined(cues[index]).text.length, 0);
-			let passed = 0;
-			let { first } = run;
+			const [index] = claiming;
 
-			return claiming.map((index, position) => {
-				passed += defined(cues[index]).text.length;
+			if (index !== undefined && claiming.length === 1) {
+				return [this.#show(defined(cues[index]), index, run.first, run.last)];
+			}
 
-				let { last } = run;
-
-				if (position !== claiming.length - 1) {
-					last = Math.max(first, run.first + Math.round((passed / total) * count) - 1);
-				}
-
-				const placed = this.#show(defined(cues[index]), index, first, last);
-				first = Math.min(run.last, last + 1);
-
-				return placed;
-			});
+			return [];
 		});
 	}
 }
@@ -719,8 +755,8 @@ class Matching {
  * they are, which needs no help from the picture and so also works when the
  * encodes could not be aligned by their segments. Then each cue is matched,
  * in order, to the run of spoken words near where it should be that it
- * shares most words with, and takes that run's start and end. A cue with no
- * speech to match, such as a sign, is left to the offset.
+ * shares most words with, and takes the speech's onset when it can be
+ * identified. A cue without a reliable onset is left to the timeline shift.
  *
  * @param cues - The sub's English dialogue cues, in order.
  * @param words - What the dub says, in order.
