@@ -1,3 +1,4 @@
+import { tmdbImage } from "$lib/utils";
 import { attempt } from "@sora/shared";
 import { on } from "svelte/events";
 
@@ -36,7 +37,7 @@ export const mobileBackdrop = (image: HTMLImageElement) => {
 			// Analyze a small CORS-enabled thumbnail without changing display-image requests.
 			const thumbnail = new Image();
 			thumbnail.crossOrigin = "anonymous";
-			thumbnail.src = source.replace("/original/", "/w300/");
+			thumbnail.src = tmdbImage(source, "w300");
 			const decoded = await attempt(thumbnail.decode(), DOMException);
 
 			if (disposed || image.src !== source) {

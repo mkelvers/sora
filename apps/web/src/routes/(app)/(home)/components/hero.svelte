@@ -56,14 +56,21 @@
 							tabindex={index === carousel.active ? undefined : -1}
 						>
 							{#if slide.backdrop_url && near(index, carousel.active)}
+								{@const desktop = tmdbSrcset(slide.backdrop_url, {
+									w780: 780,
+									w1280: 1280,
+								})}
 								<Image
-									src={tmdbImage(slide.backdrop_url, "original")}
-									srcset={tmdbSrcset(slide.backdrop_url, {
-										w780: 780,
-										w1280: 1280,
-										original: 3840,
-									})}
-									sizes="(min-width: 80rem) 100vw, (min-width: 40rem) calc(92vw + 7rem), 178vw"
+									src={tmdbImage(slide.backdrop_url, "w780")}
+									sources={desktop
+										? [
+												{
+													media: "(width >= 40rem)",
+													sizes: "100vw",
+													srcset: desktop,
+												},
+											]
+										: []}
 									alt="Backdrop from {slide.title}"
 									aria-hidden="true"
 									class="object-top max-sm:object-[var(--mobile-backdrop-position,50%)_top]"
