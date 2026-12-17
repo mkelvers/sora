@@ -37,6 +37,8 @@ export class Samples {
 				"pipe:1",
 			],
 			{
+				// On SIGTERM, ffmpeg goes on waiting for its input forever.
+				killSignal: "SIGKILL",
 				stderr: "pipe",
 				stdin: "pipe",
 				stdout: "pipe",
@@ -59,7 +61,7 @@ export class Samples {
 		);
 
 		if (written.error) {
-			ffmpeg.kill();
+			ffmpeg.kill("SIGKILL");
 			throw new Error(`Could not read audio: ${written.error.message}`, {
 				cause: written.error,
 			});

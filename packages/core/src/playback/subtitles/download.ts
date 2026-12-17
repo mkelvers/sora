@@ -132,12 +132,13 @@ export const readAudio = async (
 	);
 
 	// Stopping kills ffmpeg whatever step the download is at, decoding included.
+	// Asked to stop with SIGTERM, ffmpeg goes on waiting for its input forever.
 	const listening = new AbortController();
 
 	signal?.addEventListener(
 		"abort",
 		() => {
-			ffmpeg.kill();
+			ffmpeg.kill("SIGKILL");
 		},
 		{
 			once: true,
@@ -252,7 +253,7 @@ export const readAudio = async (
 		);
 
 		if (written.error) {
-			ffmpeg.kill();
+			ffmpeg.kill("SIGKILL");
 			throw written.error;
 		}
 

@@ -28,7 +28,9 @@ describe("readAudio", () => {
 		mock.restore();
 	});
 
-	test("stops waiting out a throttled host once its signal is aborted", async () => {
+	test("stops waiting out a throttled host, and ffmpeg, once its signal is aborted", async () => {
+		const spawned = spyOn(Bun, "spawn");
+
 		// A playlist of one segment, which the host refuses with 429; the
 		// download would wait ten minutes before asking again.
 		const server = Bun.serve({
@@ -101,5 +103,10 @@ describe("readAudio", () => {
 
 		await expect(reading).rejects.toThrow("The scheduler stops");
 		expect(performance.now() - startedAt).toBeLessThan(2000);
+
+		await Bun.sleep(500);
+
+		// Set only once the process has ended.
+		expect(spawned.mock.results[0]?.value).toHaveProperty("signalCode", expect.any(String));
 	});
 });
