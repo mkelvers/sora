@@ -114,6 +114,10 @@ export const readAudio = async (
 			"-i",
 			"pipe:0",
 			"-vn",
+			// Some dubs lack seconds of sound. Left out, they would make everything
+			// said after them seem to come that much earlier, so they become silence.
+			"-af",
+			"aresample=async=1",
 			"-ac",
 			"1",
 			"-ar",
