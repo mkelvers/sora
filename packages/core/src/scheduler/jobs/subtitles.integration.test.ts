@@ -49,6 +49,7 @@ class DubEpisode {
 		return {
 			downloaded: 30_000_000,
 			key: this.#key,
+			missingSeconds: 0,
 			refinement,
 		};
 	}

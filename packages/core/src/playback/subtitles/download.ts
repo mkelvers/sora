@@ -1,4 +1,4 @@
-import { attempt, second, wait } from "@sora/shared";
+import { attempt, defined, second, wait } from "@sora/shared";
 
 import type { ProviderVideo } from "../providers/provider";
 import { unwrapDisguised } from "../proxy/segment";
@@ -61,7 +61,8 @@ export const restAfter = (bytes: number, tookMs: number) => {
  * `signal` gives up on it at once: a wait ends, the segment being read is
  * dropped, and ffmpeg is killed.
  *
- * @returns The WAV file, and how many bytes were downloaded for it.
+ * @returns The WAV file, how many seconds of sound the dub lacks, which are
+ *   silence in it, and how many bytes were downloaded for it.
  * @throws {YieldedError} when `keepGoing` says to stop.
  * @throws {MissingAudioError} when the dub lists audio languages and none is English.
  * @throws {Error} when the playlist or a segment cannot be read, the stream
@@ -110,14 +111,15 @@ export const readAudio = async (
 		[
 			"ffmpeg",
 			"-loglevel",
-			"error",
+			"level+verbose",
 			"-i",
 			"pipe:0",
 			"-vn",
 			// Some dubs lack seconds of sound. Left out, they would make everything
 			// said after them seem to come that much earlier, so they become silence.
+			// Resampled first, so ffmpeg reports the silence in samples of the WAV file.
 			"-af",
-			"aresample=async=1",
+			`aresample=${sampleRate},aresample=async=1`,
 			"-ac",
 			"1",
 			"-ar",
@@ -194,7 +196,7 @@ export const readAudio = async (
 		};
 
 		const output = new Response(ffmpeg.stdout).bytes();
-		const failure = new Response(ffmpeg.stderr).text();
+		const logged = new Response(ffmpeg.stderr).text();
 		let downloaded = 0;
 		let next = 0;
 		let askedAt = performance.now();
@@ -263,19 +265,29 @@ export const readAudio = async (
 
 		const refused = written.data;
 		const exitCode = await ffmpeg.exited;
+		const log = await logged;
 
 		signal?.throwIfAborted();
 
 		if (exitCode !== 0 || refused) {
-			const message = await failure;
+			const errors = log.split("\n").filter((line) => /\[(?:error|fatal|panic)\]/u.test(line));
 
-			throw new Error(`ffmpeg failed: ${message.trim()}`, {
+			throw new Error(`ffmpeg failed: ${errors.join("\n")}`, {
 				cause: refused,
 			});
 		}
 
+		/** ffmpeg logs every stretch of silence it fills a gap with, in samples. */
+		const filled = log.matchAll(/adding (?<samples>\d+) audio samples of silence/gu);
+
+		const missingSamples = filled.reduce(
+			(total, { groups }) => total + Number(defined(groups?.["samples"])),
+			0,
+		);
+
 		return {
 			downloaded,
+			missingSeconds: missingSamples / sampleRate,
 			wav: await output,
 		};
 	} finally {

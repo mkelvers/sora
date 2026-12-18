@@ -141,7 +141,7 @@ describe("readAudio", () => {
 
 		serve(() => new Response(tone.stdout));
 
-		const { wav } = await readAudio(
+		const { missingSeconds, wav } = await readAudio(
 			{
 				headers: {},
 				url: "http://cdn.example.com/audio.m3u8",
@@ -165,6 +165,7 @@ describe("readAudio", () => {
 			);
 		};
 
+		expect(missingSeconds).toBeCloseTo(2, 1);
 		expect((wav.length - 78) / 2 / sampleRate).toBeCloseTo(6, 0);
 		expect(loudest(0.5, 1.5)).toBeGreaterThan(1000);
 		expect(loudest(2.5, 3.5)).toBe(0);
