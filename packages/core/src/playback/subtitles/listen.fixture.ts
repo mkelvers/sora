@@ -24,6 +24,7 @@ export class FakeEpisode {
 
 			return Promise.resolve({
 				downloaded: 1000,
+				missingSeconds: 0,
 				wav: new Uint8Array(),
 			});
 		},

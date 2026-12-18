@@ -95,6 +95,10 @@ export const refineCues = async (
 		return;
 	}
 
+	if (heard.missingSeconds > 0) {
+		logger.info(`${episode}: the dub lacks ${heard.missingSeconds.toFixed(1)} s of sound`);
+	}
+
 	await saveRefinement(heard.key, heard.refinement);
 
 	if (!heard.refinement) {

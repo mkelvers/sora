@@ -125,14 +125,26 @@ class Matching {
 	}
 
 	/**
-	 * Whether `shifts` say a later cue long before an earlier one. A dub can cut
-	 * or add footage but not play it in another order, so the offsets were
-	 * found from words that only happen to match.
+	 * Whether `shifts` say a later cue long before an earlier one, which means
+	 * they were found from words that only happen to match: a dub does not play
+	 * its footage in another order. Where it cuts footage, though, the lines
+	 * after the cut do land before the last lines inside it, by as much as was
+	 * cut, so going back as far as the picture's largest cut is not held
+	 * against them.
 	 */
 	#goesBack(shifts: TimelineShift[]) {
+		const picture = this.#picture ?? [];
+
+		const cuts = picture
+			.slice(1)
+			.map((shift, index) => defined(picture[index]).offset - shift.offset);
+
+		const largestCut = Math.max(0, ...cuts);
 		const moved = this.#cues.map((cue) => shiftTime(shifts, cue.start));
 
-		return moved.some((time, index) => time < (moved[index - 1] ?? time) - searchSeconds);
+		return moved.some(
+			(time, index) => time < (moved[index - 1] ?? time) - largestCut - searchSeconds,
+		);
 	}
 
 	/** Runs of words with no pause or sentence end between them, as indexes into the words. */

@@ -284,6 +284,47 @@ describe("retimeCues", () => {
 		expect(refinement?.anchors.at(-1)?.movedStart).toBeCloseTo(195 - 25 - 0.15, 2);
 	});
 
+	test("follows a cut when the sub still has the lines the dub cut", () => {
+		// Lines 20 to 24 are said nowhere, and the picture shows the 25 s cut.
+		const [first, second] = [script.slice(0, 20), script.slice(25)];
+		const words = [...new Dub(first).words(0), ...new Dub(second).words(-25)];
+
+		const refinement = retimeCues(script, words, [
+			{
+				from: 0,
+				offset: 0,
+				rate: 0,
+			},
+			{
+				from: defined(script[25]).start - 1,
+				offset: -25,
+				rate: 0,
+			},
+		]);
+
+		expect(refinement?.anchors.at(-1)?.movedStart).toBeCloseTo(195 - 25 - 0.15, 2);
+	});
+
+	test("gives up when the dub would go back further than the picture's cut", () => {
+		const [first, second] = [script.slice(0, 20), script.slice(20)];
+		const words = [...new Dub(second).words(-100), ...new Dub(first).words(100)];
+
+		const refinement = retimeCues(script, words, [
+			{
+				from: 0,
+				offset: 0,
+				rate: 0,
+			},
+			{
+				from: 100,
+				offset: -25,
+				rate: 0,
+			},
+		]);
+
+		expect(refinement).toBeNull();
+	});
+
 	test("gives up when only a few lines match", () => {
 		const cues = script.slice(0, 30);
 

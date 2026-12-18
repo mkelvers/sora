@@ -2,6 +2,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import http from "node:http";
 
 import { readAudio, restAfter } from "./download";
+import { sampleRate } from "./whisper";
 
 describe("restAfter", () => {
 	test("keeps a large segment to 1.5 MB a second", () => {
@@ -28,26 +29,20 @@ describe("readAudio", () => {
 		mock.restore();
 	});
 
-	test("stops waiting out a throttled host, and ffmpeg, once its signal is aborted", async () => {
-		const spawned = spyOn(Bun, "spawn");
-
-		// A playlist of one segment, which the host refuses with 429; the
-		// download would wait ten minutes before asking again.
+	/**
+	 * Serves a playlist of one segment at http://cdn.example.com/audio.m3u8,
+	 * answering for the segment with `segment`.
+	 */
+	const serve = (segment: () => Response) => {
 		const server = Bun.serve({
 			fetch: (request) => {
 				if (new URL(request.url).pathname.endsWith(".m3u8")) {
 					return new Response(
-						"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nsegment.ts\n#EXT-X-ENDLIST\n",
+						"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nsegment.ts\n#EXT-X-ENDLIST\n",
 					);
 				}
 
-				// Longer than a read waits out, so the read hands the 429 back.
-				return new Response("Too many requests", {
-					headers: {
-						"Retry-After": "600",
-					},
-					status: 429,
-				});
+				return segment();
 			},
 			port: 0,
 		});
@@ -83,6 +78,23 @@ describe("readAudio", () => {
 				);
 			},
 		);
+	};
+
+	test("stops waiting out a throttled host, and ffmpeg, once its signal is aborted", async () => {
+		const spawned = spyOn(Bun, "spawn");
+
+		// The host refuses the segment with 429; the download would wait ten
+		// minutes before asking again.
+		serve(
+			() =>
+				// Longer than a read waits out, so the read hands the 429 back.
+				new Response("Too many requests", {
+					headers: {
+						"Retry-After": "600",
+					},
+					status: 429,
+				}),
+		);
 
 		const stopping = new AbortController();
 		const startedAt = performance.now();
@@ -108,5 +120,55 @@ describe("readAudio", () => {
 
 		// Set only once the process has ended.
 		expect(spawned.mock.results[0]?.value).toHaveProperty("signalCode", expect.any(String));
+	});
+
+	test("keeps missing sound as silence, so what follows is heard when it plays", async () => {
+		// Six seconds of a tone, without the sound from 2 to 4 seconds.
+		const tone = Bun.spawnSync([
+			"ffmpeg",
+			"-loglevel",
+			"error",
+			"-f",
+			"lavfi",
+			"-i",
+			"sine=duration=6,aselect='not(between(t,2,4))'",
+			"-c:a",
+			"aac",
+			"-f",
+			"mpegts",
+			"pipe:1",
+		]);
+
+		serve(() => new Response(tone.stdout));
+
+		const { missingSeconds, wav } = await readAudio(
+			{
+				headers: {},
+				url: "http://cdn.example.com/audio.m3u8",
+			},
+			{
+				keepGoing: () => Promise.resolve(true),
+			},
+		);
+
+		/** The loudest sample between two times, after ffmpeg's 78-byte header. */
+		const loudest = (from: number, to: number) => {
+			const samples = new DataView(wav.buffer, wav.byteOffset + 78);
+
+			return Math.max(
+				...Array.from(
+					{
+						length: (to - from) * sampleRate,
+					},
+					(_, index) => Math.abs(samples.getInt16((from * sampleRate + index) * 2, true)),
+				),
+			);
+		};
+
+		expect(missingSeconds).toBeCloseTo(2, 1);
+		expect((wav.length - 78) / 2 / sampleRate).toBeCloseTo(6, 0);
+		expect(loudest(0.5, 1.5)).toBeGreaterThan(1000);
+		expect(loudest(2.5, 3.5)).toBe(0);
+		expect(loudest(4.5, 5.5)).toBeGreaterThan(1000);
 	});
 });

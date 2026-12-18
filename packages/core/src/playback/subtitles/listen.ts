@@ -61,8 +61,8 @@ export interface ListeningDependencies {
  *
  * @returns What identifies the pair of encodes (see {@link refinementKey}),
  *   where their lines go, `null` when the dub's speech does not match the
- *   sub's script or the sub has too few lines to tell, and how many bytes
- *   of audio were downloaded.
+ *   sub's script or the sub has too few lines to tell, how many bytes of
+ *   audio were downloaded, and how many seconds of sound the dub lacks.
  * @throws {SubtitleRefinementError} when the episode cannot be streamed in
  *   both versions right now, or the sub's English subtitles cannot be read.
  * @throws {StreamUpstreamError} when a playlist cannot be read to align the
@@ -149,6 +149,7 @@ export const hearDub = async (
 		return {
 			downloaded: 0,
 			key,
+			missingSeconds: 0,
 			refinement: null,
 		};
 	}
@@ -163,6 +164,7 @@ export const hearDub = async (
 	return {
 		downloaded: audio.downloaded,
 		key,
+		missingSeconds: audio.missingSeconds,
 		refinement: retimeCues(cues, words, picture),
 	};
 };
