@@ -13,10 +13,10 @@ const segmentTimeoutMs = 45 * second;
 
 /**
  * The most a subtitle file may hold when it is served or heard against, rather
- * than only looked at before playback starts: animated signs make some 48 MB;
- * see `WithoutDrawings`.
+ * than only looked at before playback starts. Animated signs make some 73 MB
+ * once decompressed, from 33 kB sent; see `WithoutDrawings`.
  */
-export const largestSubtitleBytes = 64 * 1024 * 1024;
+export const largestSubtitleBytes = 128 * 1024 * 1024;
 
 /** How long a host may go without answering before the next candidate also starts. */
 const hedgeDelayMs = 1.5 * second;
