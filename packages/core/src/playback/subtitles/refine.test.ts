@@ -131,6 +131,68 @@ describe("retimeCues", () => {
 		expect(retimeCues(cues, new Dub(cues).words(7.2), picture)?.shifts).toEqual(picture);
 	});
 
+	test("opens on the dub's reworded sentence before the shared words", () => {
+		const cues = script.slice(0, 30);
+		cues[10] = {
+			end: 53.8,
+			start: 50,
+			text: "Talk to the guild treasurer.",
+		};
+		const spoken = [...cues];
+		spoken[10] = {
+			...defined(cues[10]),
+			text: "Before making that decision, talk to the guild treasurer.",
+		};
+
+		const picture = [
+			{
+				from: 0,
+				offset: 0,
+				rate: 0,
+			},
+		];
+
+		const refinement = retimeCues(cues, new Dub(spoken).words(0.25, 3.6), picture);
+
+		const anchor = defined(refinement).anchors.find((candidate) => candidate.start === 50);
+		expect(anchor?.movedStart).toBeCloseTo(50.1, 2);
+	});
+
+	test("leaves a cue on the picture when the shared words have no nearby speech onset", () => {
+		const cues = script.slice(0, 30);
+		cues[10] = {
+			end: 53,
+			start: 50,
+			text: "Talk to the guild treasurer.",
+		};
+		const spoken = [...cues];
+		spoken[10] = {
+			...defined(cues[10]),
+			start: 48.8,
+			text: "Before making that kind of decision even once, talk to the guild treasurer.",
+		};
+
+		const words = [
+			...new Dub(spoken.slice(0, 10)).words(0.25),
+			...new Dub(spoken.slice(10, 11)).words(0, 5),
+			...new Dub(spoken.slice(11)).words(0.25),
+		];
+
+		const picture = [
+			{
+				from: 0,
+				offset: 0,
+				rate: 0,
+			},
+		];
+
+		const refinement = retimeCues(cues, words, picture);
+
+		expect(defined(refinement).anchors.some((anchor) => anchor.start === 50)).toBe(false);
+
+		expect(refinement?.shifts).toEqual(picture);
+	});
+
 	test("matches words a recognizer misheard by a letter, as in a character's name", () => {
 		const cues = script.slice(0, 30).map((cue) => ({
 			...cue,
