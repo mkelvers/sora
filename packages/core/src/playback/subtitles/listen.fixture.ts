@@ -9,6 +9,7 @@ import type { ListeningDependencies } from "./listen";
 export class FakeEpisode {
 	/** How many lines the sub's track has, or `null` when it cannot be read. */
 	lines: number | null = 50;
+	hasDubDialogue = false;
 	/** Whether the sub also carries, listed first, a track of signs and songs whose kind is unclear. */
 	songs = false;
 	/** Whether the two encodes' playlists can be read to align their pictures. */
@@ -67,6 +68,7 @@ export class FakeEpisode {
 						url: "https://a.example/dub.m3u8",
 					},
 				],
+				hasDubDialogue: this.hasDubDialogue,
 				sub: [
 					{
 						format: "hls" as const,

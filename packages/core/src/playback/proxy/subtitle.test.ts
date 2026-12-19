@@ -632,6 +632,18 @@ Season 4</b>
 	expect(cleanWebVtt(content)).toBe(content);
 });
 
+test("cleanWebVtt preserves consecutive dialogue timestamps as in Ragna Crimson 22", () => {
+	const content = `WEBVTT
+
+00:05:35.420 --> 00:05:36.170
+C'mon!
+
+00:05:36.170 --> 00:05:37.130
+C'mon!`;
+
+	expect(cleanWebVtt(content)).toBe(content);
+});
+
 test("cleanWebVtt joins a cue shown again right as it ends into one", () => {
 	expect(
 		cleanWebVtt(`WEBVTT

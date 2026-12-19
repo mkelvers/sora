@@ -59,7 +59,7 @@ export interface ListeningDependencies {
  * `keepGoing` is asked now and then while the audio downloads whether to go
  * on; see {@link readAudio}. `signal` gives up on hearing it.
  *
- * @returns What identifies the pair of encodes (see {@link refinementKey}),
+ * @returns `null` if the dub supplies English dialogue. Otherwise, what identifies the pair of encodes (see {@link refinementKey}),
  *   where their lines go, `null` when the dub's speech does not match the
  *   sub's script or the sub has too few lines to tell, how many bytes of
  *   audio were downloaded, and how many seconds of sound the dub lacks.
@@ -96,8 +96,13 @@ export const hearDub = async (
 
 	// Resolving the streams, reading the subtitles and aligning the pictures
 	// take no signal, but each takes seconds; the signal is checked after each.
-	const { sub, dub } = await tools.subAndDub(request);
+	const { sub, dub, hasDubDialogue } = await tools.subAndDub(request);
 	options.signal?.throwIfAborted();
+
+	if (hasDubDialogue) {
+		return null;
+	}
+
 	const subVideo = sub?.find((video) => video.format === "hls");
 	const dubVideo = dub?.find((video) => video.format === "hls");
 

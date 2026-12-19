@@ -98,8 +98,7 @@ export class Resource {
 
 	/**
 	 * A subtitle or key, read whole. WebVTT subtitles are cleaned up (see
-	 * {@link cleanWebVtt}), retimed when the token asks for it, and paced so each
-	 * line stays up long enough to read.
+	 * {@link cleanWebVtt}), retimed and paced only when borrowed from another version.
 	 */
 	async small(signal: AbortSignal | undefined) {
 		/** The signature a WebVTT file starts with, after an optional byte order mark. */
@@ -130,10 +129,10 @@ export class Resource {
 			let body = cleaned;
 
 			if (target.shifts) {
-				body = retimeWebVtt(cleaned, target.shifts, stored?.refinement?.anchors ?? []);
+				body = paceWebVtt(retimeWebVtt(cleaned, target.shifts, stored?.refinement?.anchors ?? []));
 			}
 
-			return new Response(paceWebVtt(body), {
+			return new Response(body, {
 				headers: {
 					"Cache-Control": "private, max-age=3600",
 					"Content-Type": "text/vtt; charset=utf-8",

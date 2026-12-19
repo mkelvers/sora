@@ -98,10 +98,16 @@ export const cleanWebVtt = (content: string) => {
 		const key = `${timing.settings}\n${cleaned.plain}`;
 		const earlier = shown.get(key);
 
+		// Adjacent dialogue cues can share text while a second speaker changes.
+		// Only animated signs need the gaps between frames filled in.
+		let gap = 0;
+
+		if (cleaned.sign) {
+			gap = flickerGap;
+		}
+
 		const shownAgain =
-			earlier?.cue &&
-			timing.start <= earlier.cue.end + flickerGap &&
-			timing.end >= earlier.cue.start - flickerGap;
+			earlier?.cue && timing.start < earlier.cue.end + gap && timing.end > earlier.cue.start - gap;
 
 		if (earlier?.cue && shownAgain) {
 			earlier.cue.start = Math.min(earlier.cue.start, timing.start);

@@ -3,7 +3,7 @@ import http from "node:http";
 
 import { StreamTokenError } from "../../errors";
 import { readBounded } from "./hops";
-import { canFetchStream } from "./proxy";
+import { canFetchStream, createStreamToken, serveStream } from "./proxy";
 import { fetchTarget, readTarget } from "./upstream";
 import { StreamUpstreamError } from "./upstream-error";
 
@@ -59,6 +59,7 @@ class ThrottlingHost {
 	readonly #statuses: {
 		status: number;
 		retryAfter?: string;
+		body?: string;
 	}[];
 
 	#requests = 0;
@@ -67,6 +68,7 @@ class ThrottlingHost {
 		statuses: {
 			status: number;
 			retryAfter?: string;
+			body?: string;
 		}[],
 	) {
 		this.#statuses = statuses;
@@ -124,7 +126,7 @@ class ThrottlingHost {
 		}
 
 		if (answer?.status === 200) {
-			body = "#EXTM3U\n";
+			body = answer.body ?? "#EXTM3U\n";
 		}
 
 		return new Response(body, {
@@ -133,6 +135,25 @@ class ThrottlingHost {
 		});
 	}
 }
+
+test("serves a provider subtitle without extending its end time", async () => {
+	const body = "WEBVTT\n\n00:18:32.080 --> 00:18:32.500\nA brief subtitle.";
+	new ThrottlingHost([
+		{
+			body,
+			status: 200,
+		},
+	]).start();
+	const accountId = "account";
+	const token = createStreamToken("http://cdn.example.com/en.vtt", "subtitle", {}, { accountId });
+
+	const response = await serveStream(token, {
+		accountId,
+		range: null,
+	});
+
+	expect(await response.text()).toBe(body);
+});
 
 const playlist = {
 	accountId: "account",

@@ -250,6 +250,18 @@ describe("refineCues", () => {
 		expect(await first.outcome()).toBe("retimed");
 	});
 
+	test("moves past a dub with its own dialogue without saving a timing override", async () => {
+		hearDub.mockResolvedValueOnce(null);
+		await refineCues(unplayed, {
+			abortSignal: new AbortController().signal,
+			logger,
+		});
+		expect(await first.refinement()).toBeNull();
+		expect(await first.outcome()).toBe("unmatched");
+		await feedRefinements();
+		expect(await new DubEpisode(2).queued()).toHaveLength(1);
+	});
+
 	test("records a dub that does not speak the sub's script as unmatched", async () => {
 		hearDub.mockResolvedValueOnce(first.heard(null));
 
