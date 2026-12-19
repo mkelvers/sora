@@ -1,0 +1,1 @@
+ALTER TABLE "skip_detection" ADD COLUMN "no_ending" boolean DEFAULT false NOT NULL;

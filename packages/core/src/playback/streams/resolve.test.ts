@@ -577,6 +577,20 @@ describe("streams.resolve", () => {
 			expect(segments?.map((segment) => segment.kind)).toEqual(["ending"]);
 		});
 
+		test("gives no ending, not even the provider's, when the songs play over the story", async () => {
+			detections.set(videoKey(subUrl), {
+				checkedAt: new Date(),
+				detection: {
+					ending: "none",
+					opening: null,
+				},
+				songs: 3,
+			});
+
+			const segments = await subSkipSegments();
+			expect(segments?.map((segment) => segment.kind)).toEqual(["opening"]);
+		});
+
 		test("plays with the provider's segments when stored detections cannot be read", async () => {
 			const playback = await streams.resolve(request, options, {
 				...dependencies,

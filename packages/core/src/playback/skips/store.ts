@@ -14,13 +14,16 @@ export interface SongSpan {
 
 /**
  * What looking for an episode's theme songs in one video settled, per kind:
- * where the song plays, `"none"` when the opening song plays only late in
- * the video (over the story, or as its ending), so there is no opening to
- * skip, or `null` when nothing was settled and the provider's segment stands.
+ * where the song plays, `"none"` when the songs show there is nothing to skip,
+ * or `null` when nothing was settled and the provider's segment stands.
+ *
+ * There is no opening when its song plays only late in the video (over the
+ * story, or as its ending), and no ending when an ending song plays over the
+ * story early on.
  */
 export interface SkipDetection {
 	opening: SongSpan | "none" | null;
-	ending: SongSpan | null;
+	ending: SongSpan | "none" | null;
 }
 
 /** A stored {@link SkipDetection}, with what decides when to look again. */
@@ -85,7 +88,7 @@ export const loadDetections = async (keys: string[]) => {
 	// Spans are stored as 4-byte floats, so they are read back to the tenth of a
 	// second they were stored at.
 	for (const row of rows) {
-		let ending: SongSpan | null = null;
+		let ending: SongSpan | "none" | null = null;
 		let opening: SongSpan | "none" | null = null;
 
 		if (row.endingStart !== null && row.endingEnd !== null) {
@@ -106,6 +109,10 @@ export const loadDetections = async (keys: string[]) => {
 			opening = "none";
 		}
 
+		if (row.noEnding) {
+			ending = "none";
+		}
+
 		found.set(row.key, {
 			checkedAt: row.checkedAt,
 			detection: {
@@ -121,7 +128,12 @@ export const loadDetections = async (keys: string[]) => {
 
 /** Stores what looking for a video's theme songs settled. */
 export const saveDetection = async (key: string, detection: SkipDetection, songs: number) => {
+	let ending: SongSpan | null = null;
 	let opening: SongSpan | null = null;
+
+	if (detection.ending !== "none") {
+		({ ending } = detection);
+	}
 
 	if (detection.opening !== "none") {
 		({ opening } = detection);
@@ -129,8 +141,9 @@ export const saveDetection = async (key: string, detection: SkipDetection, songs
 
 	const row = {
 		checkedAt: new Date(),
-		endingEnd: detection.ending?.end ?? null,
-		endingStart: detection.ending?.start ?? null,
+		endingEnd: ending?.end ?? null,
+		endingStart: ending?.start ?? null,
+		noEnding: detection.ending === "none",
 		noOpening: detection.opening === "none",
 		openingEnd: opening?.end ?? null,
 		openingStart: opening?.start ?? null,
