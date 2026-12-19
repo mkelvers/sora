@@ -313,11 +313,6 @@ export const skipDetection = pgTable("skip_detection", {
 	/** A hash of the video's playlist path; see `videoKey`. */
 	key: text("key").primaryKey(),
 	/**
-	 * An ending song plays over the story in the first half of the video, so
-	 * its songs do not tell where credits are and there is no ending to skip.
-	 */
-	noEnding: boolean("no_ending").notNull().default(false),
-	/**
 	 * The opening song plays only late in the video, over the story or as its
 	 * ending, so there is no opening to skip.
 	 */

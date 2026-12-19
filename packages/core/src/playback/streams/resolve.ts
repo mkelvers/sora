@@ -248,8 +248,13 @@ export const fitToVideo = (segments: SkipSegment[], duration: number | null) => 
 /**
  * A version's segments with what looking for its theme songs in its own
  * audio settled (see `findSongs`): a song found replaces the
- * provider's segment of its kind, a kind settled as `"none"` leaves no segment,
- * and a kind nothing was settled for keeps the provider's.
+ * provider's segment of its kind, an opening song that plays only late in the
+ * video leaves no opening, and a kind nothing was settled for keeps the
+ * provider's segment.
+ *
+ * An ending song that plays elsewhere than the provider's ending does not
+ * replace it: a finale plays its ending songs over the story too, away from
+ * the credits. An opening song does, since providers mark story as the opening.
  */
 export const withDetection = (
 	segments: SkipSegment[],
@@ -260,12 +265,19 @@ export const withDetection = (
 	return kinds
 		.flatMap((kind): SkipSegment[] => {
 			const found = detection?.[kind];
+			const provided = segments.filter((segment) => segment.kind === kind);
 
 			if (found === "none") {
 				return [];
 			}
 
-			if (found) {
+			const elsewhere =
+				kind === "ending" &&
+				found &&
+				provided.length > 0 &&
+				!provided.some((segment) => segment.start < found.end && found.start < segment.end);
+
+			if (found && !elsewhere) {
 				return [
 					{
 						end: found.end,
@@ -275,7 +287,7 @@ export const withDetection = (
 				];
 			}
 
-			return segments.filter((segment) => segment.kind === kind);
+			return provided;
 		})
 		.toSorted((left, right) => left.start - right.start);
 };

@@ -88,35 +88,22 @@ describe("judgeSongs", () => {
 		});
 	});
 
-	test("gives no ending when an ending song plays whole in the first half, over the story", () => {
-		// 86 EIGHTY-SIX Part 2 episode 12: the finale plays both its endings and the opening over the story.
+	test("passes over an ending song that is over in the first half, where it plays over the story", () => {
+		// 86 EIGHTY-SIX Part 2 episode 12 plays one ending song at 8:57 and another at 19:29.
 		expect(
-			judgeSongs(
-				[
-					found("ending", 536.9, 623.8, 0.94),
-					found("opening", 1069.4, 1157.8, 0.98),
-					found("ending", 1169.3, 1413.8, 0.93),
-				],
-				1420,
-			),
+			judgeSongs([found("ending", 534.6, 623.8, 1), found("ending", 1169.3, 1414, 0.99)], 1420)
+				.ending,
 		).toEqual({
-			ending: "none",
-			opening: "none",
+			end: 1414,
+			start: 1169.3,
 		});
+
+		expect(judgeSongs([found("ending", 534.6, 623.8)], 1420).ending).toBeNull();
 	});
 
 	test("keeps an ending with much of the episode after it", () => {
 		// 86 EIGHTY-SIX episode 10: the credits roll at 15:10, with a third of the episode to go.
-		expect(
-			judgeSongs(
-				[
-					found("opening", 134.1, 223.7),
-					found("ending", 910.3, 998.1),
-					found("ending", 1293.4, 1355.8, 0.73),
-				],
-				1420,
-			).ending,
-		).toEqual({
+		expect(judgeSongs([found("ending", 910.3, 998.1)], 1420).ending).toEqual({
 			end: 998.1,
 			start: 910.3,
 		});
@@ -126,15 +113,6 @@ describe("judgeSongs", () => {
 		expect(judgeSongs([found("ending", 80, 170)], 180).ending).toEqual({
 			end: 170,
 			start: 80,
-		});
-	});
-
-	test("ignores a snippet of an ending song in the first half", () => {
-		expect(
-			judgeSongs([found("ending", 400, 450, 0.55), found("ending", 1311, 1400)], 1430).ending,
-		).toEqual({
-			end: 1400,
-			start: 1311,
 		});
 	});
 });

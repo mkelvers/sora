@@ -139,10 +139,8 @@ class Stretches {
  * - An opening song that plays only late in the episode is no opening to
  *   skip. With no ending song, it is the ending, as first episodes often close
  *   on their opening.
- * - An episode that plays a whole ending song in its first half uses its songs
- *   over the story, as finales do, so no song in it tells where credits are and
- *   there is no ending to skip. Real credits can roll with a third of the
- *   episode to go, so only the first half counts.
+ * - An ending song over in the first half plays over the story, as finales do.
+ *   Real credits can roll with a third of the episode to go.
  */
 export const judgeSongs = (found: FoundSong[], length: number): SkipDetection => {
 	const whole = found
@@ -161,8 +159,7 @@ export const judgeSongs = (found: FoundSong[], length: number): SkipDetection =>
 		);
 
 	const late = openings.find((song) => song.start > lateOpening * length);
-	const endings = whole.filter((song) => song.kind === "ending");
-	const overStory = endings.some((song) => song.end <= length / 2);
+	const ending = whole.find((song) => song.kind === "ending" && song.end > length / 2);
 
 	const span = (song: FoundSong | undefined) => {
 		if (song) {
@@ -175,21 +172,17 @@ export const judgeSongs = (found: FoundSong[], length: number): SkipDetection =>
 		return null;
 	};
 
-	const detection: SkipDetection = {
-		ending: span(endings[0]),
-		opening: span(opening),
+	if (opening || !late) {
+		return {
+			ending: span(ending),
+			opening: span(opening),
+		};
+	}
+
+	return {
+		ending: span(ending ?? late),
+		opening: "none",
 	};
-
-	if (!opening && late) {
-		detection.ending ??= span(late);
-		detection.opening = "none";
-	}
-
-	if (overStory) {
-		detection.ending = "none";
-	}
-
-	return detection;
 };
 
 /** Seconds read at the start of a video, where nearly every opening ends. */
