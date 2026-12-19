@@ -62,6 +62,20 @@ describe("hearDub", () => {
 		seriesId: "series",
 	};
 
+	test("skips downloading and transcribing when the dub already has dialogue", async () => {
+		const episode = new FakeEpisode();
+		episode.hasDubDialogue = true;
+
+		const heard = await hearDub(
+			request,
+			{ keepGoing: () => Promise.resolve(true) },
+			episode.dependencies,
+		);
+
+		expect(episode.downloaded).toBe(false);
+		expect(heard).toBeNull();
+	});
+
 	test("fails without downloading the audio when a playlist cannot be read to align the pictures", async () => {
 		const episode = new FakeEpisode();
 		episode.playlistsReadable = false;
@@ -89,8 +103,8 @@ describe("hearDub", () => {
 			episode.dependencies,
 		);
 
-		expect(heard.downloaded).toBe(1000);
-		expect(heard.refinement).not.toBeNull();
+		expect(heard?.downloaded).toBe(1000);
+		expect(heard?.refinement).not.toBeNull();
 	});
 
 	test("matches the dialogue, not a track of signs and songs listed before it", async () => {
@@ -106,7 +120,7 @@ describe("hearDub", () => {
 		);
 
 		// Every line of the dialogue is said, and no lyric is.
-		expect(heard.refinement?.anchors).toHaveLength(50);
+		expect(heard?.refinement?.anchors).toHaveLength(50);
 	});
 
 	test("hands whisper.cpp the signal that gives up on hearing", async () => {
@@ -153,8 +167,8 @@ describe("hearDub", () => {
 			episode.dependencies,
 		);
 
-		expect(heard.downloaded).toBe(0);
-		expect(heard.refinement).toBeNull();
+		expect(heard?.downloaded).toBe(0);
+		expect(heard?.refinement).toBeNull();
 		expect(episode.downloaded).toBe(false);
 	});
 });

@@ -8,8 +8,8 @@ import { nextTranscription, streaming } from "./sql/backlog.generated";
  * What listening to a dub episode came to:
  *
  * - `retimed`: its lines were matched to what the dub says.
- * - `unmatched`: the dub does not speak the sub's script, or the sub has too
- *   few lines to tell.
+ * - `unmatched`: no timing was made. The dub already has dialogue, the scripts
+ *   differ, or the sub has too few lines.
  * - `failed`: it could not be streamed or heard; it is tried again later.
  */
 export type TranscriptionOutcome = "retimed" | "unmatched" | "failed";

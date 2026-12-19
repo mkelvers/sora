@@ -32,8 +32,7 @@ export class Menu {
 	ordered(audio: "sub" | "dub") {
 		/**
 		 * Each kind's place in a subtitle menu, by how much of what is said it
-		 * carries. A dub's own captions write down its speech, while its dialogue is
-		 * the sub's translation moved onto its timeline, so they come first on a dub.
+		 * carries. A dub's own captions write down its speech, so they come first on a dub.
 		 * A track AI made comes after those a person wrote of what is said: on a
 		 * dub it transcribes the speech with mistakes, on a sub it is a machine
 		 * translation. Signs carry no speech. An unclear kind counts as dialogue.

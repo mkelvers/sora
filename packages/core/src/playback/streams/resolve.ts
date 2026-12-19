@@ -44,8 +44,6 @@ import type { SubtitleKind } from "./subtitle-kind";
 import { recordSubtitleLanguages, subtitleLanguagesOf } from "./subtitle-languages";
 import { readTracks } from "./subtitle-tracks";
 import type { ReadTrack } from "./subtitle-tracks";
-import { timedTo } from "./track-timing";
-import type { Timeline } from "./track-timing";
 
 /** Everything a player needs to play an episode, in every version it has. */
 export interface Playback {
@@ -296,12 +294,6 @@ interface ServedTrack extends TrackEntry {
 	refinement?: string;
 }
 
-/** What a version was resolved from, as far as placing its subtitles goes. */
-interface ResolvedTracks {
-	videos: ProviderVideo[];
-	tracks: Map<string, ReadTrack>;
-}
-
 /**
  * Resolving an episode's versions for one account: the token URLs it signs,
  * how long each version may take, and what it reads and asks.
@@ -312,6 +304,13 @@ class Resolution {
 	readonly #deadlineMs: number;
 	readonly #dependencies: PlaybackDependencies;
 
+	/** Captions and transcripts carry speech too. A signs-only dub still needs dialogue. */
+	static hasDubDialogue(version: PlaybackMedia | null | undefined) {
+		return (
+			version?.subtitles.some((track) => isServedSubtitle(track) && track.kind !== "signs") ?? false
+		);
+	}
+
 	/** Every subtitle track of some videos, each with its video. */
 	static #entries(videos: ProviderVideo[]): TrackEntry[] {
 		return videos.flatMap((video) =>
@@ -320,11 +319,6 @@ class Resolution {
 				video,
 			})),
 		);
-	}
-
-	/** Whether two tracks are in the same language; see {@link LanguageTag.is}. */
-	static #sameLanguage(left: TrackEntry, right: TrackEntry) {
-		return new LanguageTag(left.track.language).is(right.track.language);
 	}
 
 	/**
@@ -408,74 +402,54 @@ class Resolution {
 		);
 	}
 
-	/**
-	 * Places the subtitles of the dub, and of a sub with tracks resolved with it,
-	 * on both (see {@link Resolution.#placeSubtitles}), and, when there is such a
-	 * sub, gives the dub its opening and ending on its own timeline (see
-	 * {@link Resolution.#dubSkips}).
-	 */
+	/** Only missing languages borrow dialogue. The provider owns the timing of its own tracks. */
 	async fitDub(results: VersionResult[], request: PlaybackRequest) {
 		const sub = results.find(
 			(result) => result.version?.audio === "sub" && !result.version.hardsub,
 		);
 
 		const dub = results.find((result) => result.version?.audio === "dub");
-		const dubbed = dub?.version;
-		const videos = dub?.videos;
-		const tracks = dub?.tracks;
-		const unresolved = !dubbed || !videos || !tracks;
 
-		if (unresolved) {
+		if (!sub?.version || !sub.videos) {
 			return;
 		}
 
-		// A sub with burned-in subtitles, or none, has nothing to retime, but
-		// the dub keeps its own signs and captions.
-		let shifts: TimelineShift[] | null = null;
+		if (!dub?.version || !dub.videos) {
+			return;
+		}
+
+		let shifts: TimelineShift[] | undefined;
 		let refinement: string | undefined;
 
-		if (sub?.version && sub.videos) {
-			const refined = await this.#storedRefinement(sub.videos, videos, request);
-			shifts = refined?.refinement?.shifts ?? null;
-
-			if (!shifts) {
-				// A playlist that cannot be read leaves the sub's subtitles where they are.
-				const aligned = await attempt(
-					timelineShifts(sub.videos, videos, this.#dependencies),
-					StreamUpstreamError,
-				);
-
-				shifts = aligned.data;
-			}
-
-			if (refined?.refinement) {
-				refinement = refined.key;
-			}
-
-			if (shifts) {
-				dubbed.skip_segments = Resolution.#dubSkips(
-					sub.version.skip_segments,
-					dubbed.skip_segments,
-					shifts,
-				);
-			}
+		if (!Resolution.hasDubDialogue(dub.version)) {
+			const stored = await this.#storedRefinement(sub.videos, dub.videos, request);
+			shifts = stored?.shifts;
+			refinement = stored?.key;
 		}
 
-		const placed = this.#placeSubtitles(
-			sub,
-			{
-				tracks,
-				videos,
-			},
+		if (!shifts) {
+			const aligned = await attempt(
+				timelineShifts(sub.videos, dub.videos, this.#dependencies),
+				StreamUpstreamError,
+			);
+
+			if (!aligned.data) {
+				return;
+			}
+
+			shifts = aligned.data;
+		}
+
+		dub.version.skip_segments = Resolution.#dubSkips(
+			sub.version.skip_segments,
+			dub.version.skip_segments,
 			shifts,
-			refinement,
 		);
 
-		dubbed.subtitles = placed.dub;
-
-		if (sub?.version && placed.sub) {
-			sub.version.subtitles = placed.sub;
-		}
+		const onDub = this.#borrow(sub, dub.version, shifts, refinement);
+		const onSub = this.#borrow(dub, sub.version, invertShifts(shifts));
+		dub.version.subtitles = new Menu([...dub.version.subtitles, ...onDub]).ordered("dub");
+		sub.version.subtitles = new Menu([...sub.version.subtitles, ...onSub]).ordered("sub");
 	}
 
 	/**
@@ -586,34 +560,39 @@ class Resolution {
 		}
 	}
 
-	/**
-	 * Whether a sub's English subtitles can be fetched, so it is watchable. Tracks
-	 * fall back to the video's host, which often carries them when theirs is
-	 * unreachable. A sub without English tracks has them burned in, so passes.
-	 */
-	async #subtitlesLoad(videos: ProviderVideo[]) {
-		const english = videos.flatMap((video) =>
-			video.subtitles.filter(isServedSubtitle).map((track) => ({
-				track,
-				video,
-			})),
-		);
+	/** A file too large to inspect before playback may still be served by the proxy. */
+	async #availableTracks(videos: ProviderVideo[]) {
+		const tracks = await readTracks(videos, this.#dependencies.readSubtitle);
 
-		if (english.length === 0) {
-			return true;
-		}
+		await Promise.all(
+			Resolution.#entries(videos).map(async ({ track, video }) => {
+				const cues = tracks.get(track.url)?.cues;
 
-		const loads = await Promise.all(
-			english.map(({ track, video }) =>
-				this.#dependencies.canFetchStream(
+				if (cues) {
+					if (cues.length === 0) {
+						tracks.delete(track.url);
+					}
+
+					return;
+				}
+
+				if (!isServedSubtitle(track)) {
+					return;
+				}
+
+				const available = await this.#dependencies.canFetchStream(
 					track.url,
 					video.headers,
 					mirrorsFor(track.url, video.url),
-				),
-			),
+				);
+
+				if (!available) {
+					tracks.delete(track.url);
+				}
+			}),
 		);
 
-		return loads.includes(true);
+		return tracks;
 	}
 
 	/** A version's sources and subtitles, as `tokenUrl` signs their URLs. */
@@ -672,7 +651,7 @@ class Resolution {
 		const languages = served.map(({ track }) => track.language);
 
 		for (const { track, video, shifts, refinement } of served) {
-			if (subtitles.has(track.url)) {
+			if (subtitles.has(track.url) || !tracks.has(track.url)) {
 				continue;
 			}
 
@@ -844,31 +823,30 @@ class Resolution {
 				return null;
 			}
 
-			let subtitlesLoad = Promise.resolve(true);
+			const tracks = await this.#availableTracks(stream.videos);
+			const media = this.#media(stream.videos, versionUrl, tracks);
 
-			if (language === "sub") {
-				subtitlesLoad = this.#subtitlesLoad(stream.videos);
-			}
+			// A sub with no listed English track has burned-in dialogue. One with
+			// broken files needs another provider.
+			const missingEnglish =
+				language === "sub" &&
+				stream.videos.some((video) => video.subtitles.some(isServedSubtitle)) &&
+				!media.subtitles.some(isServedSubtitle);
 
-			const [loads, tracks] = await Promise.all([
-				subtitlesLoad,
-				readTracks(stream.videos, dependencies.readSubtitle),
-			]);
-
-			if (!loads) {
+			if (missingEnglish) {
 				fail(provider, "English subtitles cannot be fetched");
 
 				return null;
 			}
 
-			const media = this.#media(stream.videos, versionUrl, tracks);
-
-			// A dub's dialogue tracks are often the sub's, timed to the sub's
-			// encode; streams.resolve places them once both are resolved.
 			let subtitles: PlaybackSubtitle[] = [];
 
 			if (language === "sub") {
 				subtitles = new Menu(media.subtitles).ordered(language);
+			} else if (language === "dub") {
+				subtitles = new Menu(media.subtitles.filter((track) => track.format === "vtt")).ordered(
+					language,
+				);
 			}
 
 			const version = {
@@ -970,165 +948,49 @@ class Resolution {
 			await attempt(this.#dependencies.forgetTranscription(request));
 		}
 
+		if (!stored?.refinement) {
+			return null;
+		}
+
 		return {
 			key,
-			refinement: stored?.refinement ?? null,
+			shifts: stored.refinement.shifts,
 		};
 	}
 
-	/**
-	 * The dub's subtitles, and the sub's when it was resolved, from every track
-	 * either carries.
-	 *
-	 * The dub's signs, captions and AI transcripts are its own, timed to it. Each
-	 * of its dialogue tracks was timed to one of the two encodes, which the
-	 * lines it shares with the sub's track in its language tell (see
-	 * {@link timedTo}). A track without such a partner takes what the others
-	 * told, since one provider's dub comes from one release. Encodes that line
-	 * up as they are fit either timing. A track nothing tells about is left out.
-	 *
-	 * A track is served on the other version moved by `shifts`, and only when
-	 * they are known; onto the dub, `refinement` also moves its lines to where
-	 * the dub says them. On the dub, its own dialogue in a language comes before
-	 * the sub's moved onto it, and a copy of the sub's is left to the sub's. The
-	 * sub gains the dub's dialogue in each language it has none in.
-	 */
-	#placeSubtitles(
-		sub: Partial<ResolvedTracks> | undefined,
-		dub: ResolvedTracks,
-		shifts: TimelineShift[] | null,
-		refinement: string | undefined,
+	/** Tracks only the other version has, moved onto this one's timeline. */
+	#borrow(
+		source: VersionResult,
+		target: PlaybackMedia,
+		shifts: TimelineShift[],
+		refinement?: string,
 	) {
-		/** How far apart encodes may be throughout and still line up as they are, in seconds. */
-		const lineUp = 0.1;
+		const { videos, tracks } = source;
 
-		const read = new Map([...(sub?.tracks ?? []), ...dub.tracks]);
-		const subEntries = Resolution.#entries(sub?.videos ?? []);
-		const shared = new Set(subEntries.map(({ track }) => track.url));
-
-		/** Whether a person wrote down what is said in the track. */
-		const says = ({ track }: TrackEntry) => {
-			const kind = read.get(track.url)?.kind ?? null;
-
-			return !isGeneratedSubtitle(track.label) && (kind === "dialogue" || kind === null);
-		};
-
-		const subDialogue = subEntries.filter(says);
-
-		const lacks = (entry: TrackEntry) =>
-			!subDialogue.some((other) => Resolution.#sameLanguage(entry, other));
-
-		// A track the sub carries too is the sub's, timed to it.
-		const dubEntries = Resolution.#entries(dub.videos).filter(
-			({ track }) => !shared.has(track.url),
-		);
-
-		// Only WebVTT can be moved or checked; signs and captions are timed to the dub.
-		const own = dubEntries.filter((entry) => entry.track.format === "vtt" && !says(entry));
-
-		const dialogue = dubEntries.filter((entry) => entry.track.format === "vtt" && says(entry));
-
-		const told = dialogue.map((entry) => {
-			const cues = read.get(entry.track.url)?.cues;
-
-			const partner = subDialogue
-				.filter((other) => Resolution.#sameLanguage(entry, other))
-				.toSorted(
-					(left, right) =>
-						Number(right.track.label === entry.track.label) -
-						Number(left.track.label === entry.track.label),
-				)
-				.map((other) => read.get(other.track.url)?.cues)
-				.find(Boolean);
-
-			if (!cues || !partner) {
-				return null;
-			}
-
-			return timedTo(cues, partner, shifts);
-		});
-
-		const decided = new Set(told.filter((timeline) => timeline !== null));
-		const [only] = decided;
-
-		// Encodes that drift apart do not line up throughout, however close they start.
-		const linedUp =
-			shifts?.every(({ offset, rate }) => rate === 0 && Math.abs(offset) < lineUp) ?? false;
-
-		let untold: Timeline | null = null;
-
-		if (decided.size === 1 && only) {
-			untold = only;
-		} else if (linedUp) {
-			untold = "sub";
+		if (!videos || !tracks) {
+			return [];
 		}
 
-		const placed = dialogue.flatMap((entry, index) => {
-			const timeline = told[index] ?? untold;
-
-			if (!timeline) {
-				return [];
+		const missing = Resolution.#entries(videos).filter(({ track }) => {
+			if (track.format !== "vtt" || tracks.get(track.url)?.kind === "signs") {
+				return false;
 			}
 
-			return [
-				{
-					...entry,
-					timeline,
-				},
-			];
+			const language = new LanguageTag(track.language);
+
+			return !target.subtitles.some(
+				(other) => other.kind !== "signs" && language.is(other.language),
+			);
 		});
 
-		const dubTimed = placed.filter(({ timeline }) => timeline === "dub");
-		const subTimed = placed.filter(({ timeline }) => timeline === "sub");
-
-		// The dub's own tracks go first, so one wins over a moved track the menu
-		// ranks the same, such as the sub's own `English (AI)`.
-		const onDub: ServedTrack[] = [...own, ...dubTimed];
-
-		if (shifts) {
-			const moved = (entry: TrackEntry): ServedTrack => ({
+		return this.#subtitles(
+			missing.map((entry) => ({
 				...entry,
 				refinement,
 				shifts,
-			});
-
-			const replaced = (entry: TrackEntry) =>
-				says(entry) && dubTimed.some((other) => Resolution.#sameLanguage(entry, other));
-
-			onDub.push(
-				...subEntries
-					.filter((entry) => entry.track.format === "vtt" && !replaced(entry))
-					.map(moved),
-				...subTimed.filter(lacks).map(moved),
-			);
-		}
-
-		const dubMenu = new Menu(this.#subtitles(onDub, read)).ordered("dub");
-
-		if (!sub) {
-			return {
-				dub: dubMenu,
-				sub: null,
-			};
-		}
-
-		const onSub: ServedTrack[] = [...subEntries, ...subTimed.filter(lacks)];
-
-		if (shifts) {
-			const back = invertShifts(shifts);
-
-			onSub.push(
-				...dubTimed.filter(lacks).map((entry) => ({
-					...entry,
-					shifts: back,
-				})),
-			);
-		}
-
-		return {
-			dub: dubMenu,
-			sub: new Menu(this.#subtitles(onSub, read)).ordered("sub"),
-		};
+			})),
+			tracks,
+		);
 	}
 }
 
@@ -1180,7 +1042,7 @@ export const streams = {
 	 * stream right now is left out. A sub keeps every subtitle track its
 	 * provider has, and always has English ones: a provider with English tracks
 	 * is preferred, and otherwise the first whose English subtitles are burned in
-	 * is served, marked `hardsub`. Sub and dub also share their tracks, each
+	 * is served, marked `hardsub`. Sub and dub also share missing languages, each
 	 * moved onto the other's timeline where that is known; see
 	 * `Resolution.#placeSubtitles`.
 	 *
@@ -1335,8 +1197,11 @@ export const subAndDub = async (
 	const resolution = new Resolution(() => "", "", playbackDeadlineMs, dependencies);
 	const results = await resolution.versions(parsed);
 
+	const dub = results.find((result) => result.version?.audio === "dub");
+
 	return {
-		dub: results.find((result) => result.version?.audio === "dub")?.videos ?? null,
+		dub: dub?.videos ?? null,
+		hasDubDialogue: Resolution.hasDubDialogue(dub?.version),
 		sub:
 			results.find((result) => result.version?.audio === "sub" && !result.version.hardsub)
 				?.videos ?? null,

@@ -95,6 +95,14 @@ export const refineCues = async (
 		return;
 	}
 
+	if (!heard) {
+		// Mark the episode done without overwriting any earlier fallback timing.
+		await backlog.record(request, "unmatched");
+		logger.info(`${episode}: the dub already has English dialogue`);
+
+		return;
+	}
+
 	if (heard.missingSeconds > 0) {
 		logger.info(`${episode}: the dub lacks ${heard.missingSeconds.toFixed(1)} s of sound`);
 	}
