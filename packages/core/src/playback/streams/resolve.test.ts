@@ -582,6 +582,51 @@ describe("streams.resolve", () => {
 			expect(segments?.map((segment) => segment.kind)).toEqual(["ending"]);
 		});
 
+		test("keeps the provider's ending when the ending song plays elsewhere", async () => {
+			// 86 EIGHTY-SIX Part 2 episode 12: an ending song plays over the story long before the credits.
+			detections.set(videoKey(subUrl), {
+				checkedAt: new Date(),
+				detection: {
+					ending: {
+						end: 623.7,
+						start: 534.5,
+					},
+					opening: "none",
+				},
+				songs: 3,
+			});
+
+			expect(await subSkipSegments()).toEqual([
+				{
+					end: 1448,
+					kind: "ending",
+					start: 1351,
+				},
+			]);
+		});
+
+		test("takes the ending song over the provider's ending it overlaps", async () => {
+			detections.set(videoKey(subUrl), {
+				checkedAt: new Date(),
+				detection: {
+					ending: {
+						end: 1440.3,
+						start: 1339.1,
+					},
+					opening: "none",
+				},
+				songs: 3,
+			});
+
+			expect(await subSkipSegments()).toEqual([
+				{
+					end: 1440.3,
+					kind: "ending",
+					start: 1339.1,
+				},
+			]);
+		});
+
 		test("plays with the provider's segments when stored detections cannot be read", async () => {
 			const playback = await streams.resolve(request, options, {
 				...dependencies,

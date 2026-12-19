@@ -87,4 +87,32 @@ describe("judgeSongs", () => {
 			start: 1287,
 		});
 	});
+
+	test("passes over an ending song that is over in the first half, where it plays over the story", () => {
+		// 86 EIGHTY-SIX Part 2 episode 12 plays one ending song at 8:57 and another at 19:29.
+		expect(
+			judgeSongs([found("ending", 534.6, 623.8, 1), found("ending", 1169.3, 1414, 0.99)], 1420)
+				.ending,
+		).toEqual({
+			end: 1414,
+			start: 1169.3,
+		});
+
+		expect(judgeSongs([found("ending", 534.6, 623.8)], 1420).ending).toBeNull();
+	});
+
+	test("keeps an ending with much of the episode after it", () => {
+		// 86 EIGHTY-SIX episode 10: the credits roll at 15:10, with a third of the episode to go.
+		expect(judgeSongs([found("ending", 910.3, 998.1)], 1420).ending).toEqual({
+			end: 998.1,
+			start: 910.3,
+		});
+	});
+
+	test("keeps an ending that takes up most of a short episode", () => {
+		expect(judgeSongs([found("ending", 80, 170)], 180).ending).toEqual({
+			end: 170,
+			start: 80,
+		});
+	});
 });

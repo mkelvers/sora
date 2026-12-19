@@ -139,6 +139,8 @@ class Stretches {
  * - An opening song that plays only late in the episode is no opening to
  *   skip. With no ending song, it is the ending, as first episodes often close
  *   on their opening.
+ * - An ending song over in the first half plays over the story, as finales do.
+ *   Real credits can roll with a third of the episode to go.
  */
 export const judgeSongs = (found: FoundSong[], length: number): SkipDetection => {
 	const whole = found
@@ -157,7 +159,7 @@ export const judgeSongs = (found: FoundSong[], length: number): SkipDetection =>
 		);
 
 	const late = openings.find((song) => song.start > lateOpening * length);
-	const ending = whole.find((song) => song.kind === "ending");
+	const ending = whole.find((song) => song.kind === "ending" && song.end > length / 2);
 
 	const span = (song: FoundSong | undefined) => {
 		if (song) {
