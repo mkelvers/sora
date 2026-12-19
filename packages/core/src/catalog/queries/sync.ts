@@ -1,16 +1,16 @@
 import { attempt, hour, minute } from "@sora/shared";
-import { and, inArray, notInArray, sql } from "drizzle-orm";
-import type { SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 import { anilist } from "../../anilist/client";
 import { SearchIndexPageDocument } from "../../anilist/graphql.generated";
 import type { MediaSort, SearchIndexPageQuery } from "../../anilist/graphql.generated";
 import { zSearchIndexPageQuery } from "../../anilist/validation.generated";
-import { db } from "../../database/client";
-import { animeSearch, animeSearchTag, fullSync } from "../../database/schema/catalog";
+import { db, sqlConnection } from "../../database/client";
+import { animeSearch, fullSync } from "../../database/schema/catalog";
 import { UpstreamUnavailableError } from "../../errors";
 import { IndexedEntry } from "./indexed-entry";
 import type { IndexedMedia } from "./indexed-entry";
+import { storeTags } from "./sql/tags.generated";
 
 /** The search index's row in `catalog_sync`. */
 export const catalogName = "anime_search";
@@ -213,45 +213,15 @@ export class Sync {
 				});
 
 			this.#stored += rows.length;
+
+			await storeTags.run(
+				{
+					anilistIds: JSON.stringify(rows.map((row) => row.anilistId)),
+					tags: JSON.stringify(media.flatMap((entry) => new IndexedEntry(entry).tags)),
+				},
+				sqlConnection,
+			);
 		}
-
-		const anilistIds = rows.map((row) => row.anilistId);
-		const tags = media.flatMap((entry) => new IndexedEntry(entry).tags);
-
-		if (anilistIds.length === 0) {
-			return rows;
-		}
-
-		const kept = tags.map((tag) => `${tag.anilistId}:${tag.tag}`);
-
-		await db.transaction(async (tx) => {
-			let gone: SQL | undefined;
-
-			if (kept.length > 0) {
-				gone = notInArray(sql`${animeSearchTag.anilistId} || ':' || ${animeSearchTag.tag}`, kept);
-			}
-
-			await tx
-				.delete(animeSearchTag)
-				.where(and(inArray(animeSearchTag.anilistId, anilistIds), gone));
-
-			if (tags.length === 0) {
-				return;
-			}
-
-			await tx
-				.insert(animeSearchTag)
-				.values(tags)
-				.onConflictDoUpdate({
-					set: {
-						adult: sql`excluded.adult`,
-						rank: sql`excluded.rank`,
-						spoiler: sql`excluded.spoiler`,
-					},
-					setWhere: sql`(${animeSearchTag.rank}, ${animeSearchTag.spoiler}, ${animeSearchTag.adult}) is distinct from (excluded.rank, excluded.spoiler, excluded.adult)`,
-					target: [animeSearchTag.anilistId, animeSearchTag.tag],
-				});
-		});
 
 		return rows;
 	}
