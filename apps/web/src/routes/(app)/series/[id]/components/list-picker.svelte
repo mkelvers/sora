@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Button from "$lib/components/ui/button.svelte";
 	import Dialog from "$lib/components/ui/dialog.svelte";
-	import Input from "$lib/components/ui/input.svelte";
 	import Tooltip from "$lib/components/ui/tooltip.svelte";
 	import { getLibrary } from "$routes/(app)/library.svelte";
+	import NameForm from "$routes/(app)/watchlist/components/name-form.svelte";
 	import * as commands from "$routes/(app)/watchlist/lists.remote";
 	import type { List, Series } from "@sora/sdk";
 	import { attempt } from "@sora/shared";
@@ -24,14 +24,10 @@
 
 	let open = $state(false);
 	let naming = $state(false);
-	let name = $state("");
-	let problem = $state("");
 	let creating = $state(false);
 
 	const start = () => {
 		naming = lists.length === 0;
-		name = "";
-		problem = "";
 		open = true;
 	};
 
@@ -43,8 +39,6 @@
 		}
 
 		naming = false;
-		name = "";
-		problem = "";
 	};
 
 	const added = (title: string, list: string, listed: boolean) => {
@@ -114,31 +108,15 @@
 		};
 	};
 
-	const create = async (event: SubmitEvent) => {
-		event.preventDefault();
+	const create = async (name: string) => {
 		const { id, title } = series;
 		const listed = library.status.has(id);
-		const chosen = name.trim();
-
-		if (!chosen) {
-			problem = "Give your list a name.";
-
-			return;
-		}
-
-		if (lists.some((list) => list.name.toLowerCase() === chosen.toLowerCase())) {
-			problem = `You already have a list called ${chosen}.`;
-
-			return;
-		}
-
-		problem = "";
 		creating = true;
 		notice.current = null;
 
 		const { error } = await attempt(
 			commands.create({
-				name: chosen,
+				name,
 				seriesId: id,
 			}),
 		);
@@ -148,7 +126,7 @@
 
 		if (error) {
 			notice.current = {
-				message: `Couldn't create ${chosen}. Try again.`,
+				message: `Couldn't create ${name}. Try again.`,
 				tone: "error",
 			};
 
@@ -156,7 +134,7 @@
 		}
 
 		notice.current = {
-			message: added(title, chosen, listed),
+			message: added(title, name, listed),
 			tone: "success",
 		};
 	};
@@ -185,34 +163,14 @@
 
 <Dialog bind:open id="add-to-list" title="Add to List">
 	{#if naming}
-		<form
-			class={["mt-6 px-4 pb-6", lists.length > 0 && "border-b border-border"]}
-			novalidate
+		<NameForm
+			action="Create List"
+			label="Create New List"
+			busy={creating}
+			class={lists.length > 0 ? "mt-6 border-b border-border pb-6" : "mt-6 pb-6"}
 			onsubmit={create}
-		>
-			<label for="list-name" class="block text-sm text-muted">Create New List</label>
-			<Input
-				id="list-name"
-				name="name"
-				class="mt-1 border-0 border-b px-0 sm:text-base"
-				maxlength={40}
-				autocomplete="off"
-				autofocus
-				{@attach (node: HTMLInputElement) => node.focus()}
-				bind:value={name}
-				aria-describedby={problem ? "list-name-error" : undefined}
-				aria-invalid={problem ? "true" : undefined}
-			/>
-			{#if problem}
-				<p id="list-name-error" class="mt-2 text-sm text-danger" role="alert">{problem}</p>
-			{/if}
-			<div class="mt-6 flex gap-2 sm:gap-3">
-				<Button type="submit" variant="primary" class="min-w-0 flex-1" loading={creating}>
-					Create List
-				</Button>
-				<Button variant="secondary" class="min-w-0 flex-1" onclick={cancel}>Cancel</Button>
-			</div>
-		</form>
+			oncancel={cancel}
+		/>
 	{:else}
 		<div class="mt-6 flex h-12 items-center justify-between border-b border-border px-4">
 			<h3 class="text-sm text-subtle">Lists</h3>
