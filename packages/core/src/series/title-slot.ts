@@ -2,7 +2,6 @@ import { defined } from "@sora/shared";
 
 import type { ScheduledEpisode } from "../models/series";
 
-/** One title's episodes coming out at one time, subbed, dubbed, or both. */
 export class TitleSlot {
 	readonly #versions: ScheduledEpisode[];
 
@@ -10,10 +9,6 @@ export class TitleSlot {
 		this.#versions = versions;
 	}
 
-	/**
-	 * The episodes as calendar entries: one for the subbed and one for the
-	 * dubbed episodes, or a single one when they are the same.
-	 */
 	get releases() {
 		const versions = this.#versions;
 		const audioByEpisodes = new Map<string, ("sub" | "dub")[]>();

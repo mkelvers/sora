@@ -4,7 +4,6 @@ import { db } from "../database/client";
 import { FailingJobsSchema } from "../models/scheduler";
 import type { FailingJobs } from "../models/scheduler";
 
-/** Error messages are left out, since they can quote upstream URLs. */
 export const getFailingJobs = async (): Promise<FailingJobs[]> => {
 	const rows = await db.execute(sql`
     select task_identifier as task,

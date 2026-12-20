@@ -1,7 +1,6 @@
 import { defined } from "@sora/shared";
 import sharp from "sharp";
 
-/** A still's picture in grey, measured at 320 by 180, which TMDB serves directly. */
 export class Frame {
 	static readonly #width = 320;
 	static readonly #height = 180;
@@ -12,7 +11,6 @@ export class Frame {
 		this.#data = data;
 	}
 
-	/** Reads `image` at the size it is measured at. */
 	static async of(image: Buffer): Promise<Frame> {
 		const { data } = await sharp(image)
 			.resize(Frame.#width, Frame.#height, {
@@ -27,7 +25,6 @@ export class Frame {
 		return new Frame(data);
 	}
 
-	/** The share of the frame black bars take up along its widest edge; see `blackBars`. */
 	get bars(): number {
 		const width = Frame.#width;
 		const height = Frame.#height;

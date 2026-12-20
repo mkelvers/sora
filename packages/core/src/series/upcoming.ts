@@ -10,13 +10,6 @@ import type { UpcomingSeries } from "../models/series";
 import { CatchUp } from "./catch-up";
 import { toCards } from "./queries";
 
-/**
- * Whether a start date is soon: its day is known, and it falls from today
- * to {@link soonMs} ahead. A start only announced, or known to the month or
- * year alone, is never soon.
- *
- * @param startDate - `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`, as `fuzzyDate` formats it.
- */
 export const startsSoon = (startDate: string | null, now: Date): startDate is string => {
 	/** How far ahead a start counts as soon. */
 	const soonMs = 30 * day;
@@ -32,11 +25,6 @@ export const startsSoon = (startDate: string | null, now: Date): startDate is st
 };
 
 export const upcoming = {
-	/**
-	 * A returning title is listed as its franchise's earliest show or film, since that is where
-	 * catching up starts.
-	 * Returning titles first, then new ones, at most 12 of each.
-	 */
 	async list(now = new Date()): Promise<UpcomingSeries[]> {
 		/** Titles listed of each kind: a row to take in at a glance, not a catalogue. */
 		const limit = 12;

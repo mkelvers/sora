@@ -21,7 +21,6 @@ import { anilistKey, aniKotoCarries, releasedAtOf } from "./episodes";
 import { layOut, parseKey } from "./series";
 
 export const store = {
-	/** The Sora IDs of the stored series of the given AniList entries, by AniList ID. */
 	async ids(anilistIds: readonly number[]): Promise<Map<number, string>> {
 		if (anilistIds.length === 0) {
 			return new Map();
@@ -38,14 +37,6 @@ export const store = {
 		return new Map(rows.map((row) => [row.anilistId, row.id]));
 	},
 
-	/**
-	 * Stores an entry's layout and returns its Sora ID, which never changes.
-	 * Air times are read again only while the entry may still gain episodes, and kept after
-	 * that.
-	 * Also queues related entries, provider lookups and airing checks.
-	 * @throws {UnknownAnimeError} when the ID is unknown to AniList or belongs to adult media.
-	 * @throws {UpstreamUnavailableError} when AniList or TMDB fail.
-	 */
 	async save(anilistId: number): Promise<string> {
 		/** Episode rows per insert, well under PostgreSQL's limit of 65,535 parameters. */
 		const episodeInsertBatch = 1000;
@@ -71,6 +62,7 @@ export const store = {
 		const storedIds = await store.ids([anilistId]);
 		const isStored = storedIds.has(anilistId);
 
+		// AniList drops episodes from schedules it rewrote, so settled times are kept.
 		const readsAirings = built.useAniListAirings && (!isStored || built.mayGainEpisodes);
 		let airings = new Map<string, Date>();
 

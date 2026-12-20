@@ -1,4 +1,3 @@
-/** A moment AniList stores as Unix seconds; `0` is how it says it has none. */
 export class UnixSeconds {
 	readonly #seconds: number | null | undefined;
 

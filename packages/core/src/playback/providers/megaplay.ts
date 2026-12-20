@@ -7,10 +7,6 @@ import type { ProviderStream } from "./provider";
 import { rawEpisodeId, SdkStreamProvider } from "./sdk";
 import type { ProviderTraits } from "./sdk";
 
-/**
- * MegaPlay, whose episode lists are made up from AniList's episode count and
- * whose streams go through {@link Embed}.
- */
 export class MegaPlay extends SdkStreamProvider {
 	private readonly http: HttpClient;
 

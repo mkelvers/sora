@@ -79,10 +79,6 @@ export interface TmdbDependencies {
 	store: ResponseStore;
 }
 
-/**
- * Creates a TMDB client with its own request spacing and coalescing. The
- * process shares one, {@link tmdb}, since TMDB's limit is per IP.
- */
 export const connect = ({ fetch, store }: TmdbDependencies) => {
 	/** A 429 is retried this many times before giving up. */
 	const rateLimitRetries = 2;
@@ -99,7 +95,6 @@ export const connect = ({ fetch, store }: TmdbDependencies) => {
 	let nextRequestAt = 0;
 	const inFlight = new InFlight<string, unknown>();
 
-	/** Waits until this request may start, reserving the following slot for the next caller. */
 	const nextSlot = async () => {
 		const startAt = Math.max(Date.now(), nextRequestAt);
 		nextRequestAt = startAt + requestSpacingMs;
@@ -179,7 +174,6 @@ export const connect = ({ fetch, store }: TmdbDependencies) => {
 		return z.json().parse(body.data);
 	};
 
-	/** Fetches one resource and stores it unless told not to. A 404 is returned as `null` and not stored. */
 	const fetchAndStore = async (
 		key: string,
 		path: string,
@@ -203,12 +197,6 @@ export const connect = ({ fetch, store }: TmdbDependencies) => {
 		return data;
 	};
 
-	/**
-	 * Returns a stored response younger than `maxAgeMs`, or an older one when TMDB is down.
-	 * `null` when TMDB answers 404.
-	 * @throws {UpstreamUnavailableError} when TMDB fails or returns data that does not match
-	 * `schema`, and no usable response is stored.
-	 */
 	const tmdb = async <Path extends TmdbPath, TSchema extends z.ZodType>(
 		path: Path,
 		query: TmdbQuery<Path>,

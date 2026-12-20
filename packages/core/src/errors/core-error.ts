@@ -16,12 +16,6 @@ export type CoreErrorCode =
 	| "INVALID_STREAM_TOKEN"
 	| "INVALID_INPUT";
 
-/**
- * Base class for every failure the core expects callers to handle.
- *
- * Anything thrown that is not a `CoreError` is an unexpected defect and
- * should be reported as an internal error.
- */
 export class CoreError extends Error {
 	readonly code: CoreErrorCode;
 

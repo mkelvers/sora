@@ -139,20 +139,6 @@ const InputSchema = z.object({
 
 type RouteInput = z.output<typeof InputSchema>;
 
-/**
- * A typed client for the Sora API that checks every response against the contract.
- *
- * @example
- * ```ts
- * const sora = new SoraClient({ baseUrl: "http://localhost:4000" });
- *
- * const results = await sora.request(route.searchSeries, { query: { q: "Frieren" } });
- * const listing = await sora.requestWithMeta(route.listEpisodes, {
- *   params: { series_id: results[0].id },
- * });
- * listing.results;
- * ```
- */
 export class SoraClient {
 	readonly #options: SoraClientOptions;
 
@@ -188,11 +174,6 @@ export class SoraClient {
 		return url;
 	}
 
-	/**
-	 * Resolves to the response's `results`.
-	 *
-	 * @throws {SoraError} on an error, or code `INVALID_RESPONSE` when the body breaks the contract.
-	 */
 	request<TRoute extends Route>(
 		route: TRoute,
 		...args: Args<TRoute>
@@ -207,11 +188,6 @@ export class SoraClient {
 		return body;
 	}
 
-	/**
-	 * Resolves to `{ meta, results }`.
-	 *
-	 * @throws {SoraError} as {@link SoraClient.request} does.
-	 */
 	requestWithMeta<TRoute extends Route>(
 		route: TRoute,
 		...args: Args<TRoute>
@@ -266,7 +242,6 @@ export class SoraClient {
 		return await SoraClient.#body(response, schema, `${route.method.toUpperCase()} ${route.path}`);
 	}
 
-	/** @throws {SoraError} with code `INVALID_USERNAME_OR_PASSWORD` when the credentials are wrong. */
 	async signIn(credentials: SignIn, options?: RequestOptions): Promise<Session> {
 		const response = await this.#auth("sign-in/username", credentials, options);
 
@@ -293,11 +268,6 @@ export class SoraClient {
 		};
 	}
 
-	/**
-	 * Ends every session, this client's included. Use the returned token from here on.
-	 *
-	 * @throws {SoraError} with code `INVALID_PASSWORD` when `currentPassword` is wrong.
-	 */
 	async changePassword(
 		passwords: ChangePassword,
 		options?: RequestOptions,
@@ -324,7 +294,6 @@ export class SoraClient {
 		};
 	}
 
-	/** Ends the session this client's token belongs to. */
 	async signOut(options?: RequestOptions): Promise<void> {
 		await this.#auth("sign-out", {}, options);
 	}
@@ -358,7 +327,6 @@ export class SoraClient {
 		return parsed.data;
 	}
 
-	/** Better Auth's endpoints answer outside the `{ meta, results }` envelope. */
 	async #auth(
 		path: string,
 		body: SignIn | (ChangePassword & { revokeOtherSessions: boolean }) | Record<string, never>,

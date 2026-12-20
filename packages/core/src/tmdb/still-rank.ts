@@ -1,6 +1,5 @@
 import type { TmdbImage } from "./resources";
 
-/** How good a TMDB still is, before votes; see `bestFirst`. */
 export class StillRank {
 	static readonly #widescreen = 16 / 9;
 
@@ -16,11 +15,11 @@ export class StillRank {
 		this.#still = still;
 	}
 
-	/** Its faults in order of weight, each 1 when it has it: a language, not widescreen, too narrow. */
 	get tier(): number[] {
 		const still = this.#still;
 		const ratio = still.width / still.height;
 
+		// TMDB gives a language to art with a logo or text on it.
 		return [
 			Number(still.iso_639_1 !== null),
 			Number(Math.abs(ratio - StillRank.#widescreen) > StillRank.#widescreenTolerance),

@@ -15,10 +15,6 @@ import { aniKoto, http } from "../../playback/providers/registry";
 import { parseInput } from "../payload";
 import { schedulePoll, scheduleRefresh } from "../queue";
 
-/**
- * One request covers every change on AniKoto, so looks within a minute of each other share it.
- * A dub changes its series but not its episode.
- */
 class Looks {
 	/** The look on AniKoto in flight or made last, which looks made meanwhile share. */
 	#last: {
@@ -40,7 +36,6 @@ class Looks {
 		return await done;
 	}
 
-	/** Returns the episodes AniKoto carries, or `null` when AniList no longer has the entry. */
 	static async refresh(anilistId: number): Promise<ProviderUnit[] | null> {
 		const { data, error } = await attempt(catalog.anime(anilistId), UnknownAnimeError);
 
@@ -186,20 +181,11 @@ const looks = new Looks();
 /** The graphile-worker task that picks up what AniKoto changed. */
 export const watchAnikotoTask = "watch-anikoto-releases";
 
-/**
- * Picks up what AniKoto changed (see {@link Looks.pickUp}) every
- * half hour. Episodes AniList schedules are looked for as they air (see
- * {@link pollAniKoto}), so this catches the rest: dubs, which AniList does
- * not schedule, and episodes of entries it has no schedule for.
- */
 export const watchAnikoto: Task = async (_payload, helpers) => {
+	// Catches dubs, and entries AniList has no schedule for.
 	await looks.pickUp(helpers.logger);
 };
 
-/**
- * Looks for an aired episode or dub until AniKoto carries it. Costs no AniList request.
- * An entry AniKoto doesn't carry yet is searched for instead.
- */
 export const pollAniKoto: Task = async (rawPayload, helpers) => {
 	/**
 	 * Subs reached AniKoto 3 to 70 minutes after broadcast, and hours later for long-running

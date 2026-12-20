@@ -47,15 +47,9 @@ export interface FranchiseOptions {
 
 type SequelLink = readonly [number, number];
 
-/** Whether `title` is named after `original`, such as Yu-Gi-Oh! Zexal after Yu-Gi-Oh!. */
 export const isNamedAfter = (title: string, original: string) =>
 	new Name(new Name(title).plain).without(new Name(original).plain) !== null;
 
-/**
- * The story's titles in order, then its other related stories.
- * Where a film and a TV arc tell the same story, the TV arc is listed.
- * `next_series_id` is only set for an unambiguous direct sequel that is available.
- */
 export class Franchise {
 	/** Formats that can establish the default TV/web adaptation. */
 	static readonly #seasonFormats = new Set<AnimeFormat>(["TV", "TV_SHORT", "ONA"]);
@@ -69,7 +63,6 @@ export class Franchise {
 	readonly #links: SequelLink[];
 	readonly #selected: FranchiseTitle | undefined;
 
-	/** @param sequels - Pairs pointing from prequel to sequel. */
 	constructor(
 		titles: readonly FranchiseTitle[],
 		sequels: readonly SequelLink[],
@@ -126,7 +119,6 @@ export class Franchise {
 		return title.format !== null && Franchise.#seasonFormats.has(title.format);
 	}
 
-	/** Every title joined to `id` by `links`, in either direction. */
 	static #component(links: readonly SequelLink[], id: number) {
 		const ids = new Set([id]);
 
@@ -153,7 +145,6 @@ export class Franchise {
 		return ids;
 	}
 
-	/** The title a part is listed as, named after the story `base` when it is one of its seasons. */
 	static #shortTitle(title: FranchiseTitle, base: string, isSeason: boolean) {
 		const full = title.title.replace(Name.qualifier, "");
 
@@ -204,7 +195,6 @@ export class Franchise {
 		return title.title;
 	}
 
-	/** The parts, the story's seasons first. */
 	get parts(): Omit<FranchisePart, "card">[] {
 		const options = this.#options;
 		const byRelease = this.#byRelease;
@@ -337,11 +327,6 @@ export class Franchise {
 			.toArray();
 	}
 
-	/**
-	 * The stories AniList calls spin-offs: each spin-off with the titles its
-	 * sequel links join it to. A spin-off whose sequels lead back to its original
-	 * is part of the original's story, not one of its own.
-	 */
 	get #spinOffStories() {
 		return (this.#options.spinOffs ?? []).flatMap(([original, spinOff]) => {
 			const story = Franchise.#component(this.#sequels, spinOff);
@@ -354,12 +339,6 @@ export class Franchise {
 		});
 	}
 
-	/**
-	 * The title the franchise starts with among `byRelease`: the first series,
-	 * or failing that the first title, that is not a crossover. A crossover
-	 * still starts it when that opening title is named after it, as Yu-Gi-Oh!
-	 * Zexal is after Yu-Gi-Oh!.
-	 */
 	#startOf(byRelease: readonly FranchiseTitle[]) {
 		const { crossovers } = this.#options;
 		const own = byRelease.filter((title) => !crossovers?.includes(title.anilistId));
@@ -375,6 +354,7 @@ export class Franchise {
 			return opening;
 		}
 
+		// Such as Yu-Gi-Oh! for Yu-Gi-Oh! Zexal.
 		const namedAfter = byRelease.find(
 			(title) =>
 				title !== opening &&
@@ -386,13 +366,6 @@ export class Franchise {
 		return namedAfter ?? opening;
 	}
 
-	/**
-	 * AniList often leaves a gap between eras of one show. A series named after
-	 * the franchise whose own seasons are linked joins the story after the latest
-	 * earlier one, by a link added to the links; a lone spin-off, an alternative
-	 * adaptation, a recap, or a chain with a side story of the story in it never
-	 * does.
-	 */
 	#joinAcrossGaps(selected: FranchiseTitle, apart: ReadonlySet<number>) {
 		const byRelease = this.#byRelease;
 		const links = this.#links;
@@ -405,6 +378,7 @@ export class Franchise {
 				.values()
 				.some((id) => sideStories.some(([parent, child]) => child === id && joined.has(parent)));
 
+		// AniList often leaves a gap between eras of one show.
 		for (const title of byRelease) {
 			const separate =
 				joined.has(title.anilistId) ||
@@ -435,11 +409,6 @@ export class Franchise {
 		}
 	}
 
-	/**
-	 * The titles left out of the story: summaries, and the side of each pair of
-	 * alternatives that is not the story's. Of a pair inside the story, the one
-	 * that is not the same kind of title as the other is left out.
-	 */
 	#omitted(continuity: ReadonlySet<number>) {
 		const options = this.#options;
 		const omitted = new Set(options.summaries);
@@ -475,12 +444,6 @@ export class Franchise {
 		return omitted;
 	}
 
-	/**
-	 * The title each other version of the story starts with: a remake of it, or
-	 * the original it remakes, whose titles are a story apart (see
-	 * `FranchiseOptions.apart`). Listed as an `alternative`, so a viewer finds
-	 * the other version from this one.
-	 */
 	#otherVersions(continuity: ReadonlySet<number>) {
 		const options = this.#options;
 		const apart = new Set(options.apart);
@@ -513,7 +476,6 @@ export class Franchise {
 		return [...openings];
 	}
 
-	/** The titles reached from the start by following sequel links forward only. */
 	get #forward() {
 		const forward = new Set<number>();
 
@@ -535,7 +497,6 @@ export class Franchise {
 		return forward;
 	}
 
-	/** The titles the start is a prequel of, however far back, which tell a story it grew out of. */
 	get #origins() {
 		const origins = new Set<number>();
 		let frontier: number[] = [];
@@ -565,11 +526,6 @@ export class Franchise {
 		return origins;
 	}
 
-	/**
-	 * Release order, not AniList's sequel links: a side story made later is written for viewers
-	 * of every season before it.
-	 * Cyclic relations are reported as `cyclic`, so they never auto-continue.
-	 */
 	#inWatchOrder(candidates: readonly FranchiseTitle[]) {
 		const story: FranchiseTitle[] = [];
 		const pending = [...candidates];
@@ -594,6 +550,8 @@ export class Franchise {
 			story.push(...pending.splice(taken, 1));
 		}
 
+		// Release order: a side story made later is written for viewers of every season before
+		// it.
 		const seasons = story.toSorted((left, right) =>
 			(left.startDate ?? "9999").localeCompare(right.startDate ?? "9999"),
 		);
@@ -604,12 +562,6 @@ export class Franchise {
 		};
 	}
 
-	/**
-	 * The season each short special on the story path belongs to, by AniList ID:
-	 * a special or OVA of at most two episodes whose only prequel on the path is
-	 * a series season, or another such special. The finale specials My Hero
-	 * Academia More and I am a hero too belong to its final season.
-	 */
 	#specials(seasons: readonly FranchiseTitle[]) {
 		/** The most episodes a special that belongs to the season before it has. */
 		const specialEpisodeLimit = 2;

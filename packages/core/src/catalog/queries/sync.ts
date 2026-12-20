@@ -15,7 +15,6 @@ import { storeTags } from "./sql/tags.generated";
 /** The search index's row in `catalog_sync`. */
 export const catalogName = "anime_search";
 
-/** One run bringing the search index up to date with AniList; see `syncAnime`. */
 export class Sync {
 	/** AniList serves at most this many pages of 50 for one filter. */
 	static readonly #pagesPerWindow = 100;
@@ -26,11 +25,6 @@ export class Sync {
 	#pages = 0;
 	#stored = 0;
 
-	/**
-	 * A full sync reads the whole catalogue, most popular first; an
-	 * incremental one reads the most recently changed entries until all of a
-	 * page changed before `cutoff`.
-	 */
 	constructor(full: boolean, cutoff: Date | null) {
 		this.#full = full;
 		this.#cutoff = cutoff;
@@ -41,16 +35,12 @@ export class Sync {
 		}
 	}
 
-	/**
-	 * Reads the catalogue from the entries less popular than
-	 * `popularityBelow`, or from the start, window after window.
-	 *
-	 * @returns How many pages were read and how many entries were stored.
-	 */
 	async window(popularityBelow: number | undefined): Promise<{
 		pages: number;
 		stored: number;
 	}> {
+		// AniList serves at most 5000 entries per filter, so each window starts where the last
+		// one ended.
 		let leastPopular: number | undefined;
 
 		const readPage = async (
@@ -135,7 +125,6 @@ export class Sync {
 		return await this.window(nextBelow);
 	}
 
-	/** One page of the catalogue, waiting out AniList's rate limit when it is hit. */
 	async #page(
 		page: number,
 		popularityBelow: number | undefined,
@@ -178,10 +167,6 @@ export class Sync {
 		return await this.#page(page, popularityBelow, tries + 1);
 	}
 
-	/**
-	 * Rewrites only rows that changed, since each rewrite leaves a dead row and new trigram
-	 * index entries behind.
-	 */
 	async #store(media: IndexedMedia[]) {
 		const rows = media.map((entry) => new IndexedEntry(entry).row);
 
@@ -201,6 +186,8 @@ export class Sync {
 					set: Object.fromEntries(
 						pairs.map(([key, column]) => [key, sql.raw(`excluded.${column}`)]),
 					),
+					// Each rewrite leaves a dead row and new trigram entries behind, so
+					// unchanged rows are skipped.
 					setWhere: sql.raw(
 						`(${columns.map((column) => `anime_search.${column}`).join(", ")}) is distinct from (${columns.map((column) => `excluded.${column}`).join(", ")})`,
 					),

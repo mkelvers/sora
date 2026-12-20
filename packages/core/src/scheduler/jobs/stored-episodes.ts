@@ -7,7 +7,6 @@ import { episodeDetails } from "../../series/episode-details";
 import { imageUrl } from "../../tmdb/resources";
 import type { TmdbEpisode } from "../../tmdb/resources";
 
-/** The stored episodes of one series. */
 export class StoredEpisodes {
 	readonly #seriesId: string;
 
@@ -15,10 +14,6 @@ export class StoredEpisodes {
 		this.#seriesId = seriesId;
 	}
 
-	/**
-	 * Applies available TMDB details and the stored still choices. A partial
-	 * response leaves existing details in place. Returns the number of changes.
-	 */
 	async copy(showId: number, episodes: readonly TmdbEpisode[]): Promise<number> {
 		const seriesId = this.#seriesId;
 

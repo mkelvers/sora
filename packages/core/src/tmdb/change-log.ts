@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** What a TMDB episode's change log holds: English text by field, the last runtime, and the stills it adds. */
 export class ChangeLog {
 	static readonly schema = z.object({
 		changes: z.array(
@@ -36,7 +35,6 @@ export class ChangeLog {
 		this.#changes = changes;
 	}
 
-	/** The last English text of `key`, or `null` when none was written. */
 	text(key: string): string | null {
 		const value = this.#edits(key).findLast((edit) => edit.iso_639_1 === "en")?.value;
 		const parsed = z.string().min(1).safeParse(value);
@@ -48,14 +46,12 @@ export class ChangeLog {
 		return parsed.data;
 	}
 
-	/** The last runtime written, in whatever language its writer used; `null` without a valid one. */
 	get runtime(): number | null {
 		const written = this.#edits("runtime").at(-1)?.value;
 
 		return z.number().positive().nullable().catch(null).parse(written);
 	}
 
-	/** The stills added and not deleted since, in the order they were added. */
 	get stills(): Set<string> {
 		const stills = new Set<string>();
 

@@ -12,7 +12,6 @@ import { findAnimeLanguages } from "../playback/episodes/versions";
 
 type SeriesRow = typeof series.$inferSelect;
 
-/** Stored series rows as the cards clients see, keyed by series ID. */
 export class Cards {
 	static readonly #formatNames: Record<AnimeFormat, string> = {
 		MOVIE: "Movie",
@@ -35,10 +34,6 @@ export class Cards {
 	readonly #listed: ReadonlyMap<string, readonly unknown[]>;
 	readonly #includeHiddenIds: readonly string[];
 
-	/**
-	 * @param listed - The episodes each row lists, by series ID.
-	 * @param includeHiddenIds - Rows to show although their format is hidden from the catalogue.
-	 */
 	constructor(
 		rows: readonly SeriesRow[],
 		listed: ReadonlyMap<string, readonly unknown[]>,
@@ -49,7 +44,6 @@ export class Cards {
 		this.#includeHiddenIds = includeHiddenIds;
 	}
 
-	/** The artwork readers see: the chosen image, none when that was chosen, else the laid-out one. */
 	static #artwork(override: string | null, laidOut: string | null) {
 		if (override === noArtwork) {
 			return null;
@@ -58,7 +52,6 @@ export class Cards {
 		return override ?? laidOut;
 	}
 
-	/** The artwork a card shows: the chosen image or the laid-out one, and where the logo sits. */
 	static #artworkOf(row: SeriesRow, title: typeof titleArtwork.$inferSelect | undefined) {
 		return {
 			backdrop_url: Cards.#artwork(title?.backdropUrlOverride ?? null, row.backdropUrl),
@@ -70,7 +63,6 @@ export class Cards {
 		};
 	}
 
-	/** A stored series as a card, from what is known of its anime, chosen artwork, audio, and episodes. */
 	static #card(
 		row: SeriesRow,
 		known: {
@@ -115,7 +107,6 @@ export class Cards {
 		};
 	}
 
-	/** The cards, each with its title's audio and listed episodes. Reads only the database. */
 	async build(): Promise<Map<string, SeriesCard>> {
 		const rows = this.#rows;
 		const anilistIds = rows.map((row) => row.anilistId);

@@ -58,12 +58,6 @@ const retryDelaysMs = [
  */
 export const maximumReleaseAttempts = 11;
 
-/**
- * The next check is the earliest of a retry for a missing episode, the next broadcast, premiere
- * day, and a routine check.
- * Tracking ends once every aired episode is released or {@link maximumReleaseAttempts} is
- * reached.
- */
 export const planNextCheck = (
 	state: AiringState,
 	progress: AiringProgress,
@@ -123,15 +117,12 @@ export const planNextCheck = (
 	};
 };
 
-/**
- * Adds the episodes AnimeSchedule lists as released after `latest`, such as the second of a
- * double premiere.
- * Only an unbroken run counts, because it numbers some long-running shows differently.
- */
 export const extendThroughReleased = (latest: number, released: readonly number[]) => {
 	const episodes = new Set(released);
 	let through = latest;
 
+	// AnimeSchedule numbers some long-running shows differently, so only an unbroken run
+	// counts.
 	while (episodes.has(through + 1)) {
 		through += 1;
 	}

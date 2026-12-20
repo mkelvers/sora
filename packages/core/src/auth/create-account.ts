@@ -1,7 +1,3 @@
-/**
- * `bun run auth:create-account <username>` asks for the password without echoing it.
- * With `--password-stdin` it reads the password from standard input, for scripts.
- */
 import { z } from "zod";
 
 import { db } from "../database/client";

@@ -1,10 +1,5 @@
 import sharp from "sharp";
 
-/**
- * TMDB's 3840×2160 backdrops are often smaller pictures enlarged, and an upscaler works best
- * from the original size.
- * An enlarged picture has no detail for a blur to take away.
- */
 export const trueWidth = async (picture: Uint8Array): Promise<number> => {
 	/** Fractions of its width tried, the widest first. */
 	const fractions = [3 / 4, 1 / 2, 3 / 8, 1 / 4];
@@ -46,6 +41,7 @@ export const trueWidth = async (picture: Uint8Array): Promise<number> => {
 
 	let narrowest = width;
 
+	// An enlarged picture has no detail for a blur to take away.
 	for (const { blurred, fraction } of blurs) {
 		let squared = 0;
 

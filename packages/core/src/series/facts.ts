@@ -9,10 +9,6 @@ import { TmdbTitle } from "./tmdb-title";
 import type { TmdbFacts } from "./tmdb-title";
 
 export const facts = {
-	/**
-	 * Titles with no facts first, then those older than 30 days. One TMDB fails on is left for
-	 * the next run.
-	 */
 	async store() {
 		/**
 		 * The country IMDb names some awards with, as in `Academy Awards, USA`,

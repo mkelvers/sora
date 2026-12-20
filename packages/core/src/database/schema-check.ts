@@ -10,7 +10,6 @@ export interface ColumnName {
 	table: string;
 }
 
-/** Every column the tables among `modules`' exports define. */
 export const definedColumns = <TModule extends Record<string, unknown>>(
 	modules: TModule[],
 ): ColumnName[] =>
@@ -30,10 +29,6 @@ export const definedColumns = <TModule extends Record<string, unknown>>(
 		}),
 	);
 
-/**
- * The tables and columns the code defines that the database lacks. Branches share the dev
- * database, so a dropped branch's migration can remove what this one queries.
- */
 export const missingSchema = (defined: ColumnName[], live: ColumnName[]): string[] => {
 	const liveTables = new Set(live.map(({ schema, table }) => `${schema}.${table}`));
 
@@ -43,6 +38,8 @@ export const missingSchema = (defined: ColumnName[], live: ColumnName[]): string
 
 	const missing = new Set<string>();
 
+	// Branches share the dev database, so a dropped branch's migration can remove what this
+	// one queries.
 	for (const { column, schema, table } of defined) {
 		const tableName = `${schema}.${table}`;
 
@@ -65,10 +62,6 @@ export interface FileQuery {
 	text: string;
 }
 
-/**
- * Every query in the `.sql` files, for `migrate` to check against the database being migrated,
- * which can differ from the one their types came from.
- */
 export const fileQueries = async (): Promise<FileQuery[]> => {
 	const source = new URL("..", import.meta.url).pathname;
 	const files = await Array.fromAsync(new Bun.Glob("**/*.sql").scan(source));

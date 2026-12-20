@@ -8,10 +8,6 @@ import { getProviderUnits } from "../../playback/episodes/episodes";
 import { providers } from "../../playback/providers/registry";
 import { parseInput } from "../payload";
 
-/**
- * Looks an entry up on every provider not asked yet. A failing one fails the job only after the
- * others are stored.
- */
 export const lookUp: Task = async (rawPayload, helpers) => {
 	const { anilistId } = parseInput(
 		z.object({

@@ -8,7 +8,6 @@ export interface Segment {
 	contentType: string | null;
 }
 
-/** A segment fetched whole from upstream. */
 export class Download {
 	readonly #target: StreamTarget;
 
@@ -16,11 +15,6 @@ export class Download {
 		this.#target = target;
 	}
 
-	/**
-	 * The segment, ready to send.
-	 *
-	 * @throws {StreamUpstreamError} when the upstream and its mirrors fail.
-	 */
 	async segment(): Promise<Segment> {
 		const { bytes: body, headers } = await readTarget(this.#target);
 		const disguised = isDisguised(body);

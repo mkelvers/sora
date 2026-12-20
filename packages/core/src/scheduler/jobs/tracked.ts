@@ -15,7 +15,6 @@ import { aniKoto, providers } from "../../playback/providers/registry";
 import { extendThroughReleased } from "./airing-plan";
 import type { AiringState } from "./airing-plan";
 
-/** An anime the airing tracker follows, as AniList last described it. */
 export class Tracked {
 	readonly #anime: Anime;
 
@@ -23,10 +22,6 @@ export class Tracked {
 		this.#anime = anime;
 	}
 
-	/**
-	 * Only AniKoto's list says whether an episode is out. MegaPlay's is made up from AniList's
-	 * episode count.
-	 */
 	async aniKoto() {
 		const anilistId = this.#anime.id;
 
@@ -43,6 +38,8 @@ export class Tracked {
 			getStoredUnits([anilistId]),
 		]);
 
+		// MegaPlay's list is made up from AniList's episode count, so only AniKoto's says what
+		// is out.
 		return {
 			/** Whether AniKoto has the anime in its catalogue, with episodes or not yet. */
 			carried: Boolean(mapping?.anikotoId),
@@ -51,14 +48,10 @@ export class Tracked {
 		};
 	}
 
-	/**
-	 * Re-fetches every provider's episode list and stores it. Every provider is
-	 * refreshed, not just AniKoto, because playback falls back through all of
-	 * them. A failing provider is logged and skipped, and keeps its stored list.
-	 */
 	async refresh(logger: Parameters<Task>[1]["logger"]) {
 		const anime = this.#anime;
 
+		// Playback falls back through every provider, so all of them are refreshed.
 		await sequence.all(providers, async (provider) => {
 			const { error } = await attempt(
 				refreshProviderUnits(anime, provider, {
@@ -72,11 +65,6 @@ export class Tracked {
 		});
 	}
 
-	/**
-	 * What a layout reads of the anime: everything but its score, popularity,
-	 * tags, and recommendations, which change daily and which cards read from
-	 * the stored anime itself.
-	 */
 	get layout(): Omit<Anime, "score" | "popularity" | "tags" | "recommendations"> {
 		const {
 			score: _score,
@@ -89,10 +77,6 @@ export class Tracked {
 		return inputs;
 	}
 
-	/**
-	 * AniList records only the last episode of a double premiere, so AnimeSchedule's timetable
-	 * adds the others.
-	 */
 	async latestAired(): Promise<AiringState["latestAiredEpisode"]> {
 		const anime = this.#anime;
 
@@ -117,6 +101,7 @@ export class Tracked {
 
 		const latest = Math.max(...known);
 
+		// AniList records only the last episode of a double premiere.
 		const released = await db
 			.selectDistinct({
 				episode: animeScheduleRelease.episode,

@@ -1,8 +1,3 @@
-/**
- * Runs only CLIP's vision half, at 8 bits: the whole model took up to 900 MB.
- * Kept apart from `stills.ts`, which reads the configuration, so the image build can fetch the
- * model alone.
- */
 import labelEmbeddings from "./still-labels.generated.json";
 
 export const stillModel = "Xenova/clip-vit-base-patch32";
@@ -17,20 +12,14 @@ export const stillLabels = [
 	"a black screen with text",
 ];
 
-/** How a label is put to CLIP, as Transformers.js's zero-shot pipeline puts it. */
 export const labelPrompt = (label: string) => `This is a photo of ${label}`;
 
-/** A vector scaled to length 1, so the dot product of two is their cosine similarity. */
 export const unitLength = (vector: readonly number[]) => {
 	const length = Math.hypot(...vector);
 
 	return vector.map((value) => value / length);
 };
 
-/**
- * Returns how much of CLIP's probability an image gets for {@link sceneLabel}.
- * @throws {Error} when the labels changed; run `bun run stills:embed-labels`.
- */
 export const loadStillModel = async (cacheDir: string | null) => {
 	/** CLIP's learned temperature, which scales each similarity before the softmax. */
 	const logitScale = 100;
@@ -53,6 +42,7 @@ export const loadStillModel = async (cacheDir: string | null) => {
 
 	const processor = await AutoProcessor.from_pretrained(stillModel);
 
+	// Only the vision half, at 8 bits: the whole model took up to 900 MB.
 	const vision = await CLIPVisionModelWithProjection.from_pretrained(stillModel, {
 		dtype: "q8",
 	});

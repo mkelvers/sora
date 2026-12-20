@@ -1,6 +1,5 @@
 import { CoreError } from "./core-error";
 
-/** The ID does not identify a stored series. */
 export class UnknownSeriesError extends CoreError {
 	readonly seriesId: string;
 

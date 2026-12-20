@@ -1,9 +1,5 @@
 import type { Notification } from "../../models/library";
 
-/**
- * When a title is set to start, in words, from AniList's fuzzy `startDate`:
- * "in 2027", "in April 2027", or "on April 4, 2027". Null without one.
- */
 export const startsWhen = (startDate: string | null): string | null => {
 	const [year, month, dayOfMonth] = (startDate ?? "").split("-").map(Number);
 
@@ -35,7 +31,6 @@ export const startsWhen = (startDate: string | null): string | null => {
 	return `${preposition} ${format.format(date)}`;
 };
 
-/** What a notification says: the release and what the profile can watch, without promotional copy. */
 export class Message {
 	readonly #group: Pick<Notification, "kind" | "first_episode" | "last_episode" | "episode_title">;
 	readonly #movie: boolean;

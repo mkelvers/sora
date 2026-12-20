@@ -28,7 +28,6 @@ export interface Predecessor {
 	mapping: TmdbMapping;
 }
 
-/** Finds where on TMDB an AniList entry, described as a match subject, lives. */
 export class Placer {
 	/** Search results considered per query. */
 	static readonly #resultsPerQuery = 5;
@@ -38,11 +37,6 @@ export class Placer {
 	readonly #predecessors: readonly Predecessor[];
 	readonly #hint: TmdbHint | null;
 
-	/**
-	 * @param queries - The titles to search TMDB with.
-	 * @param predecessors - The entry's prequels and parents, with where they mapped.
-	 * @param hint - The TMDB titles hinted for the entry.
-	 */
 	constructor(
 		subject: MatchSubject,
 		queries: readonly string[],
@@ -55,10 +49,6 @@ export class Placer {
 		this.#hint = hint;
 	}
 
-	/**
-	 * Where a prequel mapped to regular seasons runs, which a sequel would
-	 * follow. A special listed ahead of its first regular episode is left out.
-	 */
 	static #regularRun(mapping: TmdbMapping): PrequelRun | null {
 		const episodes = mappedEpisodes(mapping);
 		const first = episodes.find((episode) => episode.seasonNumber > 0);
@@ -78,7 +68,6 @@ export class Placer {
 		return null;
 	}
 
-	/** Where on TMDB the entry lives, from the best of the candidates its format allows. */
 	async best() {
 		const subject = this.#subject;
 
@@ -104,7 +93,6 @@ export class Placer {
 		return null;
 	}
 
-	/** Weighs the hinted movies and those found by the subject's titles, and returns the best confident match. */
 	async #bestMovie() {
 		const subject = this.#subject;
 		const hint = this.#hint;
@@ -150,7 +138,6 @@ export class Placer {
 		return confirmed ?? null;
 	}
 
-	/** Places a sequel film after the film its prequel maps to, in that film's TMDB collection. */
 	async #collection() {
 		const placement = await sequence.first(this.#predecessors, async ({ relation, mapping }) => {
 			if (relation !== "PREQUEL" || mapping.mediaType !== "movie") {
@@ -178,7 +165,6 @@ export class Placer {
 		return placement ?? null;
 	}
 
-	/** Finds TMDB shows by title, most similar to the subject first. */
 	async #searchedShowIds(queries: readonly string[]) {
 		/** How many searched shows are loaded in full per entry, best title matches first. */
 		const searchedShowLimit = 4;
@@ -197,13 +183,6 @@ export class Placer {
 			.map(([id]) => id);
 	}
 
-	/**
-	 * Places the subject in the most plausible TMDB show.
-	 *
-	 * Candidates are the shows the predecessors map to, the hinted show, and
-	 * title-search results for `queries`. Movies pass no queries and only fall
-	 * back to those shows, where TMDB sometimes lists a film as a special.
-	 */
 	async #bestShow(queries: readonly string[]) {
 		const subject = this.#subject;
 		const candidates = new Map<number, Omit<ShowCandidate, "show">>();
@@ -281,7 +260,6 @@ export class Placer {
 		return this.#alignedWithPlayback(best, bestShow);
 	}
 
-	/** `placement` in `show`, with its specials paired as AniKoto plays them; see `alignWithPlayback`. */
 	#alignedWithPlayback(placement: Placement | null, show: TmdbShow | null): Placement | null {
 		const titles = this.#subject.playbackTitles;
 

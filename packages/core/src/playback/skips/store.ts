@@ -34,25 +34,13 @@ export interface StoredSkipDetection {
 	checkedAt: Date;
 }
 
-/**
- * What identifies one video. Stream URLs expire and hosts rotate, but a
- * stream's path stays the same, and sub and dub are different videos.
- */
 export const videoKey = (playlistUrl: string) =>
+	// Stream URLs expire and hosts rotate, but the path stays.
 	createHash("sha256").update(new URL(playlistUrl).pathname).digest("hex").slice(0, 32);
 
-/**
- * What marks an episode's videos as looked at, so looking ahead to it can
- * pass it over without resolving its videos.
- */
 export const episodeDetectionKey = (seriesId: string, episode: number) =>
 	createHash("sha256").update(`episode:${seriesId}:${episode}`).digest("hex").slice(0, 32);
 
-/**
- * Whether a video has not been looked at, or left something unsettled long
- * enough ago to look again; whether the songs have changed since is up to
- * the one looking.
- */
 export const isDue = (stored: StoredSkipDetection | undefined) => {
 	/**
 	 * How long until a video is looked at again when something was left
@@ -72,7 +60,6 @@ export const isDue = (stored: StoredSkipDetection | undefined) => {
 	return !settled && Date.now() - stored.checkedAt.getTime() >= unsettledRetryMs;
 };
 
-/** What is stored for each of `keys` that has been looked at. */
 export const loadDetections = async (keys: string[]) => {
 	const found = new Map<string, StoredSkipDetection>();
 
@@ -119,7 +106,6 @@ export const loadDetections = async (keys: string[]) => {
 	return found;
 };
 
-/** Stores what looking for a video's theme songs settled. */
 export const saveDetection = async (key: string, detection: SkipDetection, songs: number) => {
 	let opening: SongSpan | null = null;
 

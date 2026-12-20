@@ -1,4 +1,3 @@
-/** The core trusts every `userId`, so callers must authenticate first. */
 export { featured } from "./featured/featured";
 
 export { type Notifications, notifications } from "./notifications/notifications";

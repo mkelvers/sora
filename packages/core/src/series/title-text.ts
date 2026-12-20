@@ -1,4 +1,3 @@
-/** A title as matching compares it. */
 export class TitleText {
 	/** Numbers titles write as words, so "Season Two" and "Second Season" both count as 2. */
 	static readonly #numberWords = new Map<string, number>(
@@ -44,10 +43,6 @@ export class TitleText {
 		this.#title = title;
 	}
 
-	/**
-	 * Lowercased, with full-width characters folded and punctuation reduced to
-	 * single spaces, so "Re:ZERO -Starting Life-" and "Re: Zero Starting Life" compare equal.
-	 */
 	get normalized(): string {
 		const folded = this.#title.normalize("NFKC");
 
@@ -59,7 +54,6 @@ export class TitleText {
 			.trim();
 	}
 
-	/** The title's numbers in order, such as `"2"` for "Infinity Castle Part 2". */
 	get numbers(): string {
 		return this.normalized
 			.split(" ")
@@ -75,7 +69,6 @@ export class TitleText {
 			.join(" ");
 	}
 
-	/** How often each pair of adjacent characters occurs in the normalised title. */
 	get bigrams(): Map<string, number> {
 		const value = this.normalized;
 		const grams = new Map<string, number>();
@@ -88,15 +81,11 @@ export class TitleText {
 		return grams;
 	}
 
-	/**
-	 * The value of a roman numeral from 2 to 399, or `null`. A lone "I", "V",
-	 * "X", "L" or "C" is left out: it is as often a letter ("Gundam X", "I'm")
-	 * as a numeral. "D" and "M" are not read, so "mix" and "mild" stay words.
-	 */
 	static #romanValue(word: string): number | null {
 		/** Canonical numerals only, so "iiii" and "vx" stay words. */
 		const romanNumeral = /^c{0,3}(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/u;
 
+		// A lone letter is as often a letter as a numeral, as in "Gundam X".
 		if (word.length < 2 || !romanNumeral.test(word)) {
 			return null;
 		}

@@ -29,10 +29,6 @@ export interface TimetableRelease {
 	lengthMinutes: number | null;
 }
 
-/**
- * Reads one ISO week, in UTC. Leaves out entries that are delayed (see {@link Entry.heldBack})
- * or malformed.
- */
 export const fetchWeek = async (
 	http: HttpClient,
 	week: {
@@ -76,7 +72,6 @@ export const fetchWeek = async (
 		});
 };
 
-/** The ISO week `date` falls in, in UTC: weeks start on Monday, and week 1 holds the year's first Thursday. */
 export const isoWeek = (date: Date) => {
 	const thursday = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 	thursday.setUTCDate(thursday.getUTCDate() + 3 - ((thursday.getUTCDay() + 6) % 7));
@@ -88,7 +83,6 @@ export const isoWeek = (date: Date) => {
 	};
 };
 
-/** AnimeSchedule shows, by their routes. */
 class Shows {
 	readonly #http: HttpClient;
 	readonly #routes: string[];
@@ -98,10 +92,6 @@ class Shows {
 		this.#routes = [...new Set(routes)];
 	}
 
-	/**
-	 * The AniList entry of each show, or `null` when it links none. Looks up each new show on
-	 * its own: the API only matches several AniList IDs when one show has them all.
-	 */
 	async links(): Promise<Map<string, number | null>> {
 		/** How long a show that links no AniList entry waits before it is looked up again. */
 		const unlinkedLifetimeMs = 7 * day;
@@ -139,6 +129,8 @@ class Shows {
 			}),
 		);
 
+		// One request per show: the API only matches several AniList IDs when one show has
+		// them all.
 		await sequence.all(
 			unique.filter((candidate) => !resolved.has(candidate)),
 			async (route) => {
@@ -197,10 +189,6 @@ class Shows {
 }
 
 export const timetables = {
-	/**
-	 * Replaces the stored timetable from last week to next week. Returns the AniList entries it
-	 * covers.
-	 */
 	async sync(http: HttpClient, now = new Date()): Promise<number[]> {
 		/** The weeks {@link timetables.sync} keeps, counted from this week. */
 		const syncedWeeks = [-1, 0, 1];

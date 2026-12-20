@@ -8,10 +8,6 @@ import { db } from "../../database/client";
 /** The graphile-worker task that drops jobs that will never run again. */
 export const pruneDeadTask = "prune-dead-jobs";
 
-/**
- * graphile-worker keeps jobs that failed every attempt forever, so this logs and deletes them
- * daily.
- */
 export const pruneDead: Task = async (_payload, helpers) => {
 	const dead = await db.execute<{
 		task_identifier: string;

@@ -1,4 +1,3 @@
-/** An error with the errors that caused it. */
 export class Causes {
 	readonly #error: Error;
 
@@ -6,13 +5,6 @@ export class Causes {
 		this.#error = error;
 	}
 
-	/**
-	 * The error with the message of each error behind it added to its own,
-	 * one per line, and their stacks to its stack, or the error itself when
-	 * nothing caused it. graphile-worker logs and stores only a failed job's
-	 * message and stack, so the cause, such as the Postgres error behind
-	 * drizzle's "Failed query", would otherwise be lost.
-	 */
 	get described(): Error {
 		const error = this.#error;
 		const chain = [error];
@@ -27,6 +19,7 @@ export class Causes {
 			return error;
 		}
 
+		// graphile-worker stores only the message and stack, so the causes are added to them.
 		const described = new Error(
 			chain
 				.map((link, index) => {

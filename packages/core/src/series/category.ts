@@ -1,6 +1,5 @@
 import type { Tag } from "../models/series";
 
-/** An AniList tag category, such as `Theme-Fantasy` or `Cast-Main Cast`. */
 export class Category {
 	readonly #category: string | null | undefined;
 
@@ -8,10 +7,6 @@ export class Category {
 		this.#category = category;
 	}
 
-	/**
-	 * Where the category puts a tag in browsing; `null` for tags not offered,
-	 * such as `Technical` ones like CGI, and for tags without a category.
-	 */
 	get place(): Pick<Tag, "group" | "section"> | null {
 		const category = this.#category;
 

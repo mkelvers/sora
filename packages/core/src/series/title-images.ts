@@ -15,7 +15,6 @@ import { upscaledBackdropUrl } from "./upscaled-backdrop";
 /** An image as stored, before {@link TitleImages.listed} names its language. */
 type StoredImage = Omit<SeriesImage, "language_name" | "upscale" | "upscaled">;
 
-/** The backdrops, posters, and logos TMDB has for a TMDB title, by its series key. */
 export class TitleImages {
 	static readonly #languageNames = new Intl.DisplayNames(["en"], {
 		type: "language",
@@ -27,11 +26,6 @@ export class TitleImages {
 		this.#key = key;
 	}
 
-	/**
-	 * The images of a series' title, and whether they were ever fetched.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	static async of(id: string) {
 		const [row] = await db
 			.select({
@@ -70,7 +64,6 @@ export class TitleImages {
 		return right.width * right.height - left.width * left.height;
 	}
 
-	/** A Bayesian average: as if every image also had three votes of 5. */
 	static #confidence(image: StoredImage) {
 		const priorVotes = 3;
 
@@ -86,10 +79,6 @@ export class TitleImages {
 		);
 	}
 
-	/**
-	 * TMDB's rating, pulled toward 5 when few voted, so one 10 does not outrank
-	 * dozens of 8s; then the larger image.
-	 */
 	static #byVotes(left: StoredImage, right: StoredImage) {
 		return (
 			TitleImages.#confidence(right) - TitleImages.#confidence(left) ||
@@ -97,7 +86,6 @@ export class TitleImages {
 		);
 	}
 
-	/** The images as stored. */
 	async stored(): Promise<StoredImage[]> {
 		return await db
 			.select({
@@ -114,7 +102,6 @@ export class TitleImages {
 			.where(eq(titleImage.key, this.#key));
 	}
 
-	/** Fetches the images from TMDB, no older than `maxAgeMs`, and stores them in place of the old. */
 	async store(maxAgeMs: number): Promise<StoredImage[]> {
 		const key = this.#key;
 		const images = await this.#fetch(maxAgeMs);
@@ -157,7 +144,6 @@ export class TitleImages {
 		return images;
 	}
 
-	/** `images` named, with their upscales, filtered and sorted as `query` asks. */
 	async listed(images: StoredImage[], query: SeriesImageQuery): Promise<SeriesImage[]> {
 		const upscales = await statusesOf(this.#key);
 
@@ -255,7 +241,6 @@ export class TitleImages {
 		});
 	}
 
-	/** Every season's posters of the show, specials included. */
 	async #seasonPosters(maxAgeMs: number): Promise<StoredImage[]> {
 		const [, showId] = parseKey(this.#key);
 

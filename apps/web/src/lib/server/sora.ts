@@ -8,7 +8,6 @@ export const sora = new SoraClient({
 	baseUrl: SORA_API_URL,
 });
 
-/** Lasts as long as the sign-in, so a paused tab never comes back without a profile. */
 export const profileCookie = (url: URL) =>
 	({
 		httpOnly: true,
@@ -26,7 +25,6 @@ export const knownProfiles = new Map<
 	}
 >();
 
-/** `null` when the token is no longer signed in. */
 export const listProfiles = async (client: SoraClient, token: string) => {
 	const known = knownProfiles.get(token);
 

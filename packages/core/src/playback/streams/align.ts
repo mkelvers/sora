@@ -21,7 +21,6 @@ interface Pair {
 	offset: number;
 }
 
-/** Running sums let a line be fitted through any run of pairs at once. */
 class Pairs {
 	/**
 	 * What a run's own rate must save in squared seconds to be used. Without
@@ -58,12 +57,6 @@ class Pairs {
 		}
 	}
 
-	/**
-	 * The line through pairs `first` up to `end`, not included: through their
-	 * mean time and offset, at the base rate unless a rate of its own strays
-	 * less by more than it costs. `cost` is the squared seconds the pairs
-	 * stray from it, plus that cost when it has a rate of its own.
-	 */
 	line(first: number, end: number) {
 		const count = end - first;
 		const time = defined(this.#time[end]) - defined(this.#time[first]);
@@ -105,11 +98,6 @@ class Pairs {
 	}
 }
 
-/**
- * The candidate per row that matches most rows overall, paying `switchPenalty`
- * per change (Viterbi). By default an offset must win 6 matches to be worth
- * switching to, so stray matches cannot.
- */
 export const bestPath = (matches: boolean[][], switchPenalty = 6) => {
 	let scores = defined(matches[0]).map(Number);
 	const cameFrom: number[][] = [];
@@ -138,13 +126,6 @@ export const bestPath = (matches: boolean[][], switchPenalty = 6) => {
 	return path;
 };
 
-/**
- * Maps one encode's timeline onto another's from their HLS segment boundaries, which fall on
- * scene cuts both share.
- * Splits where the encodes jump, and adds a rate where they drift. A jump back within half a
- * minute is missed.
- * Returns `null` when too few boundaries match for them to be the same picture.
- */
 export const align = (source: number[], target: number[]): TimelineShift[] | null => {
 	/** Below this share of matching boundaries, the encodes are not the same episode. */
 	const minimumMatched = 0.5;
@@ -292,7 +273,6 @@ export const align = (source: number[], target: number[]): TimelineShift[] | nul
 	return shifts;
 };
 
-/** Where a time on the source timeline lands on the target's. */
 export const shiftTime = (shifts: TimelineShift[], time: number) => {
 	const shift = shifts.findLast((candidate) => candidate.from <= time) ?? shifts[0];
 
@@ -303,11 +283,6 @@ export const shiftTime = (shifts: TimelineShift[], time: number) => {
 	return time;
 };
 
-/**
- * The shifts that map the target timeline of `shifts` back onto its source,
- * such as a dub's onto its sub's. Each piece starts where its source piece
- * lands, and runs the other way at the inverse rate.
- */
 export const invertShifts = (shifts: TimelineShift[]): TimelineShift[] =>
 	shifts.map(({ from, offset, rate }, index) => {
 		let start = 0;

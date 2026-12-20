@@ -29,7 +29,6 @@ export interface RoleRelation {
  */
 export type FranchiseRole = "season" | "extra" | "spin_off" | "recap" | "alternative" | "noise";
 
-/** The titles on a franchise's main story path, and how AniList relates the franchise's titles. */
 class MainPath {
 	/** Anything but a direct sequel or prequel needs one of these to count as worth watching. */
 	static readonly #worthwhileScore = 60;
@@ -48,7 +47,6 @@ class MainPath {
 		this.#main = main;
 	}
 
-	/** The role of `title`; see {@link classify}. */
 	role(title: RoleTitle): FranchiseRole {
 		const worthwhilePopularity = 2000;
 
@@ -151,11 +149,6 @@ class MainPath {
 	}
 }
 
-/**
- * `main` holds the AniList IDs on the main story path.
- * A sequel or prequel of one is always an `extra`, however it is rated. An unknown runtime is
- * not held against a title.
- */
 export const classify = (
 	titles: readonly RoleTitle[],
 	relations: readonly RoleRelation[],

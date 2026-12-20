@@ -7,11 +7,6 @@ export interface PlaybackChoice<TMedia extends Pick<PlaybackMedia, "audio" | "su
 	subtitle: TMedia["subtitles"][number] | undefined;
 }
 
-/**
- * The version and subtitles to show for a profile's preferences.
- * Falls back from dub to sub to raw, and from sub to raw to dub. No track when the profile
- * turned subtitles off for that audio.
- */
 export const chooseVersion = <TMedia extends Pick<PlaybackMedia, "audio" | "subtitles">>(
 	media: readonly TMedia[],
 	preferences: Pick<PlaybackPreferences, "audio" | "subtitles">,

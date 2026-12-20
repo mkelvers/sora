@@ -26,7 +26,6 @@ import { Absence } from "./absence";
 import { Behind, storedShowMs } from "./behind";
 import { StoredEpisodes } from "./stored-episodes";
 
-/** Does nothing when the series was laid out after the job was queued. */
 export const storeEntry: Task = async (rawPayload, helpers) => {
 	const { anilistId } = parseInput(
 		z.object({
@@ -96,11 +95,6 @@ export const storeEntry: Task = async (rawPayload, helpers) => {
 /** The graphile-worker task that finds new entries to store. */
 export const discoverEntriesTask = "discover-series-entries";
 
-/**
- * Queues entries that are airing, premiere within {@link premiereWindowMs}, or relate to a
- * stored one.
- * With `PRELOAD_TITLES` off, only the last.
- */
 export const discoverEntries: Task = async (_payload, helpers) => {
 	/** Upcoming entries premiering within this window are stored ahead of time. */
 	const premiereWindowMs = 14 * day;
@@ -186,7 +180,6 @@ const onAniKoto = sql`exists (
       and (unit ->> 'number')::numeric = ${titleEpisode.number}
   )`;
 
-/** Whether a stored episode aired within the time TMDB's change log of it is read for. */
 const airedLately = sql`${releaseTime} between now() - make_interval(secs => ${editsWindowMs / 1000}) and now()`;
 
 /** Whether a stored episode has no title, or only TMDB's "Episode N". */
@@ -195,12 +188,6 @@ const isUnnamed = sql`(${titleEpisode.title} is null or ${titleEpisode.title} ~*
 /** The graphile-worker task that fills in details TMDB added after an episode aired. */
 export const refreshDetailsTask = "refresh-episode-details";
 
-/**
- * TMDB has an episode's details an hour or two after broadcast, but serves the show without them
- * for hours more. This reads its change log instead.
- * Writes straight to the stored episodes, since a layout can wait hours for AniList.
- * Skips a field the previous episode lacks too: TMDB rarely writes those.
- */
 export const refreshEpisodeDetails = async (
 	_payload: Parameters<Task>[0],
 	{ logger }: Pick<Parameters<Task>[1], "logger">,
@@ -213,6 +200,7 @@ export const refreshEpisodeDetails = async (
 	 */
 	const runEveryMs = 12 * minute;
 
+	// TMDB serves the show without new details for hours, so its change logs are read instead.
 	const awaited = await db.execute<{
 		series_id: string;
 		show_id: number;
@@ -330,14 +318,6 @@ export const refreshEpisodeDetails = async (
 /** The graphile-worker task that picks up episodes TMDB starts to list. */
 export const refreshListingsTask = "refresh-episode-listings";
 
-/**
- * Asks TMDB again for shows missing an episode AniKoto carries, or missing details of a recent
- * one.
- * How often is up to {@link Absence.recheckAfter}: hourly for a new episode, down to monthly for
- * specials TMDB may never list.
- * Lays a series out again only when TMDB lists something new, or a film or unmatched entry is
- * due.
- */
 export const refreshEpisodeListings = async (
 	_payload: Parameters<Task>[0],
 	{ logger }: Pick<Parameters<Task>[1], "logger">,

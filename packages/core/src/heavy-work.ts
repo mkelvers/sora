@@ -25,11 +25,6 @@ interface Running {
 	timeoutMs: number;
 }
 
-/**
- * Heavy work draws more than the charger delivers, so it may use `drawDown` points of the
- * battery, then waits for a recharge.
- * `null` means there is no battery, and nothing waits.
- */
 export const mustWait = (reading: PowerReading | null, waiting: boolean) => {
 	/** How far below its recharge point heavy work may run the battery down, in percent. */
 	const drawDown = 10;
@@ -42,6 +37,7 @@ export const mustWait = (reading: PowerReading | null, waiting: boolean) => {
 		return true;
 	}
 
+	// Once waiting, it goes on only when the battery is back at its recharge point.
 	if (waiting) {
 		return reading.capacity < reading.rechargeBelow;
 	}
@@ -56,11 +52,6 @@ export const mustWait = (reading: PowerReading | null, waiting: boolean) => {
  */
 const memoryNeeded = 1.5 * 1024 ** 3;
 
-/**
- * Runs one GPU or CPU heavy command at a time, pausing it when the power can't carry it, so the
- * homelab's battery doesn't run empty.
- * Memory is only checked before the start: a paused command would still hold all of it.
- */
 export class HeavyWork {
 	readonly #checkEveryMs: number;
 	readonly #memory: Memory;
@@ -85,11 +76,6 @@ export class HeavyWork {
 		this.#checkEveryMs = checkEveryMs;
 	}
 
-	/**
-	 * Resolves when `command` exits, whatever its exit code. `timeoutMs` doesn't count pauses or
-	 * waits.
-	 * @throws {Error} the signal's reason, once it is aborted.
-	 */
 	async run(
 		command: string[],
 		options: {
@@ -123,6 +109,7 @@ export class HeavyWork {
 				signal?.removeEventListener("abort", giveUp);
 			}
 
+			// Memory is only checked here: a paused command would still hold all of it.
 			await this.untilAllowed(signal);
 
 			// Nothing awaits from here until the kill below listens, so an abort
@@ -180,10 +167,6 @@ export class HeavyWork {
 		}
 	}
 
-	/**
-	 * Wait here before fetching what a command reads, so it doesn't sit waiting for the battery.
-	 * @throws {Error} the signal's reason, once it is aborted.
-	 */
 	async untilAllowed(signal?: AbortSignal): Promise<void> {
 		signal?.throwIfAborted();
 		await this.#check();
@@ -199,17 +182,13 @@ export class HeavyWork {
 		return await this.untilAllowed(signal);
 	}
 
-	/**
-	 * Whether the machine has {@link memoryNeeded} free, logging when that
-	 * changes. A machine whose memory cannot be read counts as having it, so
-	 * a reading gone wrong slows nothing down.
-	 */
 	async #hasMemory() {
 		const { data: available, error } = await attempt(this.#memory.available());
 
 		if (error) {
 			console.warn(`Could not read the free memory: ${error.message}`);
 
+			// A failed reading must not hold up work.
 			return true;
 		}
 
@@ -233,14 +212,9 @@ export class HeavyWork {
 		return !short;
 	}
 
-	/**
-	 * Checks the power every `checkEveryMs` while a command runs, counts how
-	 * long it has run since `since`, and kills it once past its timeout.
-	 * Stops once none runs; `#watching` is cleared in the same step that sees
-	 * none, so a command started after that starts a new watch.
-	 */
 	async #watch(since: number): Promise<void> {
 		if (!this.#running) {
+			// Cleared in the same step that sees none, so the next command starts a new watch.
 			this.#watching = false;
 
 			return;
@@ -268,11 +242,6 @@ export class HeavyWork {
 		return await this.#watch(now);
 	}
 
-	/**
-	 * Reads the battery and, when that changes whether heavy work must wait,
-	 * pauses or resumes the running command. A battery that cannot be read
-	 * leaves things as they are.
-	 */
 	async #check() {
 		const { data: reading, error } = await attempt(this.#supplies.read());
 

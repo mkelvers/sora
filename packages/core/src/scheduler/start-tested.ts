@@ -5,12 +5,6 @@ interface Stoppable {
 	stop: () => Promise<void>;
 }
 
-/**
- * Retries a failed test, up to an hour apart, since the graphics driver may not be ready at
- * boot.
- * `null` when `binary` is not set, which turns the work off, or `signal` was aborted. Never
- * rejects.
- */
 export const startTested = async <Worker extends Stoppable>(options: {
 	name: string;
 	binary: string | null;
@@ -64,6 +58,7 @@ export const startTested = async <Worker extends Stoppable>(options: {
 		);
 	}
 
+	// The graphics driver may not be ready at boot.
 	const waited = await attempt(pause(retryMs, signal));
 
 	if (signal.aborted) {

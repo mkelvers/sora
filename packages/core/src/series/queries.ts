@@ -60,11 +60,6 @@ import { classify } from "./roles";
 
 type SeriesRow = typeof series.$inferSelect;
 
-/**
- * {@link titles.listedEpisodes} with only what telling whether and when an episode
- * came out takes, for callers that count episodes or look at their dates:
- * titles' titles and overviews are the bulk of a long series' rows.
- */
 export const listedDatesOf = async (entries: readonly SeriesRow[]) => {
 	const [rows, onAniKoto] = await Promise.all([
 		db
@@ -89,19 +84,12 @@ export const listedDatesOf = async (entries: readonly SeriesRow[]) => {
 	return new Listing(entries, onAniKoto).keep(rows);
 };
 
-/**
- * Builds visible cards of stored series rows, keyed by series ID, with each
- * title's audio and listed episodes. Catalogue-hidden formats are omitted unless
- * their IDs are explicitly included for a saved watchlist or selected title.
- * Reads only the database.
- */
 export const toCards = async (
 	rows: readonly SeriesRow[],
 	includeHiddenIds: readonly string[] = [],
 ): Promise<Map<string, SeriesCard>> =>
 	new Cards(rows, await listedDatesOf(rows), includeHiddenIds).build();
 
-/** A stored series, as its page and episode lists show it. */
 class Title {
 	readonly #row: SeriesRow;
 
@@ -109,11 +97,6 @@ class Title {
 		this.#row = row;
 	}
 
-	/**
-	 * A stored series' row.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	static async load(id: string) {
 		const [row] = await db.select().from(series).where(eq(series.id, id)).limit(1);
 
@@ -124,12 +107,6 @@ class Title {
 		return row;
 	}
 
-	/**
-	 * Titles with an episode to watch, and announced seasons. The series itself is always
-	 * listed.
-	 * Goes by listed episodes, not AniList's status, which can lag well behind the first
-	 * episode.
-	 */
 	async franchise(): Promise<FranchisePart[]> {
 		const row = this.#row;
 		const { ids, crossovers, apart } = await new FranchiseWalk(row.anilistId).reach();
@@ -301,11 +278,6 @@ class Title {
 			}));
 	}
 
-	/**
-	 * The first of a series' awaited episodes (see {@link isAwaited})
-	 * still expected to come out, with when it is expected (see
-	 * {@link expectedRelease}), or `null` when none is.
-	 */
 	async overdue(now = new Date()): Promise<Series["next_episode"]> {
 		const row = this.#row;
 
@@ -383,13 +355,6 @@ class Title {
 		return null;
 	}
 
-	/**
-	 * What a title's about section is made of beyond its anime: MyAnimeList's
-	 * rating of the AniKoto series it streams from, its TMDB title's facts, and
-	 * the subtitles its streams were seen with. A title with a sub whose
-	 * subtitles were never looked at, or found none a while ago, is queued to
-	 * be looked at; the page shows them the next time it is read.
-	 */
 	async aboutSources(audio: readonly ContentLanguage[]) {
 		const row = this.#row;
 		/** How long after a probe found no subtitles a series is looked at again. */
@@ -494,7 +459,6 @@ class Title {
 		};
 	}
 
-	/** `episodes` as listed: with their stills, audio, and whether each is filler. */
 	async describe(episodes: (typeof titleEpisode.$inferSelect)[]): Promise<Episode[]> {
 		const row = this.#row;
 		const first = episodes.at(0);
@@ -551,7 +515,6 @@ class Title {
 	}
 }
 
-/** Stored series in release order, the earliest first; those undated last. */
 export const byStartDate = (rows: readonly SeriesRow[]) =>
 	rows.toSorted(
 		(left, right) =>
@@ -570,10 +533,6 @@ export const ReleasesQuerySchema = BrowseQuerySchema.pick({
 export type ReleasesQuery = z.input<typeof ReleasesQuerySchema>;
 
 export const titles = {
-	/**
-	 * Counts only listed episodes. `null` at either end: playing never runs into another title.
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async adjacentEpisodes(
 		id: string,
 		episode: number,
@@ -592,12 +551,6 @@ export const titles = {
 		};
 	},
 
-	/**
-	 * Checks that a series is stored, for operations that take a series ID but
-	 * do not read the series itself.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async assertExists(id: string) {
 		const [stored] = await db
 			.select({
@@ -612,15 +565,6 @@ export const titles = {
 		}
 	},
 
-	/**
-	 * Reads only the local index and stored titles. Entries not stored yet are queued and
-	 * returned in `preparing`.
-	 * Browsing lists only what AniKoto carries. Before the index is first filled it uses
-	 * AniList, with fewer filters.
-	 * @throws {InvalidInputError} when the query fails `BrowseQuerySchema`.
-	 * @throws {UpstreamUnavailableError} when AniList cannot be browsed before the index is
-	 * filled.
-	 */
 	async browse(query: BrowseQuery): Promise<
 		Page<SeriesCard> & {
 			preparing: PreparingTitle[];
@@ -636,7 +580,6 @@ export const titles = {
 
 		const { search, page, perPage, audio, ...filters } = parsed.data;
 
-		/** Cards for stored series, in the given order, of those with the audio asked for. */
 		const cardsOf = async (ids: readonly string[]) => {
 			const rows = await db
 				.select()
@@ -750,12 +693,6 @@ export const titles = {
 		};
 	},
 
-	/**
-	 * One episode of a series, as {@link titles.episodes} lists it.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 * @throws {UnknownEpisodeError} when the series does not list the episode.
-	 */
 	async episode(id: string, number: number): Promise<Episode> {
 		const episodes = await titles.episodes(id);
 		const episode = episodes.find((candidate) => candidate.number === number);
@@ -767,13 +704,6 @@ export const titles = {
 		return episode;
 	},
 
-	/**
-	 * A slice of {@link titles.episodes}: `limit` episodes after skipping
-	 * `offset`, and how many episodes the title lists in all. Only the slice's
-	 * episodes are looked up for their audio and fillers.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async episodePage(
 		id: string,
 		window: {
@@ -796,10 +726,6 @@ export const titles = {
 		};
 	},
 
-	/**
-	 * Reads only the database. `audio` is `null` until the scheduler has looked the anime up.
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async episodes(id: string): Promise<Episode[]> {
 		const row = await Title.load(id);
 		const listed = await titles.listedEpisodes([row]);
@@ -807,10 +733,6 @@ export const titles = {
 		return new Title(row).describe(listed.get(id) ?? []);
 	},
 
-	/**
-	 * Reads only the database.
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async get(id: string): Promise<Series> {
 		const [found] = await db
 			.select({
@@ -907,11 +829,6 @@ export const titles = {
 		};
 	},
 
-	/**
-	 * Titles with an episode out in the last 30 days, latest first. Counts only episodes the
-	 * title lists.
-	 * @throws {InvalidInputError} when the query fails {@link ReleasesQuerySchema}.
-	 */
 	async latestReleases(query: ReleasesQuery, now = new Date()): Promise<Page<Release>> {
 		/** How far back {@link titles.latestReleases} looks. */
 		const releaseWindowMs = 30 * day;
@@ -1055,7 +972,6 @@ export const titles = {
 		};
 	},
 
-	/** The episodes each title lists, of several series at once, keyed by series ID. */
 	async listedEpisodes(entries: readonly SeriesRow[]) {
 		const [rows, onAniKoto] = await Promise.all([
 			db

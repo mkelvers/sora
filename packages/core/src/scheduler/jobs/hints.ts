@@ -8,7 +8,6 @@ import { scheduleRefresh } from "../queue";
 /** The graphile-worker task that keeps the TMDB hints current. */
 export const syncTmdbTask = "sync-tmdb-hints";
 
-/** Matches entries again when their hint changed, unless they already map to a hinted title. */
 export const syncTmdb: Task = async (_payload, helpers) => {
 	const changed = await hints.sync();
 	const expired = await mappings.expireAgainstHints(changed);

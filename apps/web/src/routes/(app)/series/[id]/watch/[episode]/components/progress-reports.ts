@@ -14,7 +14,6 @@ export interface ProgressSnapshot {
 
 type Report = ProgressSnapshot & { leaving: boolean };
 
-/** Sends one snapshot at a time for a mounted player, including across episode changes. */
 export class ProgressReports {
 	readonly #pending: {
 		address: ProgressAddress;
@@ -36,7 +35,6 @@ export class ProgressReports {
 		this.#settled = settled;
 	}
 
-	/** Use the same address object for a whole playback session. */
 	enqueue(address: ProgressAddress, report: Report) {
 		const pending = this.#pending.at(-1);
 

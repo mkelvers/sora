@@ -43,12 +43,6 @@ export interface PoolWatch {
 }
 
 export const pools = {
-	/**
-	 * Releases the jobs of pools that died without a graceful shutdown; graphile-worker would
-	 * keep them locked for four hours.
-	 * Also rejects {@link PoolWatch.stalled} when a live pool quietly stops taking jobs, so the
-	 * scheduler restarts.
-	 */
 	watch(): PoolWatch {
 		/** How often a scheduler says its pools are alive, and looks for dead ones. */
 		const heartbeatMs = 30_000;
@@ -65,7 +59,6 @@ export const pools = {
 
 		let running = Promise.resolve();
 
-		/** Rejects {@link stalled} when `watched` has a free slot and has left a job waiting. */
 		const look = async (watched: Watched, now: Date) => {
 			const isQuiet =
 				watched.running.size < watched.concurrency &&

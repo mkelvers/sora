@@ -29,10 +29,6 @@ export const franchiseRelations = new Set<MediaRelation>([
 	"OTHER",
 ]);
 
-/**
- * Walking a franchise asks for the same entries repeatedly, and AniList responses by ID aren't
- * stored.
- */
 class Recent {
 	/** Bounds the entries kept; the oldest are evicted first. */
 	static readonly #limit = 5000;
@@ -65,12 +61,10 @@ class Recent {
 		}),
 	});
 
-	/** The entry as last loaded, `null` when it is unknown or not served; `undefined` when it was never loaded. */
 	get(id: number) {
 		return this.#entries.get(id);
 	}
 
-	/** Fetches entries with `load` and remembers them and their neighbours. */
 	async fetchAndRemember(ids: readonly number[], load: Recent["fetch"]) {
 		const loaded = await load(ids);
 		const asked = new Set(ids);
@@ -99,7 +93,6 @@ class Recent {
 		}
 	}
 
-	/** Remembers an entry, as `null` unless it is served at all: adult media and music videos never are. */
 	#remember(id: number, entry: FranchiseEntry | null) {
 		const served = entry !== null && !entry.isAdult && entry.format !== "MUSIC";
 		let kept: FranchiseEntry | null = null;
@@ -125,10 +118,6 @@ class Recent {
 
 const recent = new Recent();
 
-/**
- * Also brings each entry's relations, so a franchise costs one request for every two steps.
- * Unknown, adult and music-video IDs are left out.
- */
 export const loadByIds = async (
 	ids: Iterable<number>,
 	load: Recent["fetch"] = recent.fetch,
@@ -161,7 +150,6 @@ export const loadByIds = async (
 	return entries;
 };
 
-/** IDs of the anime the entry is related to by one of `relations`. */
 export const idsRelatedBy = (entry: FranchiseEntry, relations: ReadonlySet<MediaRelation>) =>
 	(entry.relations?.edges ?? []).flatMap((edge) => {
 		const node = edge?.node;
@@ -177,7 +165,6 @@ export const idsRelatedBy = (entry: FranchiseEntry, relations: ReadonlySet<Media
 		return [];
 	});
 
-/** The entry's distinct English, romaji, and native titles, in that order. */
 export const primaryTitlesOf = (entry: FranchiseEntry) => {
 	const titles = [entry.title?.english, entry.title?.romaji, entry.title?.native].filter(
 		(title): title is string => Boolean(title),
@@ -186,11 +173,6 @@ export const primaryTitlesOf = (entry: FranchiseEntry) => {
 	return [...new Set(titles)];
 };
 
-/**
- * Describes an entry in the shape the matching rules compare.
- *
- * @param now - When matching runs, which an entry that has not aired yet cannot have aired before.
- */
 export const toMatchSubject = (entry: FranchiseEntry, now: Date): MatchSubject => {
 	const primaryTitles = primaryTitlesOf(entry);
 

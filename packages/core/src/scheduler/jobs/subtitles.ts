@@ -13,11 +13,6 @@ import { Causes } from "../causes";
 import { parseInput } from "../payload";
 import { isRefining, removeDeadRefinements, requestRefinement } from "../queue";
 
-/**
- * Failures are recorded rather than thrown, so the backlog moves on.
- * A job that yields, is stopped or times out records nothing, and the backlog picks it again.
- * Unless `played`, it gives way while someone is streaming.
- */
 export const refineCues = async (
 	payload: Parameters<Task>[0],
 	{ abortSignal, logger }: Pick<Parameters<Task>[1], "abortSignal" | "logger">,
@@ -110,13 +105,10 @@ export const refineCues = async (
 	);
 };
 
-/**
- * Queues one episode at a time. A job that failed every attempt is recorded as failed first, or
- * it would block the backlog.
- */
 export const feedRefinements = async () => {
 	const dead = await removeDeadRefinements();
 
+	// Recorded as failed, or it would block the backlog.
 	await Promise.all(dead.map((episode) => backlog.record(episode, "failed")));
 
 	if (await isRefining()) {
@@ -130,11 +122,6 @@ export const feedRefinements = async () => {
 	}
 };
 
-/**
- * Looks at which subtitle languages a series' first episode streams with,
- * for a series nobody has played yet; see `probeSubtitleLanguages`. A series
- * without a first episode stores none, so it is not asked about again.
- */
 export const probeLanguages: Task = async (payload, helpers) => {
 	const { seriesId } = parseInput(
 		z.object({

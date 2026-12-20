@@ -5,11 +5,12 @@ import { createMiddleware } from "hono/factory";
 
 import type { V1Env } from "./errors";
 
-/** Stops direct API callers from forging the address sign-in limits count; only the web app may set it. */
 export const clientAddress = createMiddleware<V1Env>(async (c, proceed) => {
 	if (!isWebKey(c.req.header("X-Sora-Client-Key"))) {
 		const { data: address } = attempt(() => getConnInfo(c).remote.address, TypeError);
 		const headers = new Headers(c.req.raw.headers);
+		// Only the web app may set this, or callers could forge the address sign-in limits
+		// count.
 		headers.delete("X-Forwarded-For");
 
 		if (address) {

@@ -7,7 +7,6 @@ import { UpstreamUnavailableError } from "../errors";
 import { getEpisodeStills, imageUrl } from "../tmdb/resources";
 import { hasBlackBars, bestFirst, showsText } from "../tmdb/stills";
 
-/** A still TMDB lists for an episode. */
 class Still {
 	readonly #path: string;
 
@@ -15,7 +14,6 @@ class Still {
 		this.#path = path;
 	}
 
-	/** The still's image, 780 pixels wide. */
 	async load(): Promise<Buffer> {
 		const url = defined(imageUrl(this.#path, "w780"));
 
@@ -32,12 +30,6 @@ class Still {
 }
 
 export const stills = {
-	/**
-	 * Prefers stills with no language, black bars or text. When none is fit, the best ranked
-	 * still beats the series' backdrop.
-	 * Returns `null` when TMDB has none.
-	 * @throws {UpstreamUnavailableError} when stills are listed but none could be loaded.
-	 */
 	async choose(
 		showId: number,
 		seasonNumber: number,
@@ -86,14 +78,10 @@ export const stills = {
 			});
 		}
 
+		// Even a title card looks better than the series' backdrop.
 		return ranked[0]?.file_path ?? defaultPath;
 	},
 
-	/**
-	 * Stores the chosen still of a TMDB episode, `null` for none, and puts it on
-	 * the stored episodes of every series laid out from that show, so readers
-	 * see it before the series is laid out again.
-	 */
 	async store(
 		showId: number,
 		seasonNumber: number,

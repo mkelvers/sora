@@ -135,12 +135,6 @@ export interface LimiterState {
 	budget: Budget | null;
 }
 
-/**
- * Milliseconds until a request may be sent. Background requests leave the {@link viewerReserve}
- * alone.
- * Counts this process's last 60 s as well as AniList's header, because AniList's limit is a
- * sliding window and other processes share the IP.
- */
 export const waitToSend = (priority: number, now: number, state: LimiterState) => {
 	/**
 	 * Requests of each minute's budget kept for requests a viewer is waiting
@@ -167,6 +161,7 @@ export const waitToSend = (priority: number, now: number, state: LimiterState) =
 		floor = viewerReserve;
 	}
 
+	// AniList's limit is a sliding window, shared by every process on this IP.
 	const recent = state.recentSends.filter((sentAt) => sentAt > now - minuteMs);
 	const lastSentAt = recent.at(-1) ?? Number.NEGATIVE_INFINITY;
 
@@ -190,13 +185,8 @@ export const waitToSend = (priority: number, now: number, state: LimiterState) =
 	return Math.max(0, state.pausedUntil - now, lastSentAt + spacing - now, windowWait, reportedWait);
 };
 
-/**
- * The budget after AniList reports `remaining` at `now`. A count higher
- * than expected means a new window started, at the latest now, so it ends
- * a minute from now at the latest; that bound is kept, since resetting
- * early would send into a spent budget.
- */
 export const followBudget = (previous: Budget | null, remaining: number, now: number): Budget => {
+	// A higher count than expected means a new window started.
 	const isNewWindow = !previous || now >= previous.resetAt || remaining > previous.remaining;
 
 	if (isNewWindow) {
@@ -212,11 +202,6 @@ export const followBudget = (previous: Budget | null, remaining: number, now: nu
 	};
 };
 
-/**
- * Creates an AniList client with its own rate limiter, queue, and request
- * coalescing. The process shares one, {@link anilist}, since the limit AniList
- * applies is per IP.
- */
 export const connect = ({ fetch, store }: AniListDependencies) => {
 	/** The transport envelope; result fields are checked with each operation's schema. */
 	const EnvelopeSchema = z.object({
@@ -267,7 +252,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 	/** Ends the drain loop's current wait early; set while it waits. */
 	let wake: (() => void) | null = null;
 
-	/** Queues a request behind every one at least as urgent. */
 	const enqueue = (request: QueuedRequest) => {
 		let later = waiting.findIndex((other) => other.priority > request.priority);
 
@@ -280,11 +264,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		wake?.();
 	};
 
-	/**
-	 * Moves a queued request up to `priority` when that is more urgent, as when
-	 * a more urgent caller asks for the same thing. A request already sent is
-	 * left alone.
-	 */
 	const raisePriority = (key: string, priority: number) => {
 		const index = waiting.findIndex((request) => request.key === key);
 		const request = waiting[index];
@@ -360,10 +339,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		isDraining = false;
 	};
 
-	/**
-	 * Serializes upstream calls, sending the most urgent waiting one next; see
-	 * {@link aniListPriority}, as soon as {@link waitToSend} allows.
-	 */
 	const rateLimited = <T>(key: string, task: () => Promise<T>): Promise<T> => {
 		const { promise, resolve, reject } = Promise.withResolvers<T>();
 		enqueue({
@@ -529,11 +504,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		return data;
 	};
 
-	/**
-	 * Runs an AniList operation, or returns a stored response younger than `maxAgeMs`. An older
-	 * one is served when AniList is down.
-	 * @throws {UpstreamUnavailableError} when AniList fails and no response is stored.
-	 */
 	const anilist = async <TResult, TVariables>(
 		document: TypedDocumentString<TResult, TVariables>,
 		variables: NoInfer<TVariables>,
@@ -573,12 +543,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		return schema.parse(data);
 	};
 
-	/**
-	 * Creates a loader of AniList media by ID. IDs asked for while a request waits its turn join
-	 * it, at the most urgent priority among the callers. Unknown IDs are left out.
-	 * @throws {UpstreamUnavailableError} from the returned function when AniList fails, or keeps
-	 * answering with 429s.
-	 */
 	const loadMedia = <
 		TResult,
 		TVariables,

@@ -131,12 +131,6 @@ export const toFormat = (format: MediaFormat | null): AnimeFormat | null => {
 	}
 };
 
-/**
- * Converts an AniList card fragment into the domain model.
- *
- * @throws {TypeError} when AniList returns media with no title at all, which
- *   would violate AniList's own data rules.
- */
 export const toCard = (media: AnimeCardFragment): AnimeCard => {
 	const format = toFormat(media.format);
 	const english = media.title?.english ?? null;
@@ -183,11 +177,9 @@ export const toCard = (media: AnimeCardFragment): AnimeCard => {
 	};
 };
 
-/** Converts an AniList details fragment into the domain model. */
 export const toDetails = (media: AnimeDetailsFragment): Anime => {
 	const card = toCard(media);
 
-	/** The companies credited with an anime: its studios when `main`, else the rest. */
 	const companies = (main: boolean) =>
 		new Sparse(media.studios?.edges).present.flatMap((edge) => {
 			if (edge.isMain === main && edge.node) {

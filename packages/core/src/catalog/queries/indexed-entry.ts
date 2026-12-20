@@ -7,7 +7,6 @@ export type IndexedMedia = NonNullable<
 	NonNullable<NonNullable<SearchIndexPageQuery["Page"]>["media"]>[number]
 >;
 
-/** An AniList entry as the search index stores it. */
 export class IndexedEntry {
 	/** Sources that name no earlier work for a story to come from. */
 	static readonly #ownSources = new Set<MediaSource | null | undefined>([
@@ -23,7 +22,6 @@ export class IndexedEntry {
 		this.#media = media;
 	}
 
-	/** The entry's row in `anime_search`. */
 	get row(): typeof animeSearch.$inferInsert {
 		const media = this.#media;
 		const english = media.title?.english ?? null;
@@ -98,7 +96,6 @@ export class IndexedEntry {
 		};
 	}
 
-	/** The entry's rows in `anime_search_tag`, one per tag. */
 	get tags(): (typeof animeSearchTag.$inferInsert)[] {
 		return [
 			...new Map(
@@ -124,12 +121,6 @@ export class IndexedEntry {
 		];
 	}
 
-	/**
-	 * Where the entry's story comes from: the country of the work it adapts and
-	 * what that work adapts in turn, as AniList relates them. The anime of a
-	 * Korean comic of a web novel is made in Japan from a manga, but its story
-	 * is Korean and began as a web novel.
-	 */
 	get #origin() {
 		const adapted = this.#media.relations?.edges?.find(
 			(edge) => edge?.relationType === "SOURCE",
@@ -161,7 +152,6 @@ export class IndexedEntry {
 		];
 	}
 
-	/** How many scores AniList's ten buckets (10 to 100, ascending) put on each star: two buckets to a star. */
 	get #stars() {
 		const distribution = this.#media.stats?.scoreDistribution;
 

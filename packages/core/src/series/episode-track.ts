@@ -6,7 +6,6 @@ export interface TmdbEpisodeRef {
 	episodeNumber: number;
 }
 
-/** A sequence of TMDB episodes, such as a show's regular seasons or a run within them. */
 export class EpisodeTrack {
 	readonly #episodes: readonly TmdbEpisode[];
 
@@ -14,12 +13,10 @@ export class EpisodeTrack {
 		this.#episodes = episodes;
 	}
 
-	/** The regular seasons as one sequence, in broadcast order. */
 	get regular(): TmdbEpisode[] {
 		return this.#episodes.filter((episode) => episode.season_number > 0);
 	}
 
-	/** The specials season. */
 	get specials(): TmdbEpisode[] {
 		return this.#episodes.filter((episode) => episode.season_number === 0);
 	}
@@ -35,7 +32,6 @@ export class EpisodeTrack {
 		return runtimes[Math.floor(runtimes.length / 2)] ?? null;
 	}
 
-	/** The index of `ref`, or -1 when it is not on the track. */
 	position(ref: TmdbEpisodeRef): number {
 		return this.#episodes.findIndex(
 			(episode) =>
@@ -43,7 +39,6 @@ export class EpisodeTrack {
 		);
 	}
 
-	/** The index right after `ref`, or `null` when `ref` is not on the track. */
 	after(ref: TmdbEpisodeRef): number | null {
 		const index = this.position(ref);
 
@@ -54,7 +49,6 @@ export class EpisodeTrack {
 		return index + 1;
 	}
 
-	/** One AniList episode per episode of the track, numbered from `first`. */
 	links(first = 1): (TmdbEpisodeRef & {
 		anilistEpisode: number;
 	})[] {
@@ -65,7 +59,6 @@ export class EpisodeTrack {
 		}));
 	}
 
-	/** Whether every episode is one of `show`'s, once; groups can lag behind the main show or repeat episodes. */
 	canonicalIn(show: readonly TmdbEpisode[]): boolean {
 		const episodes = this.#episodes;
 		const identities = new Set(episodes.map((episode) => episode.id));

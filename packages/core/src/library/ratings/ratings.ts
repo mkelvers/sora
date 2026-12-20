@@ -6,7 +6,6 @@ import type { Rating } from "../../models/library";
 import { titles } from "../../series/queries";
 
 export const ratings = {
-	/** The stars a user gave a series; `null` rating when they have not rated it. */
 	async get(userId: string, seriesId: string): Promise<Rating> {
 		const [row] = await db
 			.select({
@@ -21,18 +20,12 @@ export const ratings = {
 		};
 	},
 
-	/** Takes back a user's rating of a series. */
 	async remove(userId: string, seriesId: string) {
 		await db
 			.delete(seriesRating)
 			.where(and(eq(seriesRating.userId, userId), eq(seriesRating.seriesId, seriesId)));
 	},
 
-	/**
-	 * Rates a series from 1 to 5 stars, replacing an earlier rating.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async set(userId: string, seriesId: string, rating: number) {
 		await titles.assertExists(seriesId);
 		await db

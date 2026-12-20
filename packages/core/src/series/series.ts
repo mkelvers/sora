@@ -89,16 +89,11 @@ export interface SeriesLayout {
 	mayGainEpisodes: boolean;
 }
 
-/** Parses a persisted series key, rejecting unknown kinds and invalid IDs. */
 export const parseKey = (key: string) =>
 	z
 		.tuple([z.enum(["tv", "movie", "anilist"]), z.coerce.number().int().positive()])
 		.parse(key.split(":"));
 
-/**
- * AniKoto's playable count wins, then AniList's total or the episodes aired so far.
- * A film's TMDB details stand in for its only episode.
- */
 export const layoutEpisodes = (
 	card: Pick<AnimeCard, "episodes" | "nextEpisode" | "durationMinutes"> & {
 		playbackEpisodes?: number | null;
@@ -153,13 +148,6 @@ export const layoutEpisodes = (
 	);
 };
 
-/**
- * Only the series store may call this: it asks AniList and TMDB, and readers use the stored
- * layout.
- * An entry TMDB doesn't list keeps AniList's artwork and bare episodes.
- * @throws {UnknownAnimeError} when the ID is unknown to AniList or belongs to adult media.
- * @throws {UpstreamUnavailableError} when AniList or TMDB fail.
- */
 export const layOut = async (anilistId: number): Promise<SeriesLayout> => {
 	const loaded = await loadByIds([anilistId]);
 	const entry = loaded.get(anilistId);

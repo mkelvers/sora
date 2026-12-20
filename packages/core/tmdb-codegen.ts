@@ -31,7 +31,6 @@ const PathsSchema = z.record(
 	}),
 );
 
-/** The paths of TMDB's OpenAPI spec, as far as their GET operations' parameters go. */
 class Spec {
 	readonly #paths: z.infer<typeof PathsSchema>;
 
@@ -39,7 +38,6 @@ class Spec {
 		this.#paths = paths;
 	}
 
-	/** One `TmdbEndpoints` member for each GET operation. */
 	get endpoints(): string[] {
 		return Object.entries(this.#paths)
 			.filter(([, item]) => item.get)

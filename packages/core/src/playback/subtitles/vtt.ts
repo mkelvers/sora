@@ -9,10 +9,6 @@ export interface Cue {
 
 const timing = /^(?<start>\S+)\s+-->\s+(?<end>\S+)(?<settings>.*)$/mu;
 
-/**
- * Seconds in a WebVTT timestamp, `hh:mm:ss.ttt` or `mm:ss.ttt`, or `null` when
- * it is neither.
- */
 export const parseTimestamp = (value: string) => {
 	const parts =
 		/^(?:(?<hours>\d+):)?(?<minutes>\d{2}):(?<seconds>\d{2})\.(?<milliseconds>\d{3})$/u.exec(value);
@@ -38,13 +34,8 @@ export const formatTimestamp = (seconds: number) => {
 	return `${hours}:${minutes}:${wholeSeconds}.${fraction}`;
 };
 
-/** The blocks of a WebVTT file, separated by blank lines. */
 export const splitBlocks = (content: string) => content.split(/\r?\n\r?\n/u);
 
-/**
- * The start and end of a block's cue timing line, in seconds, and what
- * follows it on that line, or `null` when the block is no cue.
- */
 export const readTiming = (block: string) => {
 	const match = timing.exec(block);
 	const start = match && parseTimestamp(defined(match[1]));
@@ -63,14 +54,12 @@ export const readTiming = (block: string) => {
 	};
 };
 
-/** Replaces the timing of a cue block, keeping its identifier, settings, and text. */
 export const writeTiming = (block: string, start: number, end: number) => {
 	const settings = timing.exec(block)?.[3] ?? "";
 
 	return block.replace(timing, `${formatTimestamp(start)} --> ${formatTimestamp(end)}${settings}`);
 };
 
-/** The cues of a WebVTT file in file order, with markup, line breaks, and empty cues removed. */
 export const readCues = (content: string) => {
 	const cues: Cue[] = [];
 

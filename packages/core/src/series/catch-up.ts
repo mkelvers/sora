@@ -9,7 +9,6 @@ import { isNamedAfter } from "./franchise";
 import { FranchiseWalk } from "./franchise-walk";
 import { byStartDate } from "./queries";
 
-/** Where catching up on an AniList entry's franchise starts. */
 export class CatchUp {
 	/** What a franchise starts with: a show or a film, rather than a special or an OVA. */
 	static readonly #openingFormats = new Set<MediaFormat>(["TV", "MOVIE"]);
@@ -20,11 +19,6 @@ export class CatchUp {
 		this.#anilistId = anilistId;
 	}
 
-	/**
-	 * The title of the franchise to start catching up on: the earliest show or
-	 * film that is out, or the earliest of anything out when none is. `null`
-	 * when nothing of the franchise is out.
-	 */
 	async start() {
 		/** The statuses of a title that is out. */
 		const released: MediaStatus[] = ["FINISHED", "RELEASING"];

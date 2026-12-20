@@ -7,17 +7,12 @@ import { db } from "../../database/client";
 import { subtitleRefinement } from "../../database/schema/playback";
 import type { Refinement } from "./refine";
 
-/**
- * What identifies one dub and the sub its subtitles come from. Stream URLs
- * expire and hosts rotate, but a stream's path stays the same.
- */
 export const refinementKey = (subPlaylistUrl: string, dubPlaylistUrl: string) =>
 	createHash("sha256")
 		.update(`${new URL(dubPlaylistUrl).pathname}\n${new URL(subPlaylistUrl).pathname}`)
 		.digest("hex")
 		.slice(0, 32);
 
-/** What is stored for a pair, or `null` when it was never tried. */
 export const getRefinement = async (key: string) => {
 	const [row] = await db
 		.select()
@@ -55,7 +50,6 @@ export const getRefinement = async (key: string) => {
 	};
 };
 
-/** Stores what listening found for a pair; `null` records that the speech did not match. */
 export const saveRefinement = async (key: string, refinement: Refinement | null) => {
 	const row = {
 		anchors: refinement?.anchors ?? null,

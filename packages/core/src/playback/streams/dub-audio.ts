@@ -25,10 +25,6 @@ export interface ProbeDependencies {
 	canFetchStream: typeof canFetchStream;
 }
 
-/**
- * One request per video. A host that never answers would otherwise fail every play while the
- * next provider sat unused.
- */
 export const probeVideos = (
 	videos: readonly ProviderVideo[],
 	dependencies?: ProbeDependencies,
@@ -43,6 +39,7 @@ export const probeVideos = (
 
 	return Promise.all(
 		videos.map(async (video) => {
+			// A host that never answers would otherwise hold up every play.
 			const signal = AbortSignal.timeout(timeoutMs);
 
 			if (video.format === "hls") {
@@ -81,11 +78,8 @@ export const probeVideos = (
 	);
 };
 
-/**
- * Providers can list a dub that only has the original audio. A video that lists no languages is
- * taken at the provider's word.
- */
 export const hasDubAudio = (probes: readonly VideoProbe[]) =>
+	// A video that lists no languages is taken at the provider's word.
 	probes.some(
 		(probe) =>
 			!!probe?.audioLanguages &&
@@ -93,7 +87,6 @@ export const hasDubAudio = (probes: readonly VideoProbe[]) =>
 				probe.audioLanguages.some((language) => isInLocale(language, servedLocale))),
 	);
 
-/** Whether `provider` streams an episode's dub with audio in {@link servedLocale}. */
 export const servesDub = async (
 	provider: Pick<StreamProvider, "resolveStream">,
 	episodeId: string,
@@ -103,17 +96,12 @@ export const servesDub = async (
 	return !error && hasDubAudio(await probeVideos(data.videos));
 };
 
-/**
- * Drops newly listed dubs that `servesDub` doesn't confirm, since providers list a dub before
- * its audio is out.
- * With no stored list, every dub stands: checking them all would cost a stream lookup per
- * episode.
- */
 export const withConfirmedDubs = async (
 	units: readonly ProviderUnit[],
 	previous: readonly ProviderUnit[] | null,
 	confirm: (unit: ProviderUnit) => Promise<boolean>,
 ): Promise<ProviderUnit[]> => {
+	// Checking every dub would cost a stream lookup per episode.
 	if (!previous) {
 		return [...units];
 	}
@@ -122,6 +110,7 @@ export const withConfirmedDubs = async (
 		previous.filter((unit) => unit.languages?.includes("dub")).map((unit) => unit.number),
 	);
 
+	// Providers list a dub before its audio is out.
 	const unconfirmed = new Set<string>();
 	await sequence.all(
 		units.filter((unit) => unit.languages?.includes("dub") && !dubbedBefore.has(unit.number)),

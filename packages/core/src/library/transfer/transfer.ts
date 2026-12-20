@@ -27,11 +27,6 @@ import { readAnilistAccount, readMalAccount } from "./oauth";
 import { parseMalExport, readAnilist } from "./sources";
 import { summarizeTaste } from "./taste-summary";
 
-/**
- * A profile's watchlist, saved episode progress and ratings, with cached
- * show details and calculated taste evidence. Context is not imported;
- * {@link importLibrary} restores the personal records by AniList ID.
- */
 export const exportLibrary = async (
 	userId: string,
 	now = new Date(),
@@ -191,12 +186,6 @@ export const exportLibrary = async (
 	};
 };
 
-/**
- * Only adds to the profile; see {@link Importer.add}.
- * @throws {InvalidInputError} when the import fails {@link LibraryImportSchema}, or the AniList
- * user is unknown or private.
- * @throws {UpstreamUnavailableError} when AniList cannot be reached.
- */
 export const importLibrary = async (
 	userId: string,
 	request: LibraryImport,
@@ -239,7 +228,6 @@ export const importLibrary = async (
 	return await importer.addMal(parseMalExport(data.xml));
 };
 
-/** The accounts a profile connected to import from. */
 export const listImportConnections = async (userId: string): Promise<ImportConnection[]> => {
 	const rows = await db.select().from(importConnection).where(eq(importConnection.userId, userId));
 
@@ -252,19 +240,12 @@ export const listImportConnections = async (userId: string): Promise<ImportConne
 	);
 };
 
-/** Forgets a connected account. What it imported stays; one never connected is left alone. */
 export const disconnectImport = async (userId: string, source: ImportConnection["source"]) => {
 	await db
 		.delete(importConnection)
 		.where(and(eq(importConnection.userId, userId), eq(importConnection.source, source)));
 };
 
-/**
- * Takes back what an import added: the titles it put on the watchlist and
- * the episodes it marked watched, and ratings it added that have not since
- * been edited. Only the profile's latest import can be
- * undone; `importId` that is not it, or already undone, undoes nothing.
- */
 export const undoImport = async (userId: string, importId: string): Promise<ImportUndo> => {
 	const undone: ImportUndo = {
 		episodes_removed: 0,

@@ -72,10 +72,6 @@ export interface OperationRow {
 	lastErrorAt: Date | null;
 }
 
-/**
- * Folds per-operation rows into one {@link ProviderHealth} per provider in
- * `ids`. Rows of other providers, such as removed ones, are ignored.
- */
 export const summarize = (
 	ids: readonly string[],
 	rows: readonly OperationRow[],
@@ -148,10 +144,6 @@ export const summarize = (
 	});
 };
 
-/**
- * How each stream provider has been doing, in the order playback tries them,
- * from what `provider_calls` recorded.
- */
 export const statusReport = async (now = new Date()): Promise<ProviderHealth[]> => {
 	/** Calls are summarized over this window. */
 	const summaryWindowMs = day;

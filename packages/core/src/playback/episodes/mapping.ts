@@ -17,10 +17,6 @@ export interface ProviderMedia {
 	episodeOffset: number;
 }
 
-/**
- * `null` when the provider has no confident match. `retryUnmatched` searches again even after a
- * recent failure.
- */
 export const getProviderMedia = async (
 	anime: Anime,
 	provider: StreamProvider,

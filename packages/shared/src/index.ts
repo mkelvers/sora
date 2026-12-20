@@ -26,23 +26,10 @@ export type Attempt<TData, TError extends Error = Error> =
 			error: TError;
 	  };
 
-/**
- * Settles a promise into an {@link Attempt}. Errors outside the named classes still reject;
- * with none named, every error is handed back.
- *
- * @example
- * ```ts
- * const { data, error } = await attempt(catalog.anime(id), UnknownAnimeError);
- * if (error) {
- *   return null;
- * }
- * ```
- */
 export function attempt<TData, TExpected extends ErrorClass[] = []>(
 	work: PromiseLike<TData>,
 	...expected: TExpected
 ): Promise<Attempt<TData, Caught<TExpected>>>;
-/** The same for synchronous `work`. Pass asynchronous work as its promise instead. */
 export function attempt<TData, TExpected extends ErrorClass[] = []>(
 	work: () => TData extends PromiseLike<unknown> ? never : TData,
 	...expected: TExpected
@@ -87,7 +74,6 @@ export function attempt<TData>(
 	}
 }
 
-/** For a value the surrounding code guarantees, such as an index already checked against the length. */
 export const defined = <TValue>(value: TValue | null | undefined): TValue => {
 	if (value === null || value === undefined) {
 		throw new TypeError("Expected a value, found none");

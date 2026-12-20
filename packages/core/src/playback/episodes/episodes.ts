@@ -17,12 +17,6 @@ import { getProviderMedia } from "./mapping";
  */
 export type ProviderUnit = ProviderEpisode;
 
-/**
- * Cuts `units` at a jump past AniList's total: a provider once listed an "Episode 192" for a
- * film.
- * A list that runs on without a jump is kept, since providers file several entries under one
- * series.
- */
 export const withoutStrays = <TUnit extends { number: number }>(
 	units: readonly TUnit[],
 	anime: Pick<Anime, "episodes" | "status">,
@@ -39,6 +33,8 @@ export const withoutStrays = <TUnit extends { number: number }>(
 		return [...units];
 	}
 
+	// Providers also file several entries under one series, so only a jump counts, not a long
+	// list.
 	const stray = units.findIndex(
 		(unit, index) =>
 			unit.number > total && unit.number - (units[index - 1]?.number ?? 0) > strayGap,
@@ -51,12 +47,6 @@ export const withoutStrays = <TUnit extends { number: number }>(
 	return units.slice(0, stray);
 };
 
-/**
- * Fetches and stores a provider's episode list. A new dub is kept only once it plays in the
- * served locale.
- * `retryUnmatched` searches again despite a recent failed match, for anime that may have just
- * premiered.
- */
 export const refreshProviderUnits = async (
 	anime: Anime,
 	provider: StreamProvider,
@@ -134,10 +124,6 @@ export const refreshProviderUnits = async (
 	return units;
 };
 
-/**
- * Served as stored; the airing scheduler refreshes it. Empty when the provider doesn't carry the
- * anime.
- */
 export const getProviderUnits = async (
 	anime: Anime,
 	provider: StreamProvider,
@@ -169,10 +155,6 @@ export interface StoredLanguages {
 	languages: ContentLanguage[];
 }
 
-/**
- * A provider with no entry for an anime hasn't been looked up yet. One that doesn't carry it has
- * no languages.
- */
 export const getStoredLanguages = async (
 	anilistIds: readonly number[],
 	providers: readonly string[],
@@ -221,13 +203,6 @@ export const getStoredLanguages = async (
 	];
 };
 
-/**
- * Reads the stored episode lists of the given anime, without asking any
- * provider. A provider missing for an anime has not been looked up yet, or
- * its stored list is outdated; {@link getProviderUnits} fills it in.
- *
- * @param providers - Reads only these providers' lists, which skips parsing the others.
- */
 export const getStoredUnits = async (
 	anilistIds: readonly number[],
 	providers?: readonly string[],

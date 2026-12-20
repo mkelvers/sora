@@ -30,11 +30,6 @@ export interface TrackAiringPayload {
 	attempt: number;
 }
 
-/**
- * Schedules the next airing check for an anime, replacing any pending one.
- *
- * Called by the tracker at the end of each run.
- */
 export const scheduleAiringCheck = async (payload: TrackAiringPayload, runAt: Date) => {
 	const job = new AiringJob(payload);
 	await db.execute(sql`
@@ -49,12 +44,6 @@ export const scheduleAiringCheck = async (payload: TrackAiringPayload, runAt: Da
   `);
 };
 
-/**
- * Starts tracking an anime that has not finished airing.
- *
- * Does nothing when the anime already has a check, so a pending check keeps
- * its time and progress.
- */
 export const startTrackingAiring = async (anilistId: number) => {
 	const job = new AiringJob({
 		anilistId,
@@ -87,12 +76,6 @@ export interface PollPayload {
 	attempt: number;
 }
 
-/**
- * Schedules the next look on AniKoto for an aired episode, or its dub,
- * replacing any pending one for the anime in that language. Runs at
- * {@link airingCheckPriority}, since a viewer may be waiting on the
- * episode.
- */
 export const schedulePoll = async (payload: PollPayload, runAt: Date) => {
 	let language = "";
 
@@ -146,13 +129,6 @@ const seriesStorePriorities: Record<SeriesStorePriority, number> = {
  */
 const rankedPlaces = 6;
 
-/**
- * The graphile-worker priority of a series layout: see
- * {@link SeriesStorePriority}, with `waiting` ones told apart by `rank`
- * (see {@link scheduleSeriesStore}). Every `waiting` priority stays at or
- * below `waiting`, so it keeps the workers and AniList requests kept for
- * viewers.
- */
 export const seriesStorePriority = (priority: SeriesStorePriority, rank = rankedPlaces - 1) => {
 	let urgency = 0;
 
@@ -163,11 +139,6 @@ export const seriesStorePriority = (priority: SeriesStorePriority, rank = ranked
 	return seriesStorePriorities[priority] - urgency;
 };
 
-/**
- * A waiting job keeps its higher priority. A running one is followed by a new job, so no change
- * is lost.
- * `rank` is the entry's place in the viewer's results; higher places run first.
- */
 export const scheduleSeriesStore = async (
 	anilistId: number,
 	priority: SeriesStorePriority,
@@ -186,12 +157,6 @@ export const scheduleSeriesStore = async (
   `);
 };
 
-/**
- * Queues laying out the series of an AniList entry again, if it is stored.
- * Called as the entry airs, so new episodes, and TMDB listing episodes it
- * did not list before, reach the stored series, and when what the layout is
- * derived from changed.
- */
 export const scheduleRefresh = async (
 	anilistId: number,
 	priority: Exclude<SeriesStorePriority, "waiting"> = "current",
@@ -216,10 +181,6 @@ export const lookupEpisodesTask = "look-up-episodes";
 /** {@link lookupEpisodesTask} for episodes a viewer is waiting on; see {@link storeNowTask}. */
 export const lookupNowTask = "look-up-episodes-now";
 
-/**
- * A job already waiting keeps its place and its higher priority. Priorities are those of {@link
- * scheduleSeriesStore}.
- */
 export const scheduleEpisodeLookups = async (
 	anilistIds: readonly number[],
 	priority: SeriesStorePriority,
@@ -270,10 +231,6 @@ export interface RefineSubtitlesPayload {
 	played: boolean;
 }
 
-/**
- * Asks for a dub episode to be listened to, unless that is already queued.
- * Jobs run one at a time in their own queue.
- */
 export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
 	await db.execute(sql`
     select graphile_worker.add_job(
@@ -291,12 +248,8 @@ export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
   `);
 };
 
-/**
- * A listening job that failed every attempt keeps its episode's job key, which blocks queueing
- * it again.
- * Returns the episodes of the removed jobs.
- */
 export const removeDeadRefinements = async () => {
+	// A dead job keeps its key, which blocks queueing the episode again.
 	const removed = await db.execute<{
 		payload: unknown;
 	}>(sql`
@@ -329,7 +282,6 @@ export const removeDeadRefinements = async () => {
 	});
 };
 
-/** Whether a dub is being listened to, or one is queued to be. */
 export const isRefining = async () => {
 	const [row] = await db.execute<{
 		refining: boolean;
@@ -359,12 +311,6 @@ export interface SkipDetectionPayload {
 	ahead?: boolean;
 }
 
-/**
- * Asks for an episode's theme songs to be looked for in its videos, unless
- * that is already queued. Jobs run one at a time in their own queue, since
- * each reads several minutes of every video, and the job itself passes over
- * videos already looked at.
- */
 export const requestSkipDetection = async (payload: SkipDetectionPayload) => {
 	await db.execute(sql`
     select graphile_worker.add_job(
@@ -386,11 +332,6 @@ export const requestSkipDetection = async (payload: SkipDetectionPayload) => {
 /** The graphile-worker task that looks at a series' subtitle languages; see `probeSubtitleLanguages`. */
 export const probeSubtitlesTask = "probe-subtitles";
 
-/**
- * Asks for a look at which subtitle languages a series' streams have, unless
- * that is already queued. It waits behind episode lookups, which share its
- * workers, since nobody waits on it.
- */
 export const requestSubtitleProbe = async (seriesId: string) => {
 	await db.execute(sql`
     select graphile_worker.add_job(
@@ -412,7 +353,6 @@ export interface UpscaleBackdropPayload {
 	id: string;
 }
 
-/** A job can still finish if it has an attempt left or is running its last attempt. */
 export const hasLiveUpscale = (id: string | SQLWrapper) => sql<boolean>`exists (
     select 1 from graphile_worker.jobs
     where key = 'upscale-backdrop:' || ${id}::text
@@ -420,11 +360,6 @@ export const hasLiveUpscale = (id: string | SQLWrapper) => sql<boolean>`exists (
       and (locked_at is not null or attempts < max_attempts)
   )`;
 
-/**
- * A job is running the upscale now. A scheduler that stopped mid-upscale
- * holds its lock for a minute or two more, until a running scheduler sees it
- * stopped and releases it.
- */
 export const isUpscaling = (id: string | SQLWrapper) => sql<boolean>`exists (
     select 1 from graphile_worker.jobs
     where key = 'upscale-backdrop:' || ${id}::text
@@ -432,11 +367,6 @@ export const isUpscaling = (id: string | SQLWrapper) => sql<boolean>`exists (
       and locked_at is not null
   )`;
 
-/**
- * Runs in the transaction that locks or creates the upscale's row.
- * An upscale records its own failures, so a job only loses an attempt when the scheduler stops
- * during it.
- */
 export const requestUpscale = async (
 	tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
 	payload: UpscaleBackdropPayload,

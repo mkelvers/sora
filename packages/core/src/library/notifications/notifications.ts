@@ -48,12 +48,6 @@ export type NotificationGroup = Omit<Notification, "series" | "message"> & {
 	seriesId: string;
 };
 
-/**
- * Groups episodes of a series that came out at the same moment, newest first.
- * Playing an episode clears its notification, but not its `dub` one, which is news of episodes
- * already out.
- * The ID is the series and first episode, so it survives a corrected release time.
- */
 export const groupReleases = (
 	episodes: readonly ReleasedEpisode[],
 	dismissed: ReadonlySet<string> = new Set(),
@@ -87,6 +81,7 @@ export const groupReleases = (
 				kind = "premiere";
 			}
 
+			// A dub is news of episodes already out, so playing them doesn't settle it.
 			const settled =
 				dismissed.has(id) || (!first.dubbed && group.some((episode) => episode.watched));
 
@@ -127,7 +122,6 @@ export interface AnnouncedSeries {
 	storedAt: Date;
 }
 
-/** One `announced` notification per season, apart from its premiere's. */
 export const announcements = (
 	announced: readonly AnnouncedSeries[],
 	dismissed: ReadonlySet<string> = new Set(),
@@ -156,12 +150,6 @@ export const announcements = (
 	});
 
 export const notifications = {
-	/**
-	 * Deletes one of a profile's notifications, so it is never listed again.
-	 * Deleting one that is not listed, or already deleted, changes nothing.
-	 *
-	 * @param id - A `Notification.id`.
-	 */
 	async dismiss(userId: string, id: string) {
 		const now = new Date();
 		await db.transaction(async (tx) => {
@@ -184,12 +172,6 @@ export const notifications = {
 		});
 	},
 
-	/**
-	 * What came out in the last 30 days for saved or played series and their connected seasons.
-	 * - A dropped series sends nothing, even when it has progress.
-	 * - Connected seasons notify of every release, and once when they are announced.
-	 * - A notification goes when an episode is played or it is deleted.
-	 */
 	async list(
 		userId: string,
 		options: {
@@ -442,7 +424,6 @@ export const notifications = {
 		};
 	},
 
-	/** Pass the IDs the profile was shown, so one that came out meanwhile stays unread. */
 	async markRead(userId: string, ids: readonly string[]) {
 		if (ids.length === 0) {
 			return;

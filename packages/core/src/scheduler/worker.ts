@@ -70,7 +70,6 @@ const waitedOnTasks = {
 } satisfies Record<string, Task>;
 
 export const scheduler = {
-	/** Several schedulers may run at once. By default it also stops on SIGINT and SIGTERM. */
 	async start(): Promise<Scheduler> {
 		// Pools that stop without shutting down keep their jobs locked, and a pool
 		// can stop taking jobs; see pools.watch.

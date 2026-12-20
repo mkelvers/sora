@@ -5,11 +5,6 @@ import { episodeProgress, seriesState } from "../../database/schema/library";
 import { series, titleEpisode } from "../../database/schema/series";
 import { progress } from "./progress";
 
-/**
- * Titles from the profile's active viewing, played within 30 days and not
- * completed, that are also on its Continue Watching list. A series with
- * progress that the profile dismissed or has nothing left to play in is left out.
- */
 export const getNowWatching = async (profileId: string): Promise<string[]> => {
 	const activity = db
 		.select({

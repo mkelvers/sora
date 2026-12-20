@@ -10,7 +10,6 @@ import type { TmdbEpisode, TmdbImage } from "./resources";
 import { loadStillModel, stillModel } from "./still-model";
 import { StillRank } from "./still-rank";
 
-/** No language comes first, because TMDB gives one to art with a logo or text on it. */
 export const bestFirst = (stills: readonly TmdbImage[], defaultPath: string | null): TmdbImage[] =>
 	stills.toSorted((left, right) => {
 		const leftTier = new StillRank(left).tier;
@@ -29,14 +28,12 @@ export const bestFirst = (stills: readonly TmdbImage[], defaultPath: string | nu
 		);
 	});
 
-/** The share of the frame that black bars take up: `0.12` for a 2.35:1 picture in a 16:9 frame. */
 export const blackBars = async (image: Buffer): Promise<number> => {
 	const frame = await Frame.of(image);
 
 	return frame.bars;
 };
 
-/** Whether {@link blackBars} finds bars thick enough to see. */
 export const hasBlackBars = async (image: Buffer): Promise<boolean> => {
 	/** Bars thinner than this share of the frame are not seen, and not counted. */
 	const thinnestBar = 0.02;
@@ -44,14 +41,12 @@ export const hasBlackBars = async (image: Buffer): Promise<boolean> => {
 	return (await blackBars(image)) >= thinnestBar;
 };
 
-/** CLIP, loaded on first use; a load that fails is forgotten, so the next still tries again. */
 class Classifier {
 	/** The one the process shares, so the model loads once. */
 	static readonly shared = new Classifier();
 
 	#loading: ReturnType<typeof loadStillModel> | null = null;
 
-	/** @throws {UpstreamUnavailableError} when the model cannot be loaded. */
 	async load() {
 		this.#loading ??= loadStillModel(config.stillModelDir);
 		const loaded = await attempt(this.#loading);
@@ -68,11 +63,6 @@ class Classifier {
 	}
 }
 
-/**
- * CLIP reads stylised lettering that OCR doesn't. It misses a logo over a scene, which
- * `bestFirst` catches by language.
- * @throws {UpstreamUnavailableError} when the model cannot be loaded.
- */
 export const showsText = async (image: Buffer): Promise<boolean> => {
 	/** Measured on 1,323 stills. Bleach's title card of episode 18, the hardest, gets 0.79. */
 	const sceneShare = 0.8;
@@ -82,11 +72,6 @@ export const showsText = async (image: Buffer): Promise<boolean> => {
 	return (await classify(image)) < sceneShare;
 };
 
-/**
- * Gives each episode the still stored for it by `stills.choose`, in place of
- * TMDB's own pick, and none when none was fit to show. An episode with
- * nothing stored keeps TMDB's pick until one is.
- */
 export const withChoices = async (
 	showId: number,
 	episodes: TmdbEpisode[],

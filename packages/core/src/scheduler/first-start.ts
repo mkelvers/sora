@@ -31,16 +31,12 @@ const firstJobs: [task: string, payload: Record<string, Json> | null][] = [
 	[syncScheduleTask, null],
 ];
 
-/**
- * Fills a fresh database right away, since graphile-worker doesn't run a new crontab line until
- * its time comes.
- * Does nothing once the search index has finished a full sync.
- */
 export const fillEmptyCatalog = async (runner: Runner) => {
 	if (await animeIndex.complete()) {
 		return;
 	}
 
+	// graphile-worker doesn't run a new crontab line until its time comes.
 	await sequence.all(firstJobs, async ([task, payload]) => {
 		await runner.addJob(task, payload, {
 			jobKey: `first-start:${task}`,

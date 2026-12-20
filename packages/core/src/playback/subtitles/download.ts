@@ -7,7 +7,6 @@ import { StreamUpstreamError } from "../proxy/upstream-error";
 import { audio } from "../skips/segments";
 import { sampleRate } from "./whisper";
 
-/** Listening to a dub was left for later, because someone started streaming while it downloaded. */
 export class YieldedError extends Error {
 	constructor(message: string, options?: ErrorOptions) {
 		super(message, options);
@@ -15,28 +14,16 @@ export class YieldedError extends Error {
 	}
 }
 
-/**
- * Caps the download at 12 Mbit/s: the homelab's Wi-Fi also carries every stream, and skip
- * detection at 67 Mbit/s starved a viewer.
- * Keeps requests two seconds apart, because hosts count requests and a 429 here hits viewers
- * too.
- */
 export const restAfter = (bytes: number, tookMs: number) => {
 	/** 12 Mbit/s. */
 	const bytesPerSecond = 1_500_000;
 
 	const shortestGapMs = 2 * second;
 
+	// The homelab's Wi-Fi also carries every stream, and a 429 here throttles viewers too.
 	return Math.max(0, Math.max(shortestGapMs, (bytes / bytesPerSecond) * second) - tookMs);
 };
 
-/**
- * The dub's English audio as a WAV file, decoded as it downloads and never written to disk.
- * Returns how many seconds of sound are missing, which are silence in it.
- * A 429 is asked again after ten minutes, up to five times, with `keepGoing` asked before each.
- * @throws {YieldedError} when `keepGoing` says to stop.
- * @throws {MissingAudioError} when the dub lists audio languages and none is English.
- */
 export const readAudio = async (
 	video: Pick<ProviderVideo, "url" | "headers">,
 	{

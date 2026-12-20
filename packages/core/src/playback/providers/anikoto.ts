@@ -25,12 +25,6 @@ interface ListedEpisode {
 	addedAt: Date | null;
 }
 
-/**
- * AniKoto: matched by ID against a mirror of its catalogue (see
- * {@link Search.find}), with filler episodes marked, and streamed
- * through its MegaPlay player (see {@link Embed}), which
- * ships each stream's opening and ending.
- */
 export class AniKoto implements StreamProvider {
 	readonly locale: string;
 	readonly listsLanguages: boolean;
@@ -61,11 +55,6 @@ export class AniKoto implements StreamProvider {
 		);
 	}
 
-	/**
-	 * Adds AniKoto's own episode list to its JSON API, which leaves out many dubs its player
-	 * streams.
-	 * Only the episode list marks filler.
-	 */
 	async listEpisodes(mediaId: string): Promise<ProviderEpisode[]> {
 		const [units, { data, error }] = await Promise.all([
 			this.sdk.fetchContentUnits(`${this.id}:${mediaId}`),
@@ -112,21 +101,12 @@ export class AniKoto implements StreamProvider {
 		return embed.stream();
 	}
 
-	/**
-	 * Mirrors AniKoto's catalogue, which series are matched against. The first
-	 * sync, with nothing stored, reads the whole catalogue: about 450 pages,
-	 * some 20 minutes at the 24 requests a minute `http` keeps to.
-	 */
 	async syncCatalog(options: { full: boolean }) {
 		const { pages, stored } = await aniKotoCatalog.sync(this.http, options);
 
 		return `Synced ${stored} AniKoto series from ${pages} catalogue pages`;
 	}
 
-	/**
-	 * Scraped from the watch page's links: `data-sub`, `data-dub`, a `filler` class and
-	 * `data-timestamp`.
-	 */
 	private async episodes(mediaId: string): Promise<Map<number, ListedEpisode>> {
 		/** AniKoto's episode list, as its watch page loads it: HTML in a JSON envelope. */
 		const ResponseSchema = z.object({

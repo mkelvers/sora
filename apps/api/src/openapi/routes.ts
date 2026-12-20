@@ -1,4 +1,3 @@
-/** `operationId`s name the methods of generated clients, so never rename one within `/v1`. */
 import { contract as devices } from "../resources/devices/contract";
 import { contract as notifications } from "../resources/notifications/contract";
 import { contract as nowWatching } from "../resources/now-watching/contract";

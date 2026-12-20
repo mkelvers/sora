@@ -12,7 +12,6 @@ import { scheduleSeriesStore } from "../queue";
 /** The graphile-worker task that keeps AnimeSchedule's timetable stored for the release calendar. */
 export const syncWeeksTask = "sync-timetables";
 
-/** Hourly, as episodes get delayed and moved. Also queues listed entries that aren't stored yet. */
 export const syncWeeks: Task = async (_payload, helpers) => {
 	const anilistIds = await timetables.sync(http);
 	const stored = await store.ids(anilistIds);

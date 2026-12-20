@@ -36,15 +36,7 @@ export interface ProviderCall {
 /** Keeps a finished call. Its failure is logged, never passed to the caller. */
 export type CallRecorder = (call: ProviderCall) => Promise<void>;
 
-/**
- * Wraps a provider so every call through it is recorded with its outcome and
- * duration, into `provider_calls` unless `recorder` is given.
- *
- * Results and errors pass through unchanged, and recording happens in the
- * background: a call never waits on it or fails because of it.
- */
 export const recorded = (provider: StreamProvider, recorder?: CallRecorder): StreamProvider => {
-	/** Adds a call to its provider's, operation's, and hour's row of `provider_calls`. */
 	const record =
 		recorder ??
 		(async (call: ProviderCall) => {
@@ -171,11 +163,6 @@ export const recorded = (provider: StreamProvider, recorder?: CallRecorder): Str
 };
 
 export const calls = {
-	/**
-	 * Deletes recorded calls older than a month.
-	 *
-	 * @returns How many hourly rows were deleted.
-	 */
 	async prune() {
 		/** Calls are kept this long. */
 		const retentionMs = 30 * day;

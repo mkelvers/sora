@@ -9,11 +9,6 @@ import { config } from "../config";
 import { heavyWork } from "../heavy-work";
 import { UpscaleError } from "./upscale-error";
 
-/**
- * A graphics card reset leaves a piece black or scrambled while the upscaler reports success, so
- * this compares in blocks.
- * @throws {UpscaleError} when a block differs more than an upscale ever does.
- */
 export const compare = async (original: Uint8Array, upscaled: Uint8Array) => {
 	/** The side of the square blocks compared, in the original's pixels: half an upscaled piece. */
 	const blockSize = 32;
@@ -66,11 +61,6 @@ export const compare = async (original: Uint8Array, upscaled: Uint8Array) => {
 	}
 };
 
-/**
- * Uses `realesrgan-x4plus-anime`, because the lighter `realesr-animevideov3` sharpened
- * compression noise too.
- * GPU only: without one it fails, rather than holding every processor for an hour.
- */
 class Upscaler {
 	/** The executable, next to its `models` folder; `null` where it is not set up. */
 	readonly #binary: string | null;
@@ -79,12 +69,6 @@ class Upscaler {
 		this.#binary = binary;
 	}
 
-	/**
-	 * Upscales a picture to a PNG four times larger. Waits, and pauses, while
-	 * the machine's battery cannot carry it; see {@link heavyWork}.
-	 *
-	 * @throws {UpscaleError} when the upscaler is not set up, fails, or returns a broken picture.
-	 */
 	async upscale(picture: Uint8Array): Promise<Uint8Array> {
 		/**
 		 * A 1080p picture takes about two and a half minutes on the homelab's
@@ -98,10 +82,6 @@ class Upscaler {
 		});
 	}
 
-	/**
-	 * Upscales a small picture, to tell whether this machine can upscale at all.
-	 * @throws {UpscaleError} saying why it cannot.
-	 */
 	async test(signal?: AbortSignal) {
 		/** The test picture's side, in pixels: four of the upscaler's pieces. */
 		const side = 128;

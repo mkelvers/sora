@@ -26,11 +26,6 @@ export interface AniKotoChange {
 }
 
 export const aniKotoCatalog = {
-	/**
-	 * Series changed since `since`, up to five pages. Also stored in the mirror, so a new series
-	 * can be matched before the hourly sync.
-	 * A series' timestamp can trail its episode's by a few minutes.
-	 */
 	async recentChanges(http: HttpClient, since: Date): Promise<AniKotoChange[]> {
 		/** Catalogue pages {@link aniKotoCatalog.recentChanges} reads at most, 20 series each. */
 		const recentPageLimit = 5;
@@ -66,10 +61,6 @@ export const aniKotoCatalog = {
 		return changes;
 	},
 
-	/**
-	 * An incremental sync stops at the first page older than what is stored. A full one also
-	 * drops series AniKoto no longer lists, unless one failed to parse.
-	 */
 	async sync(
 		http: HttpClient,
 		options: {

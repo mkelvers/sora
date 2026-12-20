@@ -17,11 +17,6 @@ import * as playback from "./schema/playback";
 import * as scheduler from "./schema/scheduler";
 import * as series from "./schema/series";
 
-/**
- * The connection pool behind {@link db}. While a test holds a transaction
- * open, every query joins it, and a transaction the code opens itself
- * becomes a savepoint, so nothing the test writes is committed.
- */
 class Connection {
 	static readonly #rollback = new Error("Rolled back on purpose.");
 
@@ -36,10 +31,6 @@ class Connection {
 		get: (_target, key) => this.#member(key),
 	});
 
-	/**
-	 * Opens a transaction that every query joins, or a savepoint when one is
-	 * already open, and returns the function that rolls it back. For tests.
-	 */
 	async isolate(): Promise<() => Promise<void>> {
 		const outer = this.#held;
 		const opened = Promise.withResolvers<undefined>();
@@ -71,15 +62,11 @@ class Connection {
 		};
 	}
 
-	/**
-	 * Opens a savepoint in `outer`, or a transaction when there is none,
-	 * directly rather than through `client`, so the code's own savepoints
-	 * never wait on it.
-	 */
 	async #open(
 		outer: TransactionSQL | undefined,
 		hold: (transaction: TransactionSQL) => Promise<never>,
 	) {
+		// Opened directly, so the code's own savepoints never wait on it.
 		if (outer) {
 			return await outer.savepoint(hold);
 		}
@@ -91,13 +78,9 @@ class Connection {
 		return this.#held ?? this.#pool;
 	}
 
-	/**
-	 * The client members drizzle and the migrator use. Queries go to the held
-	 * transaction, where `begin` opens a savepoint; the pool itself is only
-	 * reserved and closed. Any other member is undefined, so a new caller
-	 * fails loudly instead of bypassing the held transaction.
-	 */
 	#member(key: string | symbol) {
+		// Any other member is undefined, so a new caller fails loudly instead of bypassing the
+		// transaction.
 		const current = this.#current();
 
 		if (key === "begin" && this.#held) {
@@ -165,11 +148,6 @@ export const sqlConnection: IDatabaseConnection = {
 	},
 };
 
-/**
- * The queries among `queries` the database refuses, each as `file (name):
- * reason`: one naming a table or column it lacks, or one that no longer
- * type-checks against it. Each is prepared and dropped, never run.
- */
 export const brokenQueries = async (session: ReservedSQL, queries: readonly FileQuery[]) => {
 	const reasons = await sequence.all(queries, async ({ file, name, text }) => {
 		const { error } = await attempt(session.unsafe(`prepare sql_file_check as ${text}`));
@@ -189,11 +167,6 @@ export const brokenQueries = async (session: ReservedSQL, queries: readonly File
 /** The advisory lock replicas hold, one at a time, while they migrate. */
 export const migrationLockKey = 7_302_024_001;
 
-/**
- * Call once at startup. Replicas take turns through an advisory lock.
- * Fails when drizzle would skip a migration silently, or the schema or a `.sql` query doesn't
- * fit afterwards; the database-migrations skill says how to repair that.
- */
 export const migrate = async () => {
 	const schemaModules = [auth, catalog, library, playback, scheduler, series];
 
@@ -201,6 +174,7 @@ export const migrate = async () => {
 
 	const migrated = await attempt(
 		(async () => {
+			// Replicas starting together take turns.
 			await lock`select pg_advisory_lock(${migrationLockKey}::bigint)`;
 			const migrationsFolder = new URL("../../drizzle", import.meta.url).pathname;
 

@@ -3,7 +3,6 @@ import { ProblemBody } from "@sora/api/schemas";
 import type { Problem } from "@sora/api/schemas";
 import { attempt, parseRetryAfter, second } from "@sora/shared";
 
-/** Branch on {@link SoraError.code}: the message may change, and the API may add codes. */
 export class SoraError extends Error {
 	readonly status: number;
 	/** The API's failure code, or `HTTP_ERROR` when the response carried no problem body. */

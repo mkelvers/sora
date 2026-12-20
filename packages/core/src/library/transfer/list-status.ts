@@ -1,6 +1,5 @@
 import type { WatchlistStatus } from "../../models/library";
 
-/** A list status as AniList or MyAnimeList spells it. */
 export class ListStatus {
 	/**
 	 * AniList's list statuses as Sora's four. Paused and rewatching are still
@@ -42,12 +41,10 @@ export class ListStatus {
 		this.#text = text;
 	}
 
-	/** Sora's status for this AniList one; `undefined` when Sora has no equivalent. */
 	get anilist(): WatchlistStatus | undefined {
 		return ListStatus.#anilist.get(this.#text);
 	}
 
-	/** Sora's status for this MyAnimeList one; `undefined` when Sora has no equivalent. */
 	get mal(): WatchlistStatus | undefined {
 		return ListStatus.#mal.get(this.#text.trim().toLowerCase());
 	}

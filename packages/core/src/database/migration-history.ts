@@ -17,7 +17,6 @@ export interface RecordedMigration {
 	hash: string;
 }
 
-/** The migrations in `folder`, in the order drizzle applies them. */
 export const readMigrationHistory = (folder: string): MigrationFile[] => {
 	const journal = z
 		.object({
@@ -41,10 +40,6 @@ export const readMigrationHistory = (folder: string): MigrationFile[] => {
 	}));
 };
 
-/**
- * The migrations drizzle would skip silently, each with why. It only applies files newer than
- * the last one recorded and never compares hashes.
- */
 export const skippedMigrations = (
 	files: MigrationFile[],
 	recorded: RecordedMigration[],
@@ -56,6 +51,7 @@ export const skippedMigrations = (
 		const applied = hashes.get(when);
 
 		if (applied === undefined) {
+			// Drizzle only applies files newer than the last one recorded.
 			if (when < newest) {
 				return [`${tag} was never applied, and a newer migration was, so drizzle never will`];
 			}
@@ -67,6 +63,7 @@ export const skippedMigrations = (
 			return [];
 		}
 
+		// Drizzle never compares hashes.
 		return [`${tag} was applied as a different version of its file`];
 	});
 };

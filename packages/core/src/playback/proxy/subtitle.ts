@@ -25,11 +25,6 @@ interface CleanBlock {
 	cue: CleanCue | null;
 }
 
-/**
- * Cleans up what providers leave behind when they convert ASS to WebVTT: escapes, stacked copies
- * of a cue and animated lettering.
- * Signs (bold cues, see {@link CueText.marksSigns}) go to the top, so they never cover dialogue.
- */
 export const cleanWebVtt = (content: string) => {
 	/** A cue block's timing line, through its line break, and the text after it. */
 	const cueText = /^(?<head>[^\n]*-->[^\n]*\n)(?<text>[\s\S]*)$/mu;
@@ -171,10 +166,6 @@ export const cleanWebVtt = (content: string) => {
 		.join("\n\n");
 };
 
-/**
- * Holds short cues long enough to read and ends overlapping ones early. Signs keep their timing.
- * Run it after any retiming, so it measures the pauses the viewer sees.
- */
 export const paceWebVtt = (content: string) => {
 	/**
 	 * How fast viewers read, in characters per second, spaces included: Netflix's
@@ -244,10 +235,6 @@ export const paceWebVtt = (content: string) => {
 		.join("\n\n");
 };
 
-/**
- * A cue with an anchor goes where it says, in every language, since providers time those alike.
- * Other cues move by the shift at their start.
- */
 export const retimeWebVtt = (
 	content: string,
 	shifts: TimelineShift[],

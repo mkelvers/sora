@@ -1,6 +1,5 @@
 import { defined } from "@sora/shared";
 
-/** The segment start times of an encode, ascending. */
 export class Boundaries {
 	/** How close two segment boundaries must be to count as the same cut. */
 	static readonly tolerance = 0.12;
@@ -11,15 +10,10 @@ export class Boundaries {
 		this.#times = times;
 	}
 
-	/** Whether a boundary of these lies at `time` moved by `offset`. */
 	matches(time: number, offset: number) {
 		return Math.abs(this.nearest(time + offset) - (time + offset)) <= Boundaries.tolerance;
 	}
 
-	/**
-	 * Offsets from `source`'s boundaries onto these that many boundary pairs
-	 * agree on, most agreed first, each refined to the mean of its pairs.
-	 */
 	offsets(source: number[]) {
 		/** The most offsets weighed per boundary; later ones have too few votes to matter. */
 		const maximumCandidates = 32;
@@ -87,7 +81,6 @@ export class Boundaries {
 		});
 	}
 
-	/** The boundary closest to `time`. */
 	nearest(time: number) {
 		const sorted = this.#times;
 		let low = 0;

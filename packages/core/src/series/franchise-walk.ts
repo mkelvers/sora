@@ -2,7 +2,6 @@ import { sqlConnection } from "../database/client";
 import { franchiseRelations } from "./sql/franchise-relations.generated";
 import type { IFranchiseRelationsResult } from "./sql/franchise-relations.generated";
 
-/** The AniList entries of an entry's franchise, found by following stored relations. */
 export class FranchiseWalk {
 	/**
 	 * AniList relations that are wrong, as pairs of AniList IDs: they would chain
@@ -36,10 +35,6 @@ export class FranchiseWalk {
 		);
 	}
 
-	/**
-	 * A crossover, such as Lupin the 3rd vs. Cat's Eye, is a side story of two shows. Following
-	 * it would merge their franchises.
-	 */
 	static #showCrossovers(rows: readonly IFranchiseRelationsResult[]) {
 		/** Each side story's parents that are shows, with the TMDB show each is of. */
 		const showsOf = new Map<number, Map<number, string>>();
@@ -66,6 +61,7 @@ export class FranchiseWalk {
 			showsOf.set(child, shows);
 		}
 
+		// Following a side story of two shows would merge their franchises.
 		const candidates = new Set(
 			showsOf
 				.entries()
@@ -118,7 +114,6 @@ export class FranchiseWalk {
 		);
 	}
 
-	/** The entry a relation leads to from its `source`, and when it started; one never started sorts last. */
 	static #leadOf(relation: IFranchiseRelationsResult) {
 		if (relation.source === relation.from) {
 			return {
@@ -133,11 +128,6 @@ export class FranchiseWalk {
 		};
 	}
 
-	/**
-	 * The order relations are taken in within one step: sequels and prequels
-	 * first, then by when the entry they lead to started, then by its AniList
-	 * ID, so which entries make the limit is the same every time.
-	 */
 	static #order(left: IFranchiseRelationsResult, right: IFranchiseRelationsResult) {
 		const leftLead = FranchiseWalk.#leadOf(left);
 		const rightLead = FranchiseWalk.#leadOf(right);
@@ -149,15 +139,6 @@ export class FranchiseWalk {
 		);
 	}
 
-	/**
-	 * The entries of a franchise, closest first.
-	 * - `crossovers` share a universe but not the story, so they are reached and never followed
-	 * through.
-	 * - `apart` holds spin-offs and remakes, which are stories of their own.
-	 * - Sequels and prequels are always followed; the entries around them only up to a limit.
-	 * `sql/franchise-relations.sql` must follow the same relations as this walk, which throws
-	 * when they disagree.
-	 */
 	async reach(): Promise<{
 		ids: number[];
 		crossovers: Set<number>;
@@ -189,6 +170,7 @@ export class FranchiseWalk {
 			const unread = followed.find((id) => id !== anilistId && !relationsOf.has(id));
 
 			if (unread !== undefined) {
+				// The SQL must follow the same relations as this walk.
 				throw new Error(
 					`The franchise of AniList ${anilistId} reaches ${unread}, whose relations franchise-relations.sql did not read`,
 				);

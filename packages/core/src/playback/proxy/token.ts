@@ -30,7 +30,6 @@ export interface StreamTarget {
 	audio?: string;
 }
 
-/** Seals stream targets into the opaque tokens clients see, and opens them again, with one secret. */
 export class StreamToken {
 	static readonly #schema = z.object({
 		a: z.string().min(1),
@@ -63,10 +62,6 @@ export class StreamToken {
 		this.#secret = new Secret(secret);
 	}
 
-	/**
-	 * Security: encrypted and authenticated, so clients can't see the upstream URL or make the
-	 * proxy fetch another.
-	 */
 	sign(target: StreamTarget): string {
 		const initializationVector = randomBytes(12);
 		const cipher = createCipheriv("aes-256-gcm", this.#secret.key, initializationVector);
@@ -93,12 +88,6 @@ export class StreamToken {
 		return `${initializationVector.toString("base64url")}.${sealed.toString("base64url")}`;
 	}
 
-	/**
-	 * Decrypts and authenticates a token produced by {@link StreamToken.sign}.
-	 *
-	 * @throws {StreamTokenError} when the token is malformed, was
-	 *   not made with this secret, or has expired.
-	 */
 	verify(token: string, now = new Date()): StreamTarget {
 		const [encodedVector, encodedSealed, ...rest] = token.split(".");
 

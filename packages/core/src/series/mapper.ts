@@ -13,7 +13,6 @@ import type { TmdbMapping } from "./mapping";
 import { Placer } from "./placer";
 import type { Predecessor } from "./placer";
 
-/** Resolves where an AniList entry lives on TMDB. */
 export class Mapper {
 	/** The resolutions running, by AniList ID, which concurrent calls for an entry share. */
 	static readonly #inFlight = new InFlight<number, TmdbMapping>();
@@ -24,12 +23,6 @@ export class Mapper {
 		this.#entry = entry;
 	}
 
-	/**
-	 * Resolves the prequel and parent first: a sequel is usually a later season of the same
-	 * show, and an OVA one of its specials.
-	 * Hints are only candidates, trusted no more than a search result.
-	 * @throws {UpstreamUnavailableError} when AniList or TMDB fail.
-	 */
 	async resolve(): Promise<TmdbMapping> {
 		const stored = await this.#fresh();
 
@@ -40,7 +33,6 @@ export class Mapper {
 		return Mapper.#inFlight.run(this.#entry.id, () => this.#match(new Set([this.#entry.id])));
 	}
 
-	/** The stored mapping, while it is still valid and the current matching made it. */
 	async #fresh() {
 		/**
 		 * Airing entries gain episodes, and unmatched entries may appear on TMDB
@@ -130,10 +122,6 @@ export class Mapper {
 		return row;
 	}
 
-	/**
-	 * Never waits on a resolution in flight: two whose relations form a cycle would wait on each
-	 * other forever.
-	 */
 	async #predecessors(resolving: ReadonlySet<number>): Promise<Predecessor[]> {
 		const edges = (this.#entry.relations?.edges ?? []).flatMap((edge) => {
 			const relation = edge?.relationType;
@@ -168,6 +156,8 @@ export class Mapper {
 				return [];
 			}
 
+			// Never waits on one in flight: two whose relations form a cycle would wait
+			// forever.
 			const mapper = new Mapper(predecessor);
 
 			return [

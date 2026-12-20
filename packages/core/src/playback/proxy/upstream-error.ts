@@ -1,6 +1,5 @@
 import { CoreError } from "../../errors";
 
-/** The proxied upstream could not be fetched. Retryable. */
 export class StreamUpstreamError extends CoreError {
 	readonly status: number | null;
 

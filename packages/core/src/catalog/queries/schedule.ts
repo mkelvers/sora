@@ -13,11 +13,6 @@ export interface AiringBroadcast {
 	airingAt: string;
 }
 
-/**
- * When each episode airs, keyed by {@link anilistKey}. A TMDB air date can be a day late, so
- * this is the moment to trust. Most older anime have no schedule.
- * @throws {UpstreamUnavailableError} when AniList cannot be reached.
- */
 export const fetchEpisodeAirings = async (
 	anilistIds: readonly number[],
 ): Promise<Map<string, Date>> => {

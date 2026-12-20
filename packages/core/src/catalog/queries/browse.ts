@@ -38,10 +38,6 @@ const sortOrders: Record<NonNullable<z.infer<typeof BrowseQuerySchema>["sort"]>,
 	trending: ["TRENDING_DESC", "POPULARITY_DESC"],
 };
 
-/**
- * Adult media is always excluded.
- * @throws {InvalidInputError} when the query fails {@link BrowseQuerySchema}.
- */
 export const browse = async (query: BrowseQuery): Promise<Page<AnimeCard>> => {
 	const parsed = BrowseQuerySchema.safeParse(query);
 
@@ -103,7 +99,6 @@ export const browse = async (query: BrowseQuery): Promise<Page<AnimeCard>> => {
 	};
 };
 
-/** Lists the genre names accepted by {@link browse}. */
 export const getGenres = async (): Promise<string[]> => {
 	const { GenreCollection } = await anilist(GenresDocument, {}, zGenresQuery, {
 		maxAgeMs: 7 * day,
@@ -117,13 +112,11 @@ export const getGenres = async (): Promise<string[]> => {
 
 const seasonOrder = ["WINTER", "SPRING", "SUMMER", "FALL"] as const;
 
-/** The season `now` falls in: winter is January to March, and so on. Counted in UTC. */
 export const currentSeason = (now = new Date()): AnimeSeason => ({
 	season: defined(seasonOrder[Math.floor(now.getUTCMonth() / 3)]),
 	year: now.getUTCFullYear(),
 });
 
-/** The season after `season`. */
 export const nextSeason = (season: AnimeSeason): AnimeSeason => {
 	if (season.season === "FALL") {
 		return {
@@ -138,12 +131,6 @@ export const nextSeason = (season: AnimeSeason): AnimeSeason => {
 	};
 };
 
-/**
- * Every season some anime started in, the latest first, up to the season
- * after `now`'s, whose titles are announced by then. Adult media is never
- * served, so seasons with only adult media are left out. Reads only the
- * search index.
- */
 export const listSeasons = async (now = new Date()): Promise<AnimeSeason[]> => {
 	const next = nextSeason(currentSeason(now));
 	const last = next.year * 4 + seasonOrder.indexOf(next.season);

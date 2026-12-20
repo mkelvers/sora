@@ -186,7 +186,6 @@
 		}
 	};
 
-	/** A popup keeps this page from reloading. If the browser blocks it, the whole page goes there instead. */
 	const connect = async (selected: (typeof catalogue)[number]) => {
 		busy = "connect";
 		connecting = selected.id;
@@ -284,7 +283,6 @@
 		return await chosen.text();
 	};
 
-	/** A MyAnimeList export is XML; Sora's own is JSON. */
 	const chooseFile = async () => {
 		const chosen = fileInput?.files?.[0];
 

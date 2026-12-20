@@ -37,7 +37,6 @@ export interface Addition {
 	played: LibraryExport["history"];
 }
 
-/** Imports into one profile at one moment. */
 export class Importer {
 	/** The titles listed in a report, and the most a single import asks the scheduler to add. */
 	static readonly #reported = 50;
@@ -50,7 +49,6 @@ export class Importer {
 		this.#now = now;
 	}
 
-	/** What a Sora export adds. */
 	static file(file: LibraryExport): Addition[] {
 		const additions = new Map<number, Addition>();
 
@@ -101,12 +99,6 @@ export class Importer {
 		return [...additions.values()];
 	}
 
-	/**
-	 * Adds titles and episodes to a profile without changing what it already
-	 * has: a title already on its watchlist keeps its status, and an episode
-	 * already played keeps where it was. A title Sora does not hold yet is
-	 * reported, and queued for the scheduler to add so a later import takes it.
-	 */
 	async add(additions: readonly Addition[]): Promise<LibraryImportReport> {
 		const userId = this.#userId;
 		const now = this.#now;
@@ -335,7 +327,6 @@ export class Importer {
 		};
 	}
 
-	/** Adds MyAnimeList titles, and reports those Sora has no AniList entry for. */
 	async addMal(entries: readonly MalEntry[]): Promise<LibraryImportReport> {
 		const { matched, unmatched } = await fromMal(entries);
 		const report = await this.add(this.from(matched));
@@ -353,7 +344,6 @@ export class Importer {
 		};
 	}
 
-	/** Remembers the account a profile connected to import from. */
 	async remember(source: ImportConnection["source"], accountName: string) {
 		const userId = this.#userId;
 
@@ -373,7 +363,6 @@ export class Importer {
 			});
 	}
 
-	/** What a list kept elsewhere adds. */
 	from(entries: readonly ListEntry[]): Addition[] {
 		return entries.map((entry) => ({
 			addedAt: this.#notAfter(entry.addedAt),
@@ -386,13 +375,10 @@ export class Importer {
 		}));
 	}
 
-	/**
-	 * A date a list gave, no later than now: a clock set wrong on the other
-	 * side must not put a title ahead of everything the person does next.
-	 */
 	#notAfter(date: Date | null) {
 		const now = this.#now;
 
+		// A wrong clock on the other site must not put a title ahead of everything done next.
 		if (date && date < now) {
 			return date;
 		}

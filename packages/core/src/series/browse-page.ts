@@ -2,7 +2,6 @@ import type { PreparingTitle } from "../models/series";
 import { scheduleSeriesStore } from "../scheduler/queue";
 import { store } from "./store";
 
-/** A page of browsed entries, `perPage` places from `pageStart`, of the first `wanted` entries. */
 export class BrowsePage {
 	readonly #window: {
 		wanted: number;
@@ -14,11 +13,6 @@ export class BrowsePage {
 		this.#window = window;
 	}
 
-	/**
-	 * The titles not stored yet among a page's places, where they are expected
-	 * on it, described by `describe`. Entries it knows nothing about are left
-	 * out.
-	 */
 	static preparing(
 		missing: readonly {
 			anilistId: number;
@@ -52,11 +46,6 @@ export class BrowsePage {
 		});
 	}
 
-	/**
-	 * Queues the entries among the first `wanted` that aren't stored, those on the page ahead of
-	 * everything else.
-	 * Suggestions ask for a small page, so typing doesn't queue every faint match.
-	 */
 	async stored(anilistIds: readonly number[]) {
 		const window = this.#window;
 		const found = await store.ids(anilistIds);

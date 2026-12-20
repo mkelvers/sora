@@ -4,16 +4,10 @@ import type { z } from "zod";
 
 import { Causes } from "./causes";
 
-/**
- * A job's payload does not match what its task expects. It fails the same
- * way on every attempt, so {@link failInvalid} fails the job for
- * good rather than letting graphile-worker retry it.
- */
 export class InvalidPayloadError extends Error {
 	override name = "InvalidPayloadError";
 }
 
-/** Reads a job's payload with `schema`, throwing {@link InvalidPayloadError} when it does not match. */
 export const parseInput = <TSchema extends z.ZodType>(
 	schema: TSchema,
 	payload: Parameters<Task>[0],
@@ -33,11 +27,6 @@ export const parseInput = <TSchema extends z.ZodType>(
 	return result.data;
 };
 
-/**
- * Fails a job for good on {@link InvalidPayloadError}, instead of retrying it 25 times.
- * graphile-worker can't do that to a running job, so this lowers `max_attempts` before
- * rethrowing.
- */
 export const failInvalid = (tasks: Record<string, Task>): TaskList =>
 	Object.fromEntries(
 		Object.entries(tasks).map(([name, task]): [string, Task] => [
@@ -57,6 +46,8 @@ export const failInvalid = (tasks: Record<string, Task>): TaskList =>
 					helpers.logger.warn(
 						`Job ${helpers.job.id} (${name}) has a payload it can never run with, so it is not retried: ${JSON.stringify(payload)}`,
 					);
+					// graphile-worker can't fail a running job for good, so its attempts are
+					// used up instead.
 					await helpers.query(
 						`update graphile_worker._private_jobs
               set max_attempts = attempts

@@ -71,7 +71,6 @@ interface Placed {
 	movedEnd: number;
 }
 
-/** The sub's English dialogue cues and the speech found in the dub's audio, matched to one another. */
 class Matching {
 	readonly #cues: Cue[];
 	readonly #words: SpokenWord[];
@@ -87,7 +86,6 @@ class Matching {
 		this.#lines = cues.map((cue) => new Line(cue.text));
 	}
 
-	/** Where each cue goes; see {@link retimeCues}. */
 	refine(): Refinement | null {
 		/** Fewer matched cues than this and the dub's speech is not the sub's script. */
 		const minimumAnchors = 12;
@@ -107,7 +105,6 @@ class Matching {
 
 		const minimumAnchorShare = 0.1;
 
-		/** Cues with enough words to tell what they say. */
 		const speaking = this.#lines.filter((line) => line.weight >= 1).length;
 
 		if (picked.length < minimumAnchorShare * speaking) {
@@ -124,10 +121,6 @@ class Matching {
 		};
 	}
 
-	/**
-	 * Shifts that go back further than the picture's largest cut come from words that only
-	 * happen to match.
-	 */
 	#goesBack(shifts: TimelineShift[]) {
 		const picture = this.#picture ?? [];
 
@@ -138,12 +131,13 @@ class Matching {
 		const largestCut = Math.max(0, ...cuts);
 		const moved = this.#cues.map((cue) => shiftTime(shifts, cue.start));
 
+		// A dub doesn't reorder its footage, so going back further than its cuts means false
+		// matches.
 		return moved.some(
 			(time, index) => time < (moved[index - 1] ?? time) - largestCut - searchSeconds,
 		);
 	}
 
-	/** Runs of words with no pause or sentence end between them, as indexes into the words. */
 	get #phrases() {
 		const words = this.#words;
 		const phrases: Phrase[] = [];
@@ -172,12 +166,6 @@ class Matching {
 		return phrases;
 	}
 
-	/**
-	 * Offsets between the timelines that many cues agree on, as the offset
-	 * after each cue's start. Found from cue and phrase pairs that say nearly
-	 * the same, wherever on the dub's timeline the phrase is, and followed along
-	 * the episode so an offset can change where the dub cuts or adds footage.
-	 */
 	#vote(phrases: Phrase[]): TimelineShift[] | null {
 		/** A cue votes for an offset when its best phrase scores at least this well. */
 		const voteScore = 0.5;
@@ -301,7 +289,6 @@ class Matching {
 		return shifts;
 	}
 
-	/** The index of the first word starting at or after `time`. */
 	#firstAfter(time: number) {
 		const words = this.#words;
 		let low = 0;
@@ -320,10 +307,6 @@ class Matching {
 		return low;
 	}
 
-	/**
-	 * The runs of spoken words near where a cue should be, best first, that
-	 * share enough words with it.
-	 */
 	#candidates(cue: Cue, index: number, line: Line, offset: number) {
 		const timePenalty = 0.3;
 
@@ -405,12 +388,6 @@ class Matching {
 		return found.toSorted((a, b) => b.score - a.score).slice(0, candidatesPerCue);
 	}
 
-	/**
-	 * The run of spoken words each cue is said in, in order, chosen to share the
-	 * most words overall: a cue picks from runs near where the offset puts it,
-	 * and a cue picks only after the cues before it, so lines keep their order.
-	 * Cues that match nothing well are skipped.
-	 */
 	#pick(voted: TimelineShift[]) {
 		/** Cues that follow a matched cue and may be matched without a word of it in between. */
 		const lookback = 6;
@@ -468,12 +445,6 @@ class Matching {
 		return picked;
 	}
 
-	/**
-	 * The offsets for cues without an anchor. The picture's are exact, so they
-	 * stand wherever the speech agrees with them to within
-	 * `pictureTolerance`, keeping the rate at which the picture drifts;
-	 * otherwise the speech's offset does, less the lead cues have over speech.
-	 */
 	#baseShifts(voted: TimelineShift[]) {
 		/** A picture shift further than this from what the speech says is not trusted. */
 		const pictureTolerance = 1.5;
@@ -498,6 +469,7 @@ class Matching {
 			if (picture) {
 				const seen = shiftTime(picture, from) - from;
 
+				// The picture's offset is exact, so it wins where the speech agrees.
 				if (Math.abs(seen - heard) <= pictureTolerance) {
 					offset = seen;
 					rate = picture.findLast((shift) => shift.from <= from)?.rate ?? 0;
@@ -524,11 +496,6 @@ class Matching {
 		return shifts;
 	}
 
-	/**
-	 * When a cue shows if its line is the words `first` to `last`: from a
-	 * little before the first to a little after the last, and no shorter than it
-	 * takes to read, though never longer than it was.
-	 */
 	#show(cue: Cue, index: number, first: number, last: number) {
 		/**
 		 * How long a cue shows at least, as characters per second of reading time,
@@ -558,11 +525,6 @@ class Matching {
 		};
 	}
 
-	/**
-	 * Shared words identify the speech but can start halfway through it. Use
-	 * its phrase boundary when the match starts there and is strong, or when
-	 * the boundary agrees with the cue's expected timing.
-	 */
 	#place(picked: Pick[], phrases: Phrase[], shifts: TimelineShift[]) {
 		const strongSimilarity = 0.7;
 		const minimumContentWords = 2;
@@ -638,11 +600,6 @@ class Matching {
 		});
 	}
 
-	/**
-	 * The placed cues as anchors, in cue order, each ending before the next
-	 * starts so cues placed by different means do not overlap. Cues that show
-	 * together in the sub, such as a sign over a line of speech, keep doing so.
-	 */
 	#tidy(placed: Placed[]) {
 		const cues = this.#cues;
 		const anchors: CueAnchor[] = [];
@@ -672,12 +629,6 @@ class Matching {
 		return anchors.toSorted((a, b) => a.start - b.start);
 	}
 
-	/**
-	 * Places cues whose words the dub does not share, such as when its script
-	 * words a line differently, by when they are said. With the offset known, a
-	 * cue that lies over a single unclaimed phrase can take its start. When
-	 * the sub and dub split the line differently, the cues keep their timing.
-	 */
 	#placeByTime(shifts: TimelineShift[], matched: Placed[], phrases: Phrase[], picked: Pick[]) {
 		/** Speech a placed cue covers this much of is already said. */
 		const claimedShare = 0.3;
@@ -754,11 +705,6 @@ class Matching {
 	}
 }
 
-/**
- * Finds the overall offset from close matches first, then matches each cue in order to the
- * speech near it.
- * Returns `null` when the dub isn't the same script.
- */
 export const retimeCues = (
 	cues: Cue[],
 	words: SpokenWord[],

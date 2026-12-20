@@ -13,7 +13,6 @@ class Visit {
 		this.#event = event;
 	}
 
-	/** Pages that reset their layout, like the player, skip the app layout's redirect, so the hook does it. */
 	get destination() {
 		const openPaths = ["/api", "/login", "/logout", "/profiles"];
 

@@ -19,10 +19,6 @@ export const backfillSeriesTask = "backfill-series";
 /** The graphile-worker task that keeps the search index current. */
 export const syncIndexTask = "sync-search-index";
 
-/**
- * Hourly for changes, weekly with `{ full: true }` for popularity. The first run reads the whole
- * catalogue, about 400 requests.
- */
 export const syncIndex: Task = async (rawPayload, helpers) => {
 	const payload = parseInput(
 		z
@@ -46,11 +42,6 @@ export const syncIndex: Task = async (rawPayload, helpers) => {
 	}
 };
 
-/**
- * Stores popular titles before anyone searches for them.
- * Only tops the queue up to {@link backfillBatchSize}: a full batch every run piled up thousands
- * of layouts.
- */
 export const backfillSeries: Task = async (_payload, helpers) => {
 	/**
 	 * How popular on AniList an entry must be for {@link backfillSeries} to store

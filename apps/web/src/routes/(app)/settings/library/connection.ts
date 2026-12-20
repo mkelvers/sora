@@ -33,7 +33,6 @@ class Secret {
 	}
 }
 
-/** `verifier` is also the code challenge, since MyAnimeList only supports the plain method. */
 export const begin = (source: AccountSource, inPopup: boolean) => {
 	let prefix = "";
 
@@ -65,10 +64,6 @@ export type Returned =
 	| { kind: "refused" }
 	| { kind: "unknown" };
 
-/**
- * `unknown` when this browser didn't start the connection or `state` doesn't match.
- * A site that sends no `state` back is trusted only for a connection started in this tab.
- */
 export const returnedFrom = (search: string): Returned | null => {
 	const params = new URLSearchParams(search);
 	const code = params.get("code");

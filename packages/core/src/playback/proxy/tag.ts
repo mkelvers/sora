@@ -1,6 +1,5 @@
 import type { StreamTargetKind } from "./token";
 
-/** One tag line of an HLS playlist, without surrounding whitespace. */
 export class Tag {
 	static readonly #audioRendition = /^#EXT-X-MEDIA:(?:.*,)?TYPE=AUDIO(?:,.*)?$/u;
 	static readonly #language = /[:,]LANGUAGE="(?<language>[^"]*)"/u;
@@ -18,7 +17,6 @@ export class Tag {
 		this.#text = text;
 	}
 
-	/** What the URI in the tag's `URI` attribute points at; `null` for a tag without one. */
 	get uriKind(): StreamTargetKind | null {
 		const rendition =
 			this.#text.startsWith("#EXT-X-MEDIA:") || this.#text.startsWith("#EXT-X-I-FRAME-STREAM-INF:");
@@ -41,47 +39,38 @@ export class Tag {
 		return null;
 	}
 
-	/** Whether the tag is an audio rendition. */
 	get audio() {
 		return Tag.#audioRendition.test(this.#text);
 	}
 
-	/** The rendition's `LANGUAGE`, if it names one. */
 	get language() {
 		return Tag.#language.exec(this.#text)?.groups?.language;
 	}
 
-	/** The rendition's `GROUP-ID`; empty when it names none. */
 	get group() {
 		return Tag.#group.exec(this.#text)?.groups?.group ?? "";
 	}
 
-	/** Whether the rendition is the one players start with (`DEFAULT=YES`). */
 	get isDefault() {
 		return Tag.#chosen.test(this.#text);
 	}
 
-	/** The tag's `URI`; a rendition without one is carried in the variant stream. */
 	get uri() {
 		return Tag.#uri.exec(this.#text)?.groups?.uri;
 	}
 
-	/** Whether the tag introduces a variant stream, whose URI is on the next line. */
 	get variant() {
 		return this.#text.startsWith("#EXT-X-STREAM-INF:");
 	}
 
-	/** The variant's `BANDWIDTH`, in bits per second; infinite when it names none. */
 	get bandwidth() {
 		return Number(Tag.#bandwidth.exec(this.#text)?.groups?.bandwidth ?? Number.POSITIVE_INFINITY);
 	}
 
-	/** The `GROUP-ID` of the audio renditions the variant plays, if it names one. */
 	get audioGroup() {
 		return Tag.#audioGroup.exec(this.#text)?.groups?.group;
 	}
 
-	/** The tag with `DEFAULT` and `AUTOSELECT` set to `value`, each added when missing. */
 	marked(value: string) {
 		let tag = this.#text;
 

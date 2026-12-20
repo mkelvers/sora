@@ -21,13 +21,6 @@ export const largestSubtitleBytes = 128 * 1024 * 1024;
 /** How long a host may go without answering before the next candidate also starts. */
 const hedgeDelayMs = 1.5 * second;
 
-/**
- * Fetches a target, falling back to its mirrors in order when the primary
- * host is unreachable or answers with an error.
- *
- * @throws {StreamUpstreamError} with the primary host's failure when
- *   every candidate fails.
- */
 export const fetchTarget = async (
 	target: StreamTarget,
 	range: string | null,
@@ -70,11 +63,6 @@ export const fetchTarget = async (
 	throw primary.error;
 };
 
-/**
- * Some hosts stall without failing, so the next mirror starts after a while without bytes, and
- * the first to finish wins.
- * @throws {StreamUpstreamError} with the primary host's failure when every candidate fails.
- */
 export const readTarget = async (
 	target: StreamTarget,
 	signal?: AbortSignal,
@@ -107,6 +95,8 @@ export const readTarget = async (
 	const cancelled = AbortSignal.any(watched);
 	const hops = new Hops(headers, timeoutMs, cancelled);
 
+	// Some hosts stall without failing, so a second candidate starts while the first still
+	// runs.
 	const { promise, resolve, reject } = Promise.withResolvers<UpstreamBytes>();
 	let launched = 0;
 	let failed = 0;
@@ -180,13 +170,6 @@ export const readTarget = async (
 	return await promise;
 };
 
-/**
- * Proposes the playlist's own host as a mirror for a child URI on another host.
- *
- * Stream CDNs shard segments across many hostnames; individual shards are
- * often unreachable (dead, geo-blocked, or DNS-filtered) while the host that
- * served the playlist carries the same paths.
- */
 export const mirrorsFor = (url: string, playlistUrl: string) => {
 	const child = new URL(url);
 	const parent = new URL(playlistUrl);
@@ -195,5 +178,6 @@ export const mirrorsFor = (url: string, playlistUrl: string) => {
 		return [];
 	}
 
+	// Shard hosts are often unreachable while the playlist's host serves the same paths.
 	return [new URL(`${child.pathname}${child.search}`, parent.origin).toString()];
 };

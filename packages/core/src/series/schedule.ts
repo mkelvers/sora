@@ -20,13 +20,6 @@ import { TitleSlot } from "./title-slot";
 const pairingMarginMs = day;
 
 export const schedule = {
-	/**
-	 * A raw broadcast counts as subbed, since subs follow it; an official stream gives the time
-	 * instead.
-	 * Leaves out donghua and episodes under {@link shortEpisodeMinutes}. Reads only the
-	 * database.
-	 * @throws {InvalidInputError} when the window is empty or longer than 14 days.
-	 */
 	async airing(from: Date, until: Date): Promise<ScheduledEpisode[]> {
 		/**
 		 * Episodes shorter than this, in minutes, are not scheduled: AniList files
@@ -142,10 +135,6 @@ export const schedule = {
 		});
 	},
 
-	/**
-	 * `weeks` counts from this week, and may be negative.
-	 * @throws {InvalidInputError} when the time zone is unknown.
-	 */
 	async calendar(timeZone: string, weeks: number): Promise<Calendar> {
 		const today = attempt(() => Temporal.Now.plainDateISO(timeZone), RangeError);
 

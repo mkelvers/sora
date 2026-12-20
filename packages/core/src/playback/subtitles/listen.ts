@@ -11,10 +11,6 @@ import { refinementKey } from "./store";
 import type { Cue } from "./vtt";
 import { whisper } from "./whisper";
 
-/**
- * The episode's sub and dub could not both be streamed, or the sub's English
- * subtitles could not be read, so its dub was not listened to.
- */
 export class SubtitleRefinementError extends Error {
 	constructor(message: string, options?: ErrorOptions) {
 		super(message, options);
@@ -22,13 +18,10 @@ export class SubtitleRefinementError extends Error {
 	}
 }
 
-/**
- * Leaves out cues under three letters. Animated signs can be thousands of those, and keep real
- * lines apart so nothing matches.
- */
 export const spokenCues = (cues: Cue[]) => {
 	const fewestLetters = 3;
 
+	// Animated signs can be thousands of one-letter cues, which keep real lines apart.
 	return cues
 		.filter(
 			(cue) =>
@@ -47,17 +40,6 @@ export interface ListeningDependencies {
 	whisper: Pick<typeof whisper, "transcribe">;
 }
 
-/**
- * Finds when the dub says each line of the sub's English subtitles. Returns `null` if the dub
- * has its own English dialogue.
- * The shifts are `null` when the speech doesn't match the script.
- * @throws {SubtitleRefinementError} when the episode cannot be streamed in both versions right
- * now, or the sub's English subtitles cannot be read.
- * @throws {StreamUpstreamError} when a playlist cannot be read to align the two encodes'
- * pictures.
- * @throws {YieldedError} when `keepGoing` says to stop.
- * @throws {TranscriptionError} when whisper.cpp cannot hear the audio.
- */
 export const hearDub = async (
 	request: {
 		seriesId: string;
@@ -111,7 +93,6 @@ export const hearDub = async (
 
 	const key = refinementKey(subVideo.url, dubVideo.url);
 
-	/** The sub's videos with only the English tracks a person wrote. */
 	const written = sub.map((video) => ({
 		...video,
 		subtitles: video.subtitles.filter(

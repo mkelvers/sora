@@ -32,11 +32,6 @@ export type Transcript = z.infer<typeof TranscriptSchema>;
 /** The samples per second whisper.cpp hears audio at; audio handed to it must have this rate. */
 export const sampleRate = 16_000;
 
-/**
- * Time warping puts a word where its sound peaks, 0.12 to 0.26 s late in eight measured dubs, so
- * each starts {@link lag} earlier.
- * It only times starts, so a word ends where the next begins.
- */
 export const spokenWords = (transcript: Transcript): SpokenWord[] => {
 	/** How long after the voice begins dynamic time warping puts a word, in seconds. */
 	const lag = 0.2;
@@ -85,10 +80,6 @@ export const spokenWords = (transcript: Transcript): SpokenWord[] => {
 		.toArray();
 };
 
-/**
- * GPU only: without one, dubs aren't listened to at all, rather than holding every processor for
- * minutes.
- */
 class Whisper {
 	/** The executable, next to the model; `null` where it is not set up. */
 	readonly #binary: string | null;
@@ -97,11 +88,6 @@ class Whisper {
 		this.#binary = binary;
 	}
 
-	/**
-	 * Waits and pauses with {@link heavyWork}.
-	 * @throws {TranscriptionError} when whisper.cpp is not set up, fails, runs too long, or
-	 * writes something other than a transcript.
-	 */
 	async transcribe(wav: Uint8Array, signal?: AbortSignal): Promise<SpokenWord[]> {
 		/**
 		 * A 24-minute episode takes about three and a half minutes on the
@@ -137,10 +123,6 @@ class Whisper {
 		return spokenWords(transcript.data);
 	}
 
-	/**
-	 * Transcribes a second of silence, to tell whether this machine can listen to dubs.
-	 * @throws {TranscriptionError} when it is not set up, finds no graphics card, or fails.
-	 */
 	async test(signal?: AbortSignal) {
 		const timeoutMs = 2 * minute;
 
@@ -186,11 +168,6 @@ class Whisper {
 		}
 	}
 
-	/**
-	 * Time warping is silently skipped unless flash attention is off.
-	 * Voice detection stays off: it shifts the times, and more words are misheard.
-	 * @throws {TranscriptionError} when `WHISPER_BINARY` is not set.
-	 */
 	#command(extra: string[]) {
 		/** The processors the scheduler may use; the graphics card does the rest. */
 		const threads = 2;
@@ -199,6 +176,7 @@ class Whisper {
 			throw new TranscriptionError("WHISPER_BINARY is not set");
 		}
 
+		// Voice detection is left off, because it shifts the times.
 		return [
 			this.#binary,
 			"--model",
@@ -209,6 +187,7 @@ class Whisper {
 			String(threads),
 			"--dtw",
 			"small.en",
+			// Time warping is silently skipped unless flash attention is off.
 			"--no-flash-attn",
 			"--output-json-full",
 			"--output-file",
@@ -219,11 +198,6 @@ class Whisper {
 		];
 	}
 
-	/**
-	 * What whisper.cpp wrote to its standard output, once it exited well.
-	 *
-	 * @throws {TranscriptionError} when it ran too long or failed.
-	 */
 	static #output(finished: Finished) {
 		if (finished.timedOut) {
 			throw new TranscriptionError("whisper.cpp ran too long");

@@ -20,11 +20,6 @@ export interface AudioSegments {
 	}[];
 }
 
-/**
- * The segments to read a video's audio from, in `language` when given.
- * @throws {MissingAudioError} when the video lists audio languages and none is `language`.
- * @throws {StreamUpstreamError} when a playlist cannot be read.
- */
 export const audio = async (
 	video: Pick<ProviderVideo, "url" | "headers">,
 	{
@@ -103,7 +98,6 @@ export const audio = async (
 	};
 };
 
-/** A segment's bytes, unwrapped from any image it is disguised as, tried a few times before failing. */
 export const readWithRetries = async (
 	url: string,
 	playlistUrl: string,

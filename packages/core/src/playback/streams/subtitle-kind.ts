@@ -10,7 +10,6 @@ export interface SubtitleStats {
 	soundShare: number;
 }
 
-/** Reads the cues of a WebVTT file, or `null` when there are too few to judge. */
 export const subtitleStats = (content: string): SubtitleStats | null => {
 	const soundCue = /^(?:\s*(?:[[(（【][^\])）】]*[\])）】]|[♪♫♬🎵]+)\s*)+$/u;
 
@@ -70,7 +69,6 @@ export const subtitleStats = (content: string): SubtitleStats | null => {
 	};
 };
 
-/** `null` when the cues aren't clear, such as signs and songs together. */
 export const classifySubtitle = (content: string): SubtitleKind | null => {
 	const dialogueMaximumShare = 0.02;
 
@@ -110,13 +108,8 @@ export const classifySubtitle = (content: string): SubtitleKind | null => {
 	return null;
 };
 
-/**
- * Whether the name a provider gave a track says AI made it, as AniKoto's
- * `English (AI)` does. On a dub, such a track transcribes its audio.
- */
 export const isGeneratedSubtitle = (label: string) => /\bai\b/iu.test(label);
 
-/** The label decides unless the cues clearly say something else, which gives `null`. */
 export const subtitleKind = (label: string, content: string | null): SubtitleKind | null => {
 	const captionsLabel = /closed[- ]captions?|\bcc\b|\bsdh\b|hard of hearing|hearing[- ]impaired/iu;
 

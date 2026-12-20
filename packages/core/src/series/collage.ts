@@ -5,7 +5,6 @@ const gridWidth = 640;
 const gridHeight = 360;
 
 export const collage = {
-	/** A collage has a column that is a hard edge for nearly its whole height. */
 	async test(url: string): Promise<boolean> {
 		/**
 		 * The share of a column's rows that must be hard edges for the column to be

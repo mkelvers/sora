@@ -31,11 +31,6 @@ export interface FoundSong extends SongMatch {
 	clipped: boolean;
 }
 
-/**
- * The fingerprint of a theme song's audio file.
- *
- * @throws {Error} when the file cannot be fetched or decoded.
- */
 export const listenToSong = async (song: ThemeSong): Promise<ListenedSong> => {
 	const response = await fetch(song.audioUrl, {
 		headers: {
@@ -54,7 +49,6 @@ export const listenToSong = async (song: ThemeSong): Promise<ListenedSong> => {
 	};
 };
 
-/** A video read in stretches, as fingerprints. */
 class Stretches {
 	readonly #video: ProviderVideo;
 	readonly #stream: AudioSegments;
@@ -64,12 +58,6 @@ class Stretches {
 		this.#stream = stream;
 	}
 
-	/**
-	 * The fingerprint of the video from `from` to `to` seconds, and where it
-	 * starts and ends: at the edges of the segments that reach into the stretch.
-	 *
-	 * @throws {Error} when the stretch has no segments or cannot be read.
-	 */
 	async read(from: number, to: number) {
 		/** Segments fetched at once; hosts that limit requests answer more with 429. */
 		const concurrency = 3;
@@ -129,11 +117,6 @@ class Stretches {
 	}
 }
 
-/**
- * - A snippet of a song is background music.
- * - An opening that only plays late is the ending, as in many first episodes.
- * - An ending over in the first half plays over the story, as finales do.
- */
 export const judgeSongs = (found: FoundSong[], length: number): SkipDetection => {
 	const whole = found
 		.filter((song) => song.coverage >= wholeSong)
@@ -150,7 +133,9 @@ export const judgeSongs = (found: FoundSong[], length: number): SkipDetection =>
 			(left, right) => Number(left.clipped) - Number(right.clipped) || left.start - right.start,
 		);
 
+	// First episodes often close on their opening.
 	const late = openings.find((song) => song.start > lateOpening * length);
+	// A song that is over in the first half plays over the story, as in finales.
 	const ending = whole.find((song) => song.kind === "ending" && song.end > length / 2);
 
 	const span = (song: FoundSong | undefined) => {
@@ -186,15 +171,11 @@ const endingStretch = 330;
 /** How far a stretch read later overlaps the one before, so a song across their seam is read whole. */
 const seamOverlap = 100;
 
-/**
- * Reads only the stretches songs usually play in, and the middle when they aren't there.
- * Uses the original audio, since a dub can talk over the songs. Every language shares one
- * timeline.
- */
 export const findSongs = async (
 	video: ProviderVideo,
 	songs: ListenedSong[],
 ): Promise<SkipDetection> => {
+	// Read in the original audio, since a dub can talk over the songs.
 	const stream = await audio(video);
 	const stretches = new Stretches(video, stream);
 

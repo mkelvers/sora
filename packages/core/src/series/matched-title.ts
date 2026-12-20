@@ -3,7 +3,6 @@ import type { TmdbMovie, TmdbShow } from "../tmdb/resources";
 import type { TmdbMapping } from "./mapping";
 import type { SeriesKey } from "./series";
 
-/** The TMDB show or film an AniList entry is mapped to, when the mapping has one. */
 export class MatchedTitle {
 	readonly #anilistId: number;
 	readonly #mapping: Pick<TmdbMapping, "tmdbId" | "mediaType">;
@@ -13,11 +12,6 @@ export class MatchedTitle {
 		this.#mapping = mapping;
 	}
 
-	/**
-	 * Reads the show or film from TMDB, with the series key it gives the
-	 * entry. An entry whose TMDB title cannot be read is keyed as one TMDB
-	 * does not list.
-	 */
 	async load() {
 		const { tmdbId, mediaType } = this.#mapping;
 		let show: TmdbShow | null = null;

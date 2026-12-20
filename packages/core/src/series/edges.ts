@@ -49,7 +49,6 @@ export const effectiveStill = sql<
 	string | null
 >`case when ${series.kind} = 'movie' then coalesce(${effectiveBackdrop}, ${titleEpisode.stillUrl}) else coalesce(${titleEpisode.stillUrl}, ${effectiveBackdrop}) end`;
 
-/** An image, by its URL, whose edges are measured. */
 class Picture {
 	/** Columns averaged at each edge, of the image scaled to {@link Picture.#width}. */
 	static readonly #columns = 2;
@@ -63,7 +62,6 @@ class Picture {
 		this.#url = url;
 	}
 
-	/** The image's average colour down its left and right edges. */
 	async edges(): Promise<ImageEdges> {
 		const columns = Picture.#columns;
 
@@ -108,7 +106,6 @@ class Picture {
 		};
 	}
 
-	/** The image's bytes: an upscaled backdrop's from the database, any other from its host at {@link Picture.#width}. */
 	async #bytes(): Promise<Uint8Array> {
 		const url = this.#url;
 		const upscaleId = upscaleIdOf(url);
@@ -141,10 +138,6 @@ class Picture {
 }
 
 export const edges = {
-	/**
-	 * Measures the edges of a series' backdrop as readers see it, unless they
-	 * are stored already. See {@link edges.store}.
-	 */
 	async measureBackdrop(id: string): Promise<boolean> {
 		const [row] = await db
 			.select({
@@ -161,7 +154,6 @@ export const edges = {
 		return false;
 	},
 
-	/** Never throws: {@link edges.storeMissing} tries a failed image again. */
 	async store(url: string): Promise<boolean> {
 		const [stored] = await db
 			.select({
@@ -194,11 +186,6 @@ export const edges = {
 		return true;
 	},
 
-	/**
-	 * Measures every backdrop readers see whose edges are not stored, such as
-	 * those that failed to load when their series was stored. Returns how many
-	 * were stored and how many failed again.
-	 */
 	async storeMissing(): Promise<{
 		stored: number;
 		failed: number;

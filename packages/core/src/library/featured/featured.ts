@@ -46,10 +46,6 @@ export const minBackdropSize = {
 	width: 3840,
 } as const;
 
-/**
- * The well-liked, popular TV seasons and films of the search index, airing or
- * from the last year; see {@link isCurrent}, which this narrows down to.
- */
 export const worthFeaturing = (now: Date) =>
 	and(
 		eq(animeSearch.isAdult, false),
@@ -68,7 +64,6 @@ export const worthFeaturing = (now: Date) =>
 		),
 	);
 
-/** What one profile is featured in one rotation. */
 class Picker {
 	/**
 	 * Whether the shown backdrop is 4K, has no text and isn't a collage. A title that fails is
@@ -115,11 +110,6 @@ class Picker {
 		this.#now = now;
 	}
 
-	/**
-	 * Series the profile is never featured: those it completed, which have
-	 * nothing new for it, and every season of a show it dropped or rated
-	 * {@link Picker.#dislikedRating} stars or fewer.
-	 */
 	async unwanted(): Promise<Set<string>> {
 		const userId = this.#userId;
 
@@ -160,11 +150,6 @@ class Picker {
 		return new Set([...rejected, ...completed].map((row) => row.id));
 	}
 
-	/**
-	 * Where each featured card opens: the first season of its show, by release,
-	 * that the profile has not completed, so a title it never watched starts at
-	 * its beginning. A show it completed in full opens at the card itself.
-	 */
 	async starts(cards: readonly SeriesCard[]): Promise<FeaturedCard[]> {
 		const userId = this.#userId;
 
@@ -222,13 +207,6 @@ class Picker {
 		}));
 	}
 
-	/**
-	 * Picks titles to feature for the rotation from the search index, leaving out
-	 * `excluded`, with their cards. `lastPicked` holds the rotation each title
-	 * was last featured in, `shown` how many are featured this rotation
-	 * already, and `taste` the profile's genre weights (see `Taste.weights`);
-	 * see {@link order} and {@link arrange}.
-	 */
 	async pick({
 		excluded,
 		lastPicked,
@@ -361,7 +339,6 @@ class Picker {
 		};
 	}
 
-	/** When the newest episode of each series aired, up to `now`, by series ID. */
 	async #airings(seriesIds: readonly string[]) {
 		const now = this.#now;
 
@@ -389,7 +366,6 @@ class Picker {
 		);
 	}
 
-	/** The AniList activity of each entry over the last month, by AniList ID. */
 	async #activities(anilistIds: readonly number[]) {
 		const now = this.#now;
 
@@ -414,14 +390,6 @@ class Picker {
 }
 
 export const featured = {
-	/**
-	 * Up to {@link slideCount} titles, picked once a day at 06:00 UTC in each profile's own
-	 * order.
-	 * Titles with a reason to be there now (see {@link reasonsOf}) come first, weighted by taste
-	 * (see {@link affinityOf}).
-	 * Completed seasons, and shows the profile dropped or rated two stars or fewer, are never
-	 * featured.
-	 */
 	async list(userId: string, now = new Date()): Promise<FeaturedCard[]> {
 		const rotation = numberOf(now);
 		const picker = new Picker(userId, rotation, now);

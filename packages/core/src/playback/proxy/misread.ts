@@ -2,14 +2,6 @@ import { defined } from "@sora/shared";
 
 import { CodePage } from "./code-page";
 
-/**
- * Undoes one layer of wrong-code-page decoding, or leaves the file as it is when there's no sign
- * of one.
- * - Real Russian text has letters outside any UTF-8 sequence, so it is left alone.
- * - Czech "spíš…" happens to contain valid UTF-8 bytes, so accented letters that would turn into
- * foreign ones don't count.
- * - Sequences cut off at the end of a line can't be restored.
- */
 export class MisreadFile {
 	static readonly #latin = /\p{Script=Latin}/u;
 	static readonly #foreign = /[^\p{Script=Latin}\P{L}]/u;
@@ -40,12 +32,6 @@ export class MisreadFile {
 		this.#codePage = codePage;
 	}
 
-	/**
-	 * A subtitle file with its text restored when a provider decoded the UTF-8
-	 * file with a legacy code page, as on some of MegaPlay's tracks. A file
-	 * misread more than once is restored one layer at a time, each layer judged
-	 * on its own, until none is left.
-	 */
 	static repair(content: string) {
 		let repaired = content;
 		let layer = MisreadFile.#unwrap(repaired);

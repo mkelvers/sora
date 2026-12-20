@@ -1,8 +1,3 @@
-/**
- * Writes `still-labels.generated.json`: the text embeddings of the labels stills are
- * told apart by, made with the full 32-bit text half of CLIP. Run it after
- * changing `stillLabels`: `bun run stills:embed-labels`.
- */
 import { writeFile } from "node:fs/promises";
 
 import { AutoTokenizer, CLIPTextModelWithProjection } from "@huggingface/transformers";

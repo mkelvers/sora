@@ -1,7 +1,6 @@
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 
-/** Where a password is read from: a terminal, or piped standard input. */
 export class Prompt {
 	readonly #input: NodeJS.ReadStream;
 	readonly #output: NodeJS.WriteStream;
@@ -11,11 +10,6 @@ export class Prompt {
 		this.#output = output;
 	}
 
-	/**
-	 * The password: the first line of the input when `piped`, otherwise asked
-	 * for in the terminal without echoing it. `null` when the input ends
-	 * before a line, or the question is cancelled.
-	 */
 	password(piped: boolean): Promise<string | null> {
 		if (piped) {
 			return this.#line();

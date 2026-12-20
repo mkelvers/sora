@@ -1,6 +1,5 @@
 import { attempt } from "@sora/shared";
 
-/** A BCP 47 language tag, such as `es-419`. */
 export class LanguageTag {
 	static readonly #dialectNames = new Intl.DisplayNames(["en"], {
 		type: "language",
@@ -13,7 +12,6 @@ export class LanguageTag {
 
 	readonly #tag: string;
 
-	/** Whether two subtags are both named and differ. */
 	static #differ(left: string | undefined, right: string | undefined) {
 		return left !== undefined && right !== undefined && left !== right;
 	}
@@ -22,7 +20,6 @@ export class LanguageTag {
 		this.#tag = tag;
 	}
 
-	/** The tag's subtags, or `null` for `und` or a malformed tag, neither of which names a language. */
 	get #locale() {
 		if (this.#tag === "und") {
 			return null;
@@ -31,11 +28,6 @@ export class LanguageTag {
 		return attempt(() => new Intl.Locale(this.#tag), RangeError).data ?? null;
 	}
 
-	/**
-	 * The tag without the region its language implies: `pt-BR` is `pt` and
-	 * `zh-Hant-TW` is `zh-Hant`, while `es-419` and `pt-PT` stay as they are.
-	 * One language then has one tag, however a provider labels it.
-	 */
 	get simplest() {
 		const locale = this.#locale;
 
@@ -56,22 +48,10 @@ export class LanguageTag {
 		return unplaced;
 	}
 
-	/**
-	 * The language's English name, such as `Latin American Spanish` for
-	 * `es-419`, without a region the language implies, so `pt-BR` and `pt` are
-	 * both `Portuguese`; `null` for a tag that names no language.
-	 */
 	get name() {
 		return this.#nameOf(this.simplest, LanguageTag.#dialectNames);
 	}
 
-	/**
-	 * The language's name in a menu that also lists `tags`, language first, as
-	 * in `Spanish (Latin America)`. A region the language implies is named only
-	 * when another tag of the language differs, to tell them apart: `de-DE`
-	 * alone is `German`, but beside `es`, `es-ES` is `Spanish (Spain)`.
-	 * `null` for a tag that names no language.
-	 */
 	nameAmong(tags: readonly string[]) {
 		const own = this.#locale;
 
@@ -88,12 +68,6 @@ export class LanguageTag {
 		return this.#nameOf(tag, LanguageTag.#standardNames);
 	}
 
-	/**
-	 * Whether `other` is the same language: the same language subtag, and no
-	 * region or script that both name and that differs. A tag without a region
-	 * says nothing about one, so `es` is both `es-419` and `es-ES`, but those
-	 * two differ. An undetermined or malformed tag is no language.
-	 */
 	is(other: string) {
 		const own = this.#locale;
 		const theirs = new LanguageTag(other).#locale;
@@ -102,6 +76,8 @@ export class LanguageTag {
 			return false;
 		}
 
+		// A tag without a region says nothing about it, so `es` matches both `es-419` and
+		// `es-ES`.
 		return (
 			own.language === theirs.language &&
 			!LanguageTag.#differ(own.script, theirs.script) &&

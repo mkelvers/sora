@@ -3,7 +3,6 @@ export const minute = 60 * second;
 export const hour = 60 * minute;
 export const day = 24 * hour;
 
-/** Milliseconds, from seconds or an HTTP date. `null` when absent or unreadable. */
 export const parseRetryAfter = (header: string | null, now = Date.now()) => {
 	if (header === null || header.trim() === "") {
 		return null;
@@ -30,7 +29,6 @@ export const parseRetryAfter = (header: string | null, now = Date.now()) => {
 
 export const formatRetryAfter = (milliseconds: number) => String(Math.ceil(milliseconds / second));
 
-/** Like `Bun.sleep`, but `signal` can end it, rejecting with the signal's reason. */
 export const wait = async (ms: number, signal?: AbortSignal) => {
 	signal?.throwIfAborted();
 

@@ -1,10 +1,3 @@
-/**
- * AniList and TMDB share no IDs, so matching relies on air dates first, then episode counts,
- * runtimes and titles.
- * AniList's episode count wins, since playback follows it. TMDB's dates only mark where a run
- * can't continue.
- * Raise `matchingVersion` in `mapping.ts` when a change here can move a stored mapping.
- */
 import type { AnimeFormat } from "../catalog/models/anime";
 import type { TmdbEpisode, TmdbEpisodeGroup, TmdbMovieResult, TmdbShow } from "../tmdb/resources";
 import { AirDate } from "./air-date";
@@ -126,13 +119,6 @@ const specialsRuntimeTolerance = 1.6;
  */
 const releaseWindowDays = 120;
 
-/**
- * Scores how alike two titles are, from 0 to 1.
- *
- * Uses the Sørensen–Dice coefficient over character bigrams of normalised
- * titles, which tolerates reordered words, romanisation differences, and
- * subtitles, and works for Japanese titles without tokenisation.
- */
 export const titleSimilarity = (left: string, right: string) => {
 	const a = new TitleText(left).bigrams;
 	const b = new TitleText(right).bigrams;
@@ -152,13 +138,6 @@ export const titleSimilarity = (left: string, right: string) => {
 	return (2 * shared) / total;
 };
 
-/**
- * The highest similarity between any title in `left` and any in `right`.
- *
- * @param options.sameNumbers - Only compare pairs that contain the same
- *   numbers, so "Infinity Castle" never matches "Infinity Castle 2" however
- *   alike the rest of the title is.
- */
 export const bestSimilarity = (
 	left: readonly string[],
 	right: readonly string[],
@@ -179,11 +158,6 @@ export const bestSimilarity = (
 	return best;
 };
 
-/**
- * Regular seasons are one continuous sequence, since an entry can span several or share one.
- * Specials are a separate sequence with unrelated extras in between, so wrong lengths are
- * skipped.
- */
 class ShowMatch {
 	/** The entry as AniList describes it. */
 	readonly #source: MatchSubject;
@@ -214,7 +188,6 @@ class ShowMatch {
 		]);
 	}
 
-	/** `null` when nothing reaches {@link minimumShowScore}. */
 	get placement(): Placement | null {
 		const candidate = this.#candidate;
 		const episodes = new EpisodeTrack(candidate.show.episodes);
@@ -258,14 +231,12 @@ class ShowMatch {
 		);
 	}
 
-	/** Whether the entry's format runs as a series of episodes and may be a regular TMDB season. */
 	get #episodic(): boolean {
 		const { format } = this.#subject;
 
 		return format === "TV" || format === "TV_SHORT" || format === "ONA" || format === null;
 	}
 
-	/** Whether the entry's primary titles and the show's names agree, numbers included. */
 	get #namesAgree(): boolean {
 		const subject = this.#subject;
 		const { show } = this.#candidate;
@@ -335,25 +306,15 @@ class ShowMatch {
 		return -40;
 	}
 
-	/**
-	 * Whether a prequel's first episode aired well after the subject started.
-	 * AniList orders prequels by story, so a prequel told later, such as Yuki
-	 * Yuna is a Hero's Washio Sumi chapter, can air a season after the entry it
-	 * precedes; it then occupies nothing before that entry.
-	 */
 	#airsLate(track: readonly TmdbEpisode[], first: TmdbEpisodeRef): boolean {
 		const start = this.#start;
 		const episode = track[new EpisodeTrack(track).position(first)];
 		const airDay = new AirDate(episode?.air_date ?? null).day;
 
+		// AniList orders prequels by story, so one told later can air after this entry.
 		return airDay !== null && start !== null && airDay - start > startWindowDays;
 	}
 
-	/**
-	 * Candidate start positions: episodes airing near the subject's start date,
-	 * plus the episode right after the prequel. Only the first episode of each
-	 * air date is a start, because simultaneous releases are one batch.
-	 */
 	#starts(track: readonly TmdbEpisode[], continuation: number | null): Set<number> {
 		const start = this.#start;
 		const indexes = new Set<number>();
@@ -380,12 +341,8 @@ class ShowMatch {
 		return indexes;
 	}
 
-	/**
-	 * An OVA takes regular episodes only when TMDB lists a show for the OVA itself.
-	 * One that airs the same week as a regular episode, or days before the premiere, is not that
-	 * episode.
-	 */
 	#startsOwnShow(track: readonly TmdbEpisode[], index: number): boolean {
+		// A special airing the same week as a regular episode is not that episode.
 		return (
 			index === 0 &&
 			!this.#candidate.isFranchiseShow &&
@@ -393,11 +350,6 @@ class ShowMatch {
 		);
 	}
 
-	/**
-	 * Whether a run of episodes stops before one airing on `airDay`: it is past
-	 * the entry's end and does not continue the broadcast of a counted series,
-	 * or it follows a long break while neither the count nor the end is known.
-	 */
 	#endsRun(
 		airDay: number | null,
 		previousDay: number | null,
@@ -422,11 +374,6 @@ class ShowMatch {
 		);
 	}
 
-	/**
-	 * Takes episodes up to the subject's count, or its end date when the count is unknown.
-	 * A known count may run past the end date, but not past a break: AniList dates a double
-	 * premiere to one day, where TMDB can list it a week apart.
-	 */
 	#pick(
 		track: readonly TmdbEpisode[],
 		index: number,
@@ -434,6 +381,7 @@ class ShowMatch {
 		isRegular: boolean,
 	): TmdbEpisode[] {
 		const subject = this.#subject;
+		// AniList dates a double premiere to one day, where TMDB can list it a week apart.
 		const countsEpisodes = isRegular && this.#episodic && subject.episodes !== null;
 		const picked: TmdbEpisode[] = [];
 		let previousDay: number | null = null;
@@ -468,12 +416,6 @@ class ShowMatch {
 		return picked;
 	}
 
-	/**
-	 * AniList episodes beyond the end of a regular run that TMDB lists as
-	 * specials, such as Bakemonogatari's last three episodes, which were
-	 * released online months after the broadcast. They are the specials of the
-	 * right length airing after the run and before the entry ends.
-	 */
 	#overflow(picked: readonly TmdbEpisode[]): TmdbEpisode[] {
 		const subject = this.#subject;
 		const end = this.#end;
@@ -491,6 +433,7 @@ class ShowMatch {
 			return [];
 		}
 
+		// Such as Bakemonogatari's last three episodes, released online months later.
 		return new EpisodeTrack(this.#candidate.show.episodes).specials
 			.filter((episode) => {
 				const airDay = new AirDate(episode.air_date).day;
@@ -505,11 +448,6 @@ class ShowMatch {
 			.slice(0, missing);
 	}
 
-	/**
-	 * An extra first episode AniList counts, such as an "episode 0" TMDB files under specials.
-	 * Needs proof beyond dates: a TMDB special on that day, or exactly one more episode than
-	 * TMDB's run.
-	 */
 	#leading(
 		picked: readonly TmdbEpisode[],
 		startOffset: number | null,
@@ -536,6 +474,8 @@ class ShowMatch {
 			};
 		}
 
+		// A late start alone can be a later broadcast of the same episode, so the count must
+		// prove it.
 		if (subject.episodes !== null && picked.length === subject.episodes - 1) {
 			return {
 				special: null,
@@ -545,10 +485,6 @@ class ShowMatch {
 		return null;
 	}
 
-	/**
-	 * The episodes run from `index` of a track that could be the entry's, with
-	 * the first and last of them; `null` when they cannot be.
-	 */
 	#runFrom(
 		track: readonly TmdbEpisode[],
 		isRegular: boolean,
@@ -614,10 +550,6 @@ class ShowMatch {
 		};
 	}
 
-	/**
-	 * The placement of the run from `index` of a track, when it could be the
-	 * entry's and scores at least {@link minimumShowScore}; else `null`.
-	 */
 	#runAt(
 		track: readonly TmdbEpisode[],
 		isRegular: boolean,
@@ -717,11 +649,6 @@ class ShowMatch {
 		return placement;
 	}
 
-	/**
-	 * The counts that tell a show may compile the entry's shorts, when the
-	 * entry's format, counts, and primary title allow it: its episodes are a
-	 * whole multiple of the episodes AniKoto carries.
-	 */
 	#compilationCounts() {
 		const subject = this.#source;
 		const { show } = this.#candidate;
@@ -754,11 +681,6 @@ class ShowMatch {
 		};
 	}
 
-	/**
-	 * One season of a show as the compilation of the entry's shorts: exactly the
-	 * episodes AniKoto carries, numbered from 1, each with a runtime, starting
-	 * and ending within the start window of the entry's dates.
-	 */
 	#compiledSeason(season: number, playbackEpisodes: number): TmdbEpisode[] | null {
 		const subject = this.#source;
 
@@ -789,12 +711,6 @@ class ShowMatch {
 		return run;
 	}
 
-	/**
-	 * Short broadcasts may be bundled into the full episodes AniKoto carries.
-	 * Require the same primary title, a complete TMDB season with AniKoto's count,
-	 * matching broadcast dates, and a matching total runtime. Never infer a bundle
-	 * solely from a similar title or a shorter provider listing.
-	 */
 	#compiledShorts(): Placement | null {
 		const candidate = this.#candidate;
 		const counts = this.#compilationCounts();
@@ -832,6 +748,7 @@ class ShowMatch {
 			});
 		}
 
+		// More than one match leaves no telling which season it is.
 		if (placements.length === 1) {
 			return placements[0] ?? null;
 		}
@@ -839,10 +756,6 @@ class ShowMatch {
 		return null;
 	}
 
-	/**
-	 * Whether a first season started when the entry did: within a month of its
-	 * start (four months for ONAs), or, for a whole show, in the same year.
-	 */
 	#startsAlike(
 		track: readonly TmdbEpisode[],
 		regularCount: number,
@@ -866,12 +779,6 @@ class ShowMatch {
 		);
 	}
 
-	/**
-	 * Matches an entire show, or its complete first season, by title and count.
-	 * A first season must start within a month, or four months for streaming
-	 * releases. A whole show's existing same-year fallback also covers older
-	 * titles whose premiere dates disagree by more.
-	 */
 	#byTitle(): Placement | null {
 		const subject = this.#subject;
 		const candidate = this.#candidate;
@@ -916,11 +823,6 @@ class ShowMatch {
 		};
 	}
 
-	/**
-	 * For AniList dates that cover a rerun, such as Haruhi Suzumiya's 2009 broadcast, where TMDB
-	 * only dates the new episodes.
-	 * Any count other than an exact match leaves no telling which are the entry's.
-	 */
 	#withinBroadcast(): Placement | null {
 		const subject = this.#subject;
 		const candidate = this.#candidate;
@@ -941,6 +843,7 @@ class ShowMatch {
 		const track = new EpisodeTrack(candidate.show.episodes).regular;
 		const episodes = new EpisodeTrack(track);
 
+		// TMDB only dates a rerun's new episodes, such as Haruhi Suzumiya's in 2009.
 		const run = track.filter((episode) => {
 			const airDay = new AirDate(episode.air_date).day;
 
@@ -995,12 +898,6 @@ class ShowMatch {
 		};
 	}
 
-	/**
-	 * Streaming releases can precede the weekly TV dates TMDB records. Only
-	 * continue a proven franchise run, within four months, taking the exact
-	 * AniList count inside one TMDB season. Shift the end-date boundary by the
-	 * same delay so a batch's release date does not cut off its TV broadcast.
-	 */
 	#delayedStreaming(): Placement | null {
 		const subject = this.#subject;
 		const candidate = this.#candidate;
@@ -1054,6 +951,7 @@ class ShowMatch {
 
 		let delayedEnd: number | null = null;
 
+		// A batch release's end date must not cut off its TV broadcast.
 		if (end !== null) {
 			delayedEnd = end + delay;
 		}
@@ -1079,10 +977,6 @@ class ShowMatch {
 		};
 	}
 
-	/**
-	 * For OVAs bundled with manga volumes, whose dates disagree by months: "HAIKYU!! LAND VS.
-	 * AIR" is the special "Land vs. Air".
-	 */
 	#specialByTitle(): Placement | null {
 		const subject = this.#subject;
 		const candidate = this.#candidate;
@@ -1118,6 +1012,7 @@ class ShowMatch {
 		const track = new EpisodeTrack(candidate.show.episodes).specials;
 		const start = this.#start;
 
+		// OVAs bundled with manga volumes have dates that disagree by months.
 		const index = track.findIndex((episode) => {
 			const airDay = new AirDate(episode.air_date).day;
 
@@ -1142,11 +1037,6 @@ class ShowMatch {
 		};
 	}
 
-	/**
-	 * For web series TMDB dates from a later release, which start on different days but end on
-	 * the same one.
-	 * Any count other than an exact match leaves no telling which are the subject's.
-	 */
 	#specialsByEnd(): Placement | null {
 		const subject = this.#subject;
 		const candidate = this.#candidate;
@@ -1179,6 +1069,7 @@ class ShowMatch {
 		const [first] = run;
 		const lastAirDay = new AirDate(run.at(-1)?.air_date ?? null).day;
 
+		// TMDB can date a web series from a later release, so only the end dates agree.
 		const isWholeRun =
 			first !== undefined &&
 			run.length === subject.episodes &&
@@ -1200,15 +1091,9 @@ class ShowMatch {
 	}
 }
 
-/** `null` when nothing reaches {@link minimumShowScore}. */
 export const placeInShow = (source: MatchSubject, candidate: ShowCandidate): Placement | null =>
 	new ShowMatch(source, candidate).placement;
 
-/**
- * Matches named TMDB arcs or release parts against primary AniList titles.
- * Consecutive numbered parts may combine when AniList combines their count.
- * Conflicting arrangements stay unresolved instead of choosing an order.
- */
 export const placeInGroups = (
 	source: MatchSubject,
 	show: Pick<TmdbShow, "id" | "episodes">,
@@ -1283,10 +1168,6 @@ export const placeInGroups = (
 	return null;
 };
 
-/**
- * Needs a close date and a similar title, or a nearly exact title.
- * Runtime must agree too, because bonus shorts share their film's date and much of its title.
- */
 export const placeAsMovie = (
 	subject: MatchSubject,
 	movie: Pick<TmdbMovieResult, "id" | "title" | "original_title" | "release_date"> & {
@@ -1300,6 +1181,7 @@ export const placeAsMovie = (
 		subjectMinutes = subject.durationMinutes * (subject.episodes ?? 1);
 	}
 
+	// Bonus shorts share their film's date and much of its title.
 	if (!new Runtime(movie.runtime ?? null).agrees(subjectMinutes, regularRuntimeTolerance)) {
 		return null;
 	}
@@ -1355,11 +1237,6 @@ export const placeAsMovie = (
 	return null;
 };
 
-/**
- * For titles that don't match: AniList often has an unreleased film in romaji only, where TMDB
- * has English.
- * The next film after the prequel must fit the subject's release date, as far as it is known.
- */
 export const placeAfterPrequel = (
 	subject: MatchSubject,
 	prequelId: number,
@@ -1382,6 +1259,7 @@ export const placeAfterPrequel = (
 		return null;
 	}
 
+	// AniList often has an unreleased film in romaji only, so titles can't decide.
 	if (new AirDate(subject.startDate).agrees(next.release_date, releaseWindowDays)) {
 		return {
 			mediaType: "movie",
@@ -1394,11 +1272,6 @@ export const placeAfterPrequel = (
 	return null;
 };
 
-/**
- * Whether a show lists regular episodes after the last one an entry's links
- * reach, in the same season: the entry gained episodes since it was matched,
- * as when the second of a double premiere reaches TMDB after the first.
- */
 export const continuesPastLinks = (
 	show: Pick<TmdbShow, "episodes">,
 	links: readonly EpisodeLink[],
@@ -1415,11 +1288,6 @@ export const continuesPastLinks = (
 	);
 };
 
-/**
- * TMDB orders specials by release, and AniKoto numbers some by production.
- * A special moves only when both titles single each other out. Regular episodes keep their
- * order.
- */
 export const alignWithPlayback = (
 	links: readonly EpisodeLink[],
 	tmdbEpisodes: readonly TmdbEpisode[],
@@ -1469,6 +1337,7 @@ export const alignWithPlayback = (
 	const chosen = similarities.map((row, index) => {
 		const best = row.indexOf(Math.max(...row));
 
+		// TMDB orders specials by release, and AniKoto numbers some by production.
 		if (isSingledOut(row, best) && isSingledOut(column(best), index)) {
 			return best;
 		}

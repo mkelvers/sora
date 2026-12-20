@@ -4,10 +4,6 @@ import type { Filter } from "./pool";
 import { Taste } from "./taste";
 
 export const recommendations = {
-	/**
-	 * Never recommends titles the profile played or listed, or other seasons of them. A title
-	 * shows in one row only.
-	 */
 	async list(userId: string): Promise<Recommendations> {
 		/** How many rows are built from a single title the profile watched, and from their genres. */
 		const becauseRows = 2;

@@ -1,9 +1,5 @@
 import { attempt, defined } from "@sora/shared";
 
-/**
- * How a legacy code page reads UTF-8, derived from the decoder itself, so no
- * character is listed by hand.
- */
 export class CodePage {
 	/**
 	 * Decodes UTF-8 strictly, and keeps a zero-width no-break space where it
@@ -70,7 +66,6 @@ export class CodePage {
 		this.run = new RegExp(`${sequence}+(?!${sequence}|${cut})`, "gu");
 	}
 
-	/** The text a run {@link CodePage.run} matched stands for, or `null` when its bytes are not UTF-8. */
 	decode(misread: string) {
 		const encoded = Uint8Array.from(misread, (character) => defined(this.bytes.get(character)));
 		const { data, error } = attempt(() => CodePage.#utf8.decode(encoded), TypeError);

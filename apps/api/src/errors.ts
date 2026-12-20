@@ -48,7 +48,6 @@ export const sendProblem = (
 	});
 };
 
-/** Any error that isn't a core error is a defect: logged, and answered with a generic 500. */
 export const onFailure = (error: Error, c: Context) => {
 	const statusByCode: Record<CoreErrorCode, ContentfulStatusCode> = {
 		ANIME_NOT_FOUND: 404,

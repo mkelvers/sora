@@ -13,10 +13,6 @@ interface Position {
 	index: number;
 }
 
-/**
- * Segments fetched ahead of the player and kept in memory within
- * {@link cacheBudgetBytes}, and the order of the playlists they belong to.
- */
 class Readahead {
 	readonly #positions = new Map<string, Position>();
 	readonly #segments = new Map<string, Promise<Segment>>();
@@ -24,10 +20,6 @@ class Readahead {
 	#cachedBytes = 0;
 	#fetchingAhead = 0;
 
-	/**
-	 * Remembers the order of a media playlist's segments, so that serving one
-	 * can start fetching the ones after it.
-	 */
 	remember(targets: StreamTarget[]) {
 		/** Playlists whose segment order is remembered, oldest dropped first. */
 		const rememberedSegments = 20_000;
@@ -49,21 +41,12 @@ class Readahead {
 		}
 	}
 
-	/**
-	 * Loads segments before anyone has asked for them, such as the first ones of
-	 * a stream about to be played. Only what the budget has room for is loaded.
-	 */
 	warm(targets: StreamTarget[]) {
 		for (const target of targets) {
 			void this.#loadAhead(target);
 		}
 	}
 
-	/**
-	 * Fetches are shared and not tied to one request, so a player that gives up doesn't cancel
-	 * them for others.
-	 * @throws {StreamUpstreamError} when the upstream and its mirrors fail.
-	 */
 	async read(target: StreamTarget) {
 		const segment = this.#load(target);
 		this.#fetchAhead(target);
@@ -106,7 +89,6 @@ class Readahead {
 		return pending;
 	}
 
-	/** Counts a loaded segment against the budget, or forgets one that failed. */
 	async #track(target: StreamTarget, pending: Promise<Segment>) {
 		const { data: segment, error } = await attempt(pending);
 
@@ -127,11 +109,6 @@ class Readahead {
 		this.#evict(target.url);
 	}
 
-	/**
-	 * Loads a segment before the player asks for it, unless it is already loading
-	 * or the budget has no room for another. An upstream failure is left for the
-	 * player's own request, which tries again.
-	 */
 	async #loadAhead(target: StreamTarget) {
 		/**
 		 * What a segment still being fetched ahead counts for against the budget, since

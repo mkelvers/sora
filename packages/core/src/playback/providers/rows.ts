@@ -3,7 +3,6 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "../../database/client";
 import { anikotoSeries, providerMapping } from "../../database/schema/playback";
 
-/** Series of AniKoto's catalogue, as the mirror stores them. */
 export class Rows {
 	/** The ID AniKoto's mappings are stored under in `provider_mapping`. */
 	static readonly provider = "anikoto";
@@ -14,7 +13,6 @@ export class Rows {
 		this.#rows = rows;
 	}
 
-	/** Stores the series in the mirror; returns how many were stored. */
 	async store() {
 		const rows = this.#rows;
 
@@ -44,11 +42,6 @@ export class Rows {
 		return rows.length;
 	}
 
-	/**
-	 * Drops mappings that AniKoto's own IDs now contradict, as when it later files a split cour
-	 * as its own series.
-	 * Stored matches are otherwise trusted for 30 days.
-	 */
 	async #dropContradicted() {
 		const named = this.#rows.flatMap((row) => {
 			if (row.anilistId === null || row.anilistId === undefined) {
@@ -62,6 +55,7 @@ export class Rows {
 			return;
 		}
 
+		// AniKoto can file a later part as its own series after the first mapping was made.
 		await db.delete(providerMapping).where(
 			and(
 				eq(providerMapping.provider, Rows.provider),

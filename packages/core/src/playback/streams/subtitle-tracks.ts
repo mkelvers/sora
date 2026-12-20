@@ -17,10 +17,6 @@ export interface ReadTrack {
 	cues: Cue[] | null;
 }
 
-/**
- * What each subtitle track of some videos carries, by the provider's URL,
- * read at once. A track that cannot be read is judged by its name alone.
- */
 export const readTracks = async (
 	videos: ProviderVideo[],
 	read: typeof readSubtitle = readSubtitle,

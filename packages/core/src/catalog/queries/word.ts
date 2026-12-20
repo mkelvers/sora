@@ -1,6 +1,5 @@
 import { defined } from "@sora/shared";
 
-/** A word of a query, compared with the words of a title. */
 export class Word {
 	readonly #text: string;
 
@@ -8,11 +7,6 @@ export class Word {
 		this.#text = text;
 	}
 
-	/**
-	 * How many of its letters may be wrong: none in a short word, where one
-	 * letter makes another word, one in a word of five letters or more, and
-	 * two in one of nine or more.
-	 */
 	get tolerance() {
 		if (this.#text.length >= 9) {
 			return 2;
@@ -25,10 +19,6 @@ export class Word {
 		return 0;
 	}
 
-	/**
-	 * The fewest letters inserted, removed, replaced, or swapped with their
-	 * neighbour that turn this word into `other`.
-	 */
 	distance(other: string) {
 		const a = [...this.#text];
 		const b = [...other];

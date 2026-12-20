@@ -5,10 +5,6 @@ import { getFailingJobs } from "@sora/core/scheduler/failures";
 import { attempt } from "@sora/shared";
 import { Hono } from "hono";
 
-/**
- * Always 200 while the process serves: failing providers or jobs must not take the API out of rotation.
- * Only signed-in accounts see provider and job details, without error messages, which can quote upstream URLs.
- */
 export const health = ({
 	failingJobs = getFailingJobs,
 	providers = statusReport,
@@ -35,8 +31,10 @@ export const health = ({
 			console.warn(`Could not read failing scheduler jobs: ${jobs.error.message}`);
 		}
 
+		// Always 200: failing providers or jobs must not take the API out of rotation.
 		return c.json({
 			failing_jobs: jobs.data,
+			// Error messages are left out, since they can quote upstream URLs.
 			providers: states.data?.map(({ last_error: _lastError, ...provider }) => provider) ?? null,
 			status: "ok",
 		});

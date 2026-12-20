@@ -20,7 +20,6 @@ export interface Filter {
 	order: "popularity" | "score";
 }
 
-/** The stored titles recommendations are drawn from, leaving out titles a profile has seen. */
 export class Pool {
 	/** Formats worth recommending: shows and films, not music videos, specials, or OVAs. */
 	static readonly #formats: readonly Format[] = ["TV", "MOVIE"];
@@ -33,16 +32,10 @@ export class Pool {
 
 	readonly #excluded: ReadonlySet<string>;
 
-	/** @param excluded - Title keys never recommended. */
 	constructor(excluded: ReadonlySet<string>) {
 		this.#excluded = excluded;
 	}
 
-	/**
-	 * Stored titles that suit a row, the best first, one per TMDB title and
-	 * leaving out the excluded ones. Entries with a prequel are left out, so a
-	 * sequel is never recommended ahead of the season it follows.
-	 */
 	async candidates(filter: Filter) {
 		const excluded = this.#excluded;
 

@@ -12,11 +12,6 @@ import { FranchiseWalk } from "./franchise-walk";
 import { toCards } from "./queries";
 
 export const similar = {
-	/**
-	 * Ranks AniList's recommendations by how many of the franchise's titles agree.
-	 * Grouped by TMDB title, so a show appears once, as its earliest season.
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async list(id: string): Promise<SeriesCard[]> {
 		/** Formats a recommendation is shown as: the show or film, not a special or OVA. */
 		const shownFormats: MediaFormat[] = ["TV", "ONA", "MOVIE"];

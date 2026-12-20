@@ -14,11 +14,6 @@ import type { Anime, AnimeCard } from "../models/anime";
 import { fromUnixSeconds } from "../models/text";
 import type { AiringBroadcast } from "./schedule";
 
-/**
- * The latest broadcast AniList's schedule records, or `null`. Unlike the entry's next airing
- * episode, it also works when nothing is announced after it.
- * @throws {UpstreamUnavailableError} when AniList cannot be reached.
- */
 export const fetchLatestAiring = async (anilistId: number): Promise<AiringBroadcast | null> => {
 	const { Page } = await anilist(
 		LatestAiringDocument,
@@ -44,7 +39,6 @@ export const fetchLatestAiring = async (anilistId: number): Promise<AiringBroadc
 	return null;
 };
 
-/** AniList's details of anime, fetched by ID. */
 class Details {
 	/**
 	 * Loads anime details by ID, up to 200 to a request shared by every caller
@@ -69,12 +63,6 @@ class Details {
 		}),
 	});
 
-	/**
-	 * Fetches one anime, marked finished once its final episode has aired: AniList's editors
-	 * often do that a day late.
-	 * @throws {UnknownAnimeError} for unknown and adult anime.
-	 * @throws {UpstreamUnavailableError} when AniList cannot be reached.
-	 */
 	async fetch(anilistId: number): Promise<AnimeDetailsFragment> {
 		/** Japan Standard Time, which AniList's dates are in, is UTC+9. */
 		const japanOffsetMs = 9 * hour;
@@ -94,6 +82,7 @@ class Details {
 			return media;
 		}
 
+		// AniList's editors often mark an anime finished a day late.
 		const latest = await fetchLatestAiring(media.id);
 
 		if (!latest || latest.episode < media.episodes) {
@@ -121,10 +110,6 @@ class Details {
 
 const details = new Details();
 
-/**
- * Whether the airing scheduler needs to follow an anime: it is still airing,
- * or finished so recently that providers may not carry every episode yet.
- */
 export const mayGainEpisodes = (
 	media: Pick<AnimeDetailsFragment, "status" | "endDate">,
 	now: Date,
@@ -164,14 +149,6 @@ export const mayGainEpisodes = (
 };
 
 export const catalog = {
-	/**
-	 * Loads an anime from the database, or from AniList the first time. The airing scheduler
-	 * keeps it current.
-	 * @throws {UnknownAnimeError} when the ID is unknown to AniList, or belongs to adult media,
-	 * which the catalog never serves.
-	 * @throws {UpstreamUnavailableError} when the anime is not stored yet and AniList cannot be
-	 * reached.
-	 */
 	async anime(anilistId: number): Promise<Anime> {
 		const [stored] = await db
 			.select({
@@ -203,13 +180,6 @@ export const catalog = {
 		return toDetails(media);
 	},
 
-	/**
-	 * Cards for the anime among `ids` that the catalog has stored, by AniList ID.
-	 * Anime that are not stored are left out; nothing is fetched.
-	 *
-	 * The airing scheduler keeps stored anime current, so these are fresher
-	 * than stored AniList responses for anime that are still airing.
-	 */
 	async cards(ids: readonly number[]): Promise<Map<number, AnimeCard>> {
 		if (ids.length === 0) {
 			return new Map();
@@ -225,11 +195,6 @@ export const catalog = {
 		return new Map(rows.map((row) => [row.media.id, toCard(row.media)]));
 	},
 
-	/**
-	 * Only the scheduler may call this.
-	 * @throws {UnknownAnimeError} when AniList no longer serves the anime.
-	 * @throws {UpstreamUnavailableError} when AniList cannot be reached.
-	 */
 	async refresh(anilistId: number): Promise<Anime> {
 		const media = await details.fetch(anilistId);
 
@@ -255,11 +220,6 @@ export const catalog = {
 		return toDetails(media);
 	},
 
-	/**
-	 * Fetches again the stored anime that predate the fields the details fragment now asks for.
-	 * One AniList no longer serves keeps its copy, so it isn't asked for again.
-	 * @throws {UpstreamUnavailableError} when AniList cannot be reached.
-	 */
 	async refreshStale() {
 		/**
 		 * How many stale anime {@link catalog.refreshStale} fetches in one run: five
@@ -288,6 +248,7 @@ export const catalog = {
 			}),
 		);
 
+		// With empty fields stored, an anime AniList no longer serves isn't asked for again.
 		if (gone.length > 0) {
 			await db
 				.update(animeTable)

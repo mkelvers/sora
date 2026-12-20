@@ -2,7 +2,6 @@ import { day, hour, minute } from "@sora/shared";
 
 import type { AiringState } from "./airing-plan";
 
-/** When an anime is next due a check, apart from any missing release. */
 export class AiringSchedule {
 	/** How often to check on premiere day when AniList has a date but no time. */
 	static readonly #premiereIntervalMs = 20 * minute;
@@ -24,7 +23,6 @@ export class AiringSchedule {
 		this.#now = now;
 	}
 
-	/** The next check that does not depend on a missing release. */
 	get next(): Date {
 		const state = this.#state;
 		const now = this.#now;
@@ -57,10 +55,6 @@ export class AiringSchedule {
 		return new Date(now.getTime() + intervalMs);
 	}
 
-	/**
-	 * The span of the premiere day in Japan, for an anime that has not
-	 * premiered and has a `YYYY-MM-DD` start date; `null` otherwise.
-	 */
 	get #premiereDay() {
 		const { startDate, status } = this.#state;
 

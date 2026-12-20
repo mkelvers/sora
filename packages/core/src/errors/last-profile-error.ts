@@ -1,6 +1,5 @@
 import { CoreError } from "./core-error";
 
-/** An account must keep at least one profile, so its last one cannot be deleted. */
 export class LastProfileError extends CoreError {
 	readonly profileId: string;
 

@@ -191,7 +191,6 @@ const changeLogMs = 14 * day;
  */
 export const editsWindowMs = changeLogMs - 2 * day;
 
-/** Searches TMDB TV shows by title. Returns the first page, best matches first. */
 export const searchShows = async (query: string): Promise<TmdbShowResult[]> => {
 	const result = await tmdb(
 		"/search/tv",
@@ -209,10 +208,6 @@ export const searchShows = async (query: string): Promise<TmdbShowResult[]> => {
 	return result?.results ?? [];
 };
 
-/**
- * Every arrangement is checked, since useful anime parts are filed under many types.
- * Group order never replaces the canonical numbers.
- */
 export const getEpisodeGroups = async (
 	showId: number,
 	request: typeof tmdb = tmdb,
@@ -254,7 +249,6 @@ export const getEpisodeGroups = async (
 	});
 };
 
-/** Searches TMDB movies by title. Returns the first page, best matches first. */
 export const searchMovies = async (query: string): Promise<TmdbMovieResult[]> => {
 	const result = await tmdb(
 		"/search/movie",
@@ -272,12 +266,6 @@ export const searchMovies = async (query: string): Promise<TmdbMovieResult[]> =>
 	return result?.results ?? [];
 };
 
-/**
- * TMDB serves an episode hours stale, but its change log only ten minutes, so missing details
- * come from there.
- * The range must end after today for today's edits to be in it. A log that fails leaves the
- * episode as it is.
- */
 export const withEdits = async (
 	episode: TmdbEpisode,
 	options: {
@@ -308,6 +296,7 @@ export const withEdits = async (
 
 	const from = Date.parse(`${releaseDate}T00:00:00Z`) - day;
 
+	// TMDB serves an episode hours stale, but its change log only ten minutes.
 	const { data, error } = await attempt(
 		tmdb(
 			`/tv/episode/${episode.id}/changes`,
@@ -341,13 +330,6 @@ export const withEdits = async (
 	};
 };
 
-/**
- * `append_to_response` makes a show under 20 seasons one request. TMDB omits seasons that don't
- * exist, so 0–19 are asked for blind.
- * TMDB caches a season apart from its show, so a new season can lack episodes the show counts.
- * Those are loaded one by one.
- * `null` when TMDB doesn't know the ID.
- */
 export const getShow = async (
 	showId: number,
 	options: {
@@ -376,6 +358,7 @@ export const getShow = async (
 			appended[`season/${season}`] = SeasonSchema.nullish();
 		}
 
+		// TMDB leaves out seasons that don't exist, so they can be asked for blind.
 		const page = await tmdb(
 			`/tv/${showId}`,
 			{
@@ -482,11 +465,6 @@ export const getShow = async (
 	};
 };
 
-/**
- * Loads a TMDB movie's details.
- *
- * @returns The movie, or `null` when TMDB does not know the ID.
- */
 export const getMovie = (movieId: number): Promise<TmdbMovie | null> =>
 	tmdb(
 		`/movie/${movieId}`,
@@ -499,12 +477,6 @@ export const getMovie = (movieId: number): Promise<TmdbMovie | null> =>
 		},
 	);
 
-/**
- * Loads the films of a TMDB collection, such as a franchise's film series.
- *
- * @returns The collection's films in TMDB's order, or `[]` when TMDB does
- *   not know the ID.
- */
 export const getCollectionParts = async (collectionId: number): Promise<TmdbMovieResult[]> => {
 	const CollectionSchema = z.object({
 		parts: z.array(
@@ -532,10 +504,6 @@ export const getCollectionParts = async (collectionId: number): Promise<TmdbMovi
 	return collection?.parts ?? [];
 };
 
-/**
- * English first, then logos without a language. Others are never used: a Japanese logo on an
- * English page reads as a mistake.
- */
 export const getLogoPath = async (
 	mediaType: "tv" | "movie",
 	id: number,
@@ -561,6 +529,7 @@ export const getLogoPath = async (
 		},
 	);
 
+	// A Japanese logo on an English page reads as a mistake.
 	const logos = (images?.logos ?? [])
 		.filter((logo) => logo.iso_639_1 === "en" || !logo.iso_639_1)
 		.toSorted(
@@ -572,7 +541,6 @@ export const getLogoPath = async (
 	return logos[0]?.file_path ?? null;
 };
 
-/** An `/images` resource of a show, film, or season. */
 class Images {
 	readonly #path: TmdbPath;
 	readonly #maxAgeMs: number;
@@ -582,11 +550,6 @@ class Images {
 		this.#maxAgeMs = maxAgeMs;
 	}
 
-	/**
-	 * With `maxAgeMs: 0` this gets past TMDB's cache, which ignores unknown parameters but not a
-	 * language list it hasn't seen.
-	 * An image in a language the title had none in yet is still missed until that cache expires.
-	 */
 	async load(): Promise<TmdbImages | null> {
 		const path = this.#path;
 		const maxAgeMs = this.#maxAgeMs;
@@ -619,6 +582,7 @@ class Images {
 			(_, index) => languages.slice(index * perRequest, (index + 1) * perRequest),
 		);
 
+		// TMDB's cache ignores unknown parameters, but not a language list it hasn't seen.
 		const answers = await Promise.all(
 			batches.map((batch) =>
 				tmdb(
@@ -648,10 +612,6 @@ class Images {
 	}
 }
 
-/**
- * Leaving out `include_image_language` returns every language. `null` when TMDB doesn't know the
- * ID.
- */
 export const getImages = (
 	mediaType: "tv" | "movie",
 	id: number,
@@ -662,13 +622,6 @@ export const getImages = (
 ): Promise<TmdbImages | null> =>
 	new Images(`/${mediaType}/${id}/images`, options.maxAgeMs ?? day).load();
 
-/**
- * Loads every still TMDB lists for an episode, in every language, and
- * always from TMDB: the answer is a choice made once and stored (see
- * `stills.choose`), not one read again.
- *
- * @returns The stills; empty when TMDB does not know the episode.
- */
 export const getEpisodeStills = async (
 	showId: number,
 	seasonNumber: number,
@@ -691,10 +644,6 @@ export const getEpisodeStills = async (
 	return listed?.stills ?? [];
 };
 
-/**
- * Loads a show season's posters, in every language. Empty when TMDB does not
- * know the season. With `maxAgeMs: 0`, TMDB's own cache is bypassed too.
- */
 export const getSeasonPosters = async (
 	showId: number,
 	seasonNumber: number,
@@ -711,11 +660,6 @@ export const getSeasonPosters = async (
 	return images?.posters ?? [];
 };
 
-/**
- * Builds a TMDB image URL.
- *
- * @param size - A TMDB size bucket such as `w780` or `original`.
- */
 export const imageUrl = (
 	path: string | null,
 	size: "w300" | "w500" | "w780" | "w1280" | "original",

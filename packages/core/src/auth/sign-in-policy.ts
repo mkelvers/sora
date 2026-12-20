@@ -20,10 +20,6 @@ const soraEmailSuffix = "@sora.invalid";
 
 const attempts = new Attempts();
 
-/**
- * Five attempts a minute per address, sixty per account. Each API replica counts for itself and
- * resets on restart.
- */
 export const limitSignIn = createAuthMiddleware(async (endpoint) => {
 	const byUsername = endpoint.path === "/sign-in/username";
 

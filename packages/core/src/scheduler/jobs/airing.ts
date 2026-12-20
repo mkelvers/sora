@@ -18,11 +18,6 @@ import { planNextCheck } from "./airing-plan";
 import type { AiringState } from "./airing-plan";
 import { Tracked } from "./tracked";
 
-/**
- * Queues a new layout only when something changed, since each one costs AniList requests every
- * other job waits on.
- * The final run schedules nothing.
- */
 export const track: Task = async (rawPayload, helpers) => {
 	const payload = parseInput(
 		z.object({
@@ -59,6 +54,7 @@ export const track: Task = async (rawPayload, helpers) => {
 		onAniKoto.latest !== releasedBefore ||
 		JSON.stringify(tracked.layout) !== JSON.stringify(new Tracked(before.data).layout);
 
+	// Each layout costs AniList requests that every other job waits on.
 	if (isChanged) {
 		await scheduleRefresh(anime.data.id);
 	}
@@ -121,13 +117,6 @@ export const track: Task = async (rawPayload, helpers) => {
 /** The graphile-worker task that restarts tracking for airing anime that lost their check. */
 export const reviveChecksTask = "revive-airing-checks";
 
-/**
- * Restarts tracking for every stored anime that is not finished but has no
- * live check, such as one whose check failed on every retry during a long
- * AniList outage.
- *
- * Runs periodically as a safety net; normally each check schedules the next.
- */
 export const reviveChecks: Task = async (_payload, helpers) => {
 	const revived = await db.execute(sql`
     select graphile_worker.add_job(

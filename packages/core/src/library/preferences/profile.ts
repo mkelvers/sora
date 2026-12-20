@@ -1,7 +1,6 @@
 import type { profilePreference } from "../../database/schema/library";
 import type { ProfilePreferences } from "../../models/library";
 
-/** A profile's stored display and notification preferences. */
 export class StoredProfile {
 	readonly #row: typeof profilePreference.$inferSelect;
 

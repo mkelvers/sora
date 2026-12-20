@@ -1,7 +1,6 @@
 import { attempt } from "@sora/shared";
 import { on } from "svelte/events";
 
-/** Centers the mobile crop on the most contrast in the upper part, above the hero's logo and fade. */
 export const mobileBackdrop = (image: HTMLImageElement) => {
 	const mobile = matchMedia("(width < 40rem)");
 	let focus = 0.5;

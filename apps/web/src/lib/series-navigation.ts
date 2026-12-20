@@ -22,7 +22,6 @@ export const storyContinuation = (
 	return parts.find((part) => part.series_id === current.next_series_id && part.episode_count > 0);
 };
 
-/** Crosses into a sequel only from the last listed episode, never across a gap or into an extra. */
 export const nextEpisodeAddress = (
 	series: StorySeries,
 	episode: number,

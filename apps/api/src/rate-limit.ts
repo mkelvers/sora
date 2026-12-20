@@ -12,7 +12,6 @@ interface RateLimitOptions {
 	key?: (c: Context<V1Env>) => string | Promise<string>;
 }
 
-/** Counts per limiter and per API instance, in fixed windows. Without a `key`, use it after `signedIn`. */
 export const rateLimit = ({ limit, windowMs, key }: RateLimitOptions) => {
 	/** The most counters one limiter keeps before it sweeps the expired ones. */
 	const sweepAbove = 10_000;

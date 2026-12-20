@@ -14,10 +14,6 @@ export const matchingVersion = 2;
 /** A stored AniList-to-TMDB mapping; `tmdbId` is `null` when no match was found. */
 export type TmdbMapping = typeof tmdbMapping.$inferSelect;
 
-/**
- * The episode links of a TV mapping, validated because they come from a
- * JSON column. A malformed value reads as no links.
- */
 export const mappedEpisodes = (mapping: TmdbMapping): EpisodeLink[] => {
 	const EpisodeLinksSchema = z.array(
 		z.object({
@@ -37,10 +33,6 @@ export const mappedEpisodes = (mapping: TmdbMapping): EpisodeLink[] => {
 };
 
 export const mappings = {
-	/**
-	 * Marks an entry's stored mapping to be matched again on its next layout,
-	 * as when TMDB may have started to list an entry it did not match.
-	 */
 	async expire(anilistId: number) {
 		await db
 			.update(tmdbMapping)
@@ -50,13 +42,6 @@ export const mappings = {
 			.where(eq(tmdbMapping.anilistId, anilistId));
 	},
 
-	/**
-	 * Marks the stored mappings of `anilistIds` to be matched again, as when
-	 * their TMDB hints changed. A mapping already at one of its entry's hinted
-	 * titles is kept, since a hint cannot move it elsewhere.
-	 *
-	 * @returns The entries whose mappings were marked.
-	 */
 	async expireAgainstHints(anilistIds: readonly number[]): Promise<number[]> {
 		if (anilistIds.length === 0) {
 			return [];
@@ -87,10 +72,6 @@ export const mappings = {
 		return expired.map((row) => row.anilistId);
 	},
 
-	/**
-	 * Marks outdated mappings to be matched again and returns their entries. Each keeps its
-	 * episodes until then.
-	 */
 	async expireOutdated(limit: number): Promise<number[]> {
 		const expiredAt = new Date(0);
 

@@ -23,12 +23,6 @@ const unsettled = {
 	opening: null,
 };
 
-/**
- * Looks for AnimeThemes' songs in each video that is due (see `isDue`) and stores only the
- * spans.
- * An unreadable video is stored as looked for no songs, so it waits two weeks instead of being
- * read daily.
- */
 export const detectSegments: Task = async (payload, helpers) => {
 	const { ahead, ...request } = parseInput(
 		z.object({

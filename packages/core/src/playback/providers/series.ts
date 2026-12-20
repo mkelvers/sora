@@ -4,7 +4,6 @@ import { z } from "zod";
 import type { AnimeFormat } from "../../catalog/models/anime";
 import type { AgeRating, anikotoSeries } from "../../database/schema/playback";
 
-/** One series of AniKoto's catalogue, as its listing and its series endpoint send it. */
 export class Series {
 	/** MyAnimeList's age ratings, which AniKoto copies; see `anikotoSeries.rating`. */
 	static readonly #ratings: readonly AgeRating[] = ["G", "PG", "PG-13", "R", "R+", "Rx"];
@@ -69,7 +68,6 @@ export class Series {
 		this.#item = item;
 	}
 
-	/** The series as the mirror stores it, or `null` when it is malformed. */
 	get row(): typeof anikotoSeries.$inferInsert | null {
 		const parsed = Series.#Schema.safeParse(this.#item);
 

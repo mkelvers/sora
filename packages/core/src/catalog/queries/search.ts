@@ -10,11 +10,6 @@ import { catalogName, Sync } from "./sync";
 import { disambiguator, normalize } from "./titles";
 import { Word } from "./word";
 
-/**
- * A full sync takes about 400 requests. AniList serves at most 5000 entries per filter, so it
- * reads the catalogue in overlapping popularity windows.
- * @throws {UpstreamUnavailableError} when AniList fails.
- */
 export const syncAnime = async (options: { full: boolean }) => {
 	/**
 	 * An incremental sync re-reads entries changed this long before the newest
@@ -45,15 +40,9 @@ export const syncAnime = async (options: { full: boolean }) => {
 	return await sync.window(undefined);
 };
 
-/** Whether the search index is complete; once it is, it is only ever brought up to date, never emptied. */
 class SearchIndex {
 	#complete = false;
 
-	/**
-	 * Whether the search index holds the whole catalogue, which it does once a
-	 * full sync has finished. Until then, searches go to AniList: a partly
-	 * filled index would miss titles.
-	 */
 	async complete() {
 		if (this.#complete) {
 			return true;
@@ -79,11 +68,9 @@ export type SearchCandidate = Pick<
 	"anilistId" | "english" | "romaji" | "native" | "synonyms" | "popularity"
 >;
 
-/**
- * Matches a query too short for trigrams as a whole word. Scoring by similarity would score
- * every entry on every keystroke.
- */
 export const shortQueryPattern = (query: string) => {
+	// Too short for trigrams, so whole words are matched. Similarity would score every entry
+	// per keystroke.
 	const spellings = [
 		query,
 		...Array.from(
@@ -97,7 +84,6 @@ export const shortQueryPattern = (query: string) => {
 	return `(^| )(${spellings.join("|")})( |$)`;
 };
 
-/** How well one normalized title matches a normalized query, from 0 to 1. */
 export const titleScore = (query: string, title: string) => {
 	if (title.length === 0) {
 		return 0;
@@ -159,7 +145,6 @@ export const titleScore = (query: string, title: string) => {
 	return 0.8 * (total / queryWords.length);
 };
 
-/** How well the best of an entry's titles matches a normalized query, from 0 to 1. */
 export const textScore = (query: string, candidate: SearchCandidate) => {
 	const titles = [
 		...[candidate.english, candidate.romaji, candidate.native].map((title) => ({
@@ -188,22 +173,10 @@ export const textScore = (query: string, candidate: SearchCandidate) => {
 	);
 };
 
-/**
- * Weighs a match by popularity, from 0.4 for an entry nobody lists to 1 for
- * one with about 1.6 million AniList users, the most any has, on a
- * logarithmic scale. It spans more than the gaps between kinds of title
- * match, so a show three times as popular wins over a slightly closer title:
- * "evangelion" finds Neon Genesis Evangelion before the Rebuild films.
- */
 export const popularityWeight = (popularity: number) =>
+	// Spans more than the gaps between kinds of title match, so a far more popular show wins.
 	0.4 + 0.6 * Math.min(1, Math.log10(Math.max(0, popularity) + 1) / 6.2);
 
-/**
- * Ranks by title match, then popularity, so a famous show isn't buried under an obscure closer
- * match.
- * Synonyms count less because AniList lists loose ones: "Demon Slayer" is a synonym of the film
- * Onigiri.
- */
 export const rankCandidates = <TCandidate extends SearchCandidate>(
 	query: string,
 	candidates: readonly TCandidate[],
@@ -222,10 +195,6 @@ export const rankCandidates = <TCandidate extends SearchCandidate>(
 		.map(({ candidate }) => candidate);
 };
 
-/**
- * Never returns adult entries or short TV series, and returns music videos only when `format`
- * asks.
- */
 export const findAnime = async (
 	query: string,
 	filters: Omit<BrowseQuery, "search" | "page" | "perPage"> = {},
@@ -306,12 +275,6 @@ export const findAnime = async (
 	return rankCandidates(query, matches);
 };
 
-/**
- * Lists the first `limit` AniList entries of the index, ordered by `sort`
- * (trending when omitted) and filtered like {@link findAnime}, and by
- * `where` when given. Reads only the database, so browsing never waits on
- * AniList or its rate limit.
- */
 export const browseIndex = async (
 	filters: Omit<BrowseQuery, "search" | "page" | "perPage">,
 	limit: number,

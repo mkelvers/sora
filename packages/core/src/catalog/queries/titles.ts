@@ -6,11 +6,6 @@
  */
 export const disambiguator = /\s*\((?:\d{4}|TV|OVA|ONA|Movie)\)\s*$/iu;
 
-/**
- * A title or query reduced for comparison: lowercase letters and digits, with
- * accents, punctuation, and spacing removed or collapsed, so "Re:ZERO",
- * "re zero", and "Re Zero" compare equal.
- */
 export const normalize = (title: string) =>
 	title
 		.normalize("NFKD")
@@ -20,12 +15,6 @@ export const normalize = (title: string) =>
 		.replaceAll(/[^\p{L}\p{N}]+/gu, " ")
 		.trim();
 
-/**
- * The text the index matches queries against: every title in
- * {@link normalize}'s form, followed by the initials of each title of
- * two or more words, both with and without a {@link disambiguator}, which
- * `textScore` ignores: "ONE PIECE (Movie)" is found by `op` too.
- */
 export const searchText = (titles: readonly (string | null)[]) => {
 	const normalized = [
 		...new Set(

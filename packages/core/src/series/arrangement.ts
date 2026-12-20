@@ -3,7 +3,6 @@ import { defined } from "@sora/shared";
 import type { TmdbEpisode, TmdbEpisodeGroup } from "../tmdb/resources";
 import { TitleText } from "./title-text";
 
-/** One of a TMDB show's episode group arrangements, such as its arcs or release parts. */
 export class Arrangement {
 	readonly #groups: readonly TmdbEpisodeGroup[];
 
@@ -11,10 +10,6 @@ export class Arrangement {
 		this.#groups = groups;
 	}
 
-	/**
-	 * The episodes of the group at `index`, with those of the numbered parts
-	 * after it that carry on from it, while fewer than `wanted` are taken.
-	 */
 	combined(index: number, wanted: number): TmdbEpisode[] {
 		const group = defined(this.#groups[index]);
 		const episodes = [...group.episodes];

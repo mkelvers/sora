@@ -12,10 +12,6 @@ import { schedulePoll } from "../queue";
 /** The graphile-worker task that schedules looks on AniKoto for the day's dubs. */
 export const syncScheduleTask = "sync-dub-schedule";
 
-/**
- * Queues a look on AniKoto for each dub AnimeSchedule expects within {@link scheduleAheadMs}.
- * AniList has no dub schedule.
- */
 export const syncSchedule: Task = async (_payload, helpers) => {
 	/**
 	 * How long after AnimeSchedule's time a dub is first looked for on

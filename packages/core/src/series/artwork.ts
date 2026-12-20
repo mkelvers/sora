@@ -25,7 +25,6 @@ export interface SeriesImageQuery {
 	sort?: "votes" | "quality";
 }
 
-/** A choice of a series' artwork, for the TMDB title with `key`. */
 class Choice {
 	readonly #key: string;
 	readonly #changes: ArtworkChanges;
@@ -35,10 +34,6 @@ class Choice {
 		this.#changes = changes;
 	}
 
-	/**
-	 * The stored override of the image of `type`: the chosen URL at the TMDB size it
-	 * is saved in, {@link noArtwork} for `false`, or `undefined` when it is left as it is.
-	 */
 	override(type: ImageType) {
 		/** The TMDB size an image is saved in once chosen: the largest one it is shown at. */
 		const savedSizes = {
@@ -62,10 +57,6 @@ class Choice {
 		return change?.replace("/original/", `/${savedSizes[type]}/`);
 	}
 
-	/**
-	 * Checks that an upscaled backdrop in the changes is one of the title's,
-	 * ready, and that no poster or logo is one.
-	 */
 	async requireOwnUpscales() {
 		const changes = this.#changes;
 
@@ -106,11 +97,6 @@ class Choice {
 }
 
 export const artwork = {
-	/**
-	 * The first listing for a title fetches from TMDB; later ones read what was stored.
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 * @throws {UpstreamUnavailableError} when TMDB fails on the first listing.
-	 */
 	async images(id: string, query: SeriesImageQuery = {}): Promise<SeriesImage[]> {
 		const { fetched, images } = await TitleImages.of(id);
 
@@ -121,22 +107,12 @@ export const artwork = {
 		return await images.listed(await images.store(day), query);
 	},
 
-	/**
-	 * Bypasses TMDB's own cache. The stored images are kept when TMDB fails.
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 * @throws {UpstreamUnavailableError} when TMDB fails.
-	 */
 	async refreshImages(id: string, query: SeriesImageQuery = {}): Promise<SeriesImage[]> {
 		const { images } = await TitleImages.of(id);
 
 		return await images.listed(await images.store(0), query);
 	},
 
-	/**
-	 * Chooses artwork for everyone. The poster is the series' own; the backdrop and logo apply
-	 * to every series of the TMDB title.
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async set(id: string, changes: ArtworkChanges): Promise<Series> {
 		const [row] = await db
 			.select({

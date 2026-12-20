@@ -12,7 +12,6 @@ interface Signal {
 	weight: number;
 }
 
-/** What the profile's watchlist, playback and ratings say about what it likes. */
 export class Taste {
 	/** How much a title played without being listed says about taste. */
 	static readonly #played = 1;
@@ -69,7 +68,6 @@ export class Taste {
 		this.weights = weights;
 	}
 
-	/** Genres the profile likes, the ones covering most of its viewing first. */
 	get genres(): string[] {
 		return [...this.weights.entries()]
 			.filter(([, weight]) => weight > 0)
@@ -77,7 +75,6 @@ export class Taste {
 			.map(([name]) => name);
 	}
 
-	/** What the profile's watchlist, playback and ratings say about what it likes. */
 	static async of(userId: string): Promise<Taste> {
 		const [played, states, rated] = await Promise.all([
 			db
