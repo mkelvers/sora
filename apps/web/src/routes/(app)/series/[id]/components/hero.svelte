@@ -12,6 +12,7 @@
 	import type { FranchisePart, Series, SeriesProgress } from "@sora/sdk";
 	import { BookmarkSimpleIcon, DotsThreeVerticalIcon, PlayIcon, TrophyIcon } from "phosphor-svelte";
 
+	import ListPicker from "./list-picker.svelte";
 	import RatingMenu from "./rating-menu.svelte";
 	import WatchlistMenu from "./watchlist-menu.svelte";
 
@@ -343,6 +344,7 @@
 					<span class="truncate">{listed ? "Remove from Watchlist" : "Add to Watchlist"}</span>
 				</Button>
 			{/if}
+			<ListPicker {series} />
 		</div>
 	</div>
 </header>

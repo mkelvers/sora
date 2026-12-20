@@ -1,0 +1,11 @@
+DELETE FROM "episode_progress" WHERE NOT EXISTS (SELECT 1 FROM "profile" WHERE "profile"."id" = "episode_progress"."user_id");--> statement-breakpoint
+DELETE FROM "featured_pick" WHERE NOT EXISTS (SELECT 1 FROM "profile" WHERE "profile"."id" = "featured_pick"."user_id");--> statement-breakpoint
+DELETE FROM "import_connection" WHERE NOT EXISTS (SELECT 1 FROM "profile" WHERE "profile"."id" = "import_connection"."user_id");--> statement-breakpoint
+DELETE FROM "import_record" WHERE NOT EXISTS (SELECT 1 FROM "profile" WHERE "profile"."id" = "import_record"."user_id");--> statement-breakpoint
+DELETE FROM "list" WHERE NOT EXISTS (SELECT 1 FROM "profile" WHERE "profile"."id" = "list"."user_id");--> statement-breakpoint
+DELETE FROM "notification_dismissal" WHERE NOT EXISTS (SELECT 1 FROM "profile" WHERE "profile"."id" = "notification_dismissal"."user_id");--> statement-breakpoint
+DELETE FROM "notification_read" WHERE NOT EXISTS (SELECT 1 FROM "profile" WHERE "profile"."id" = "notification_read"."user_id");--> statement-breakpoint
+DELETE FROM "playback_preference" WHERE NOT EXISTS (SELECT 1 FROM "profile" WHERE "profile"."id" = "playback_preference"."user_id");--> statement-breakpoint
+DELETE FROM "profile_preference" WHERE NOT EXISTS (SELECT 1 FROM "profile" WHERE "profile"."id" = "profile_preference"."user_id");--> statement-breakpoint
+DELETE FROM "series_rating" WHERE NOT EXISTS (SELECT 1 FROM "profile" WHERE "profile"."id" = "series_rating"."user_id");--> statement-breakpoint
+DELETE FROM "series_state" WHERE NOT EXISTS (SELECT 1 FROM "profile" WHERE "profile"."id" = "series_state"."user_id");

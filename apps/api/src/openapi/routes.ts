@@ -1,4 +1,5 @@
 import { contract as devices } from "../resources/devices/contract";
+import { contract as lists } from "../resources/lists/contract";
 import { contract as notifications } from "../resources/notifications/contract";
 import { contract as nowWatching } from "../resources/now-watching/contract";
 import { contract as playback } from "../resources/playback/contract";
@@ -17,6 +18,7 @@ export const route = {
 	...transfer,
 	...progress,
 	...watchlist,
+	...lists,
 	...notifications,
 	...nowWatching,
 };

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 import { eq } from "drizzle-orm";
 
+import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
 import { anime } from "../../database/schema/catalog";
 import { seriesState } from "../../database/schema/library";
@@ -17,6 +18,7 @@ describe("saved short titles", () => {
 	const updatedAt = new Date("2026-09-15T07:34:26.706Z");
 
 	beforeAll(async () => {
+		await addProfiles(profile);
 		await db.insert(anime).values({
 			anilistId,
 			media: {

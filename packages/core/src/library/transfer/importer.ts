@@ -1,17 +1,25 @@
 import { sequence } from "@sora/shared";
 import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import { db } from "../../database/client";
 import {
 	episodeProgress,
 	importConnection,
 	importRecord,
+	list,
 	seriesState,
 	seriesRating,
 } from "../../database/schema/library";
 import { titleEpisode } from "../../database/schema/series";
+import { ids } from "../../ids";
 import type { WatchlistStatus } from "../../models/library";
-import type { ImportConnection, LibraryExport, LibraryImportReport } from "../../models/transfer";
+import type {
+	ImportConnection,
+	ImportDocument,
+	LibraryExport,
+	LibraryImportReport,
+} from "../../models/transfer";
 import { scheduleSeriesStore } from "../../scheduler/queue";
 import { releaseTime } from "../../series/episodes";
 import { store } from "../../series/store";
@@ -34,7 +42,11 @@ export interface Addition {
 	/** Episodes from the first to watch through; `null` for every episode released. */
 	through: number | null | undefined;
 	/** Episodes exactly as a file recorded them. */
-	played: LibraryExport["history"];
+	played: LibraryExport["titles"][number]["episodes"];
+	/** The names of the lists it is in. */
+	lists: string[];
+	/** When the rewatch it is in the middle of began; `null` without one. */
+	rewatchStartedAt: Date | null;
 }
 
 export class Importer {
@@ -49,7 +61,50 @@ export class Importer {
 		this.#now = now;
 	}
 
-	static file(file: LibraryExport): Addition[] {
+	static file(file: ImportDocument) {
+		if (file.version !== 3) {
+			return {
+				additions: Importer.#legacy(file),
+				lists: [],
+			};
+		}
+
+		const additions = file.titles.map((title) => {
+			const addedAt = new Date(title.added_at ?? file.exported_at);
+
+			const addition: Addition = {
+				addedAt,
+				anilistId: title.anilist_id,
+				changedAt: new Date(title.status_changed_at ?? addedAt),
+				lists: title.lists,
+				played: title.episodes,
+				rewatchStartedAt: null,
+				status: title.status,
+				through: undefined,
+				title: title.title,
+			};
+
+			if (title.rewatch_started_at) {
+				addition.rewatchStartedAt = new Date(title.rewatch_started_at);
+			}
+
+			if (title.my_rating_out_of_5) {
+				addition.rating = {
+					at: new Date(title.rated_at ?? file.exported_at),
+					value: title.my_rating_out_of_5,
+				};
+			}
+
+			return addition;
+		});
+
+		return {
+			additions,
+			lists: [...file.lists, ...file.titles.flatMap((title) => title.lists)],
+		};
+	}
+
+	static #legacy(file: Exclude<ImportDocument, LibraryExport>): Addition[] {
 		const additions = new Map<number, Addition>();
 
 		const of = (anilistId: number, title: string | null) => {
@@ -63,7 +118,9 @@ export class Importer {
 				addedAt: new Date(),
 				anilistId,
 				changedAt: new Date(),
+				lists: [],
 				played: [],
+				rewatchStartedAt: null,
 				status: null,
 				through: undefined,
 				title,
@@ -82,7 +139,22 @@ export class Importer {
 		}
 
 		for (const row of file.history) {
-			of(row.anilist_id, null).played.push(row);
+			const addition = of(row.anilist_id, null);
+			addition.played.push({
+				episode: row.episode,
+				finished: row.finished,
+				last_watched_at: row.watched_at,
+				length_seconds: row.duration_seconds,
+				rewatch: row.rewatch,
+				stopped_at_seconds: row.position_seconds,
+			});
+
+			if (row.rewatch) {
+				// These files never said when a rewatch began; its first episode is the closest they have.
+				const watchedAt = new Date(row.watched_at);
+				const startedAt = addition.rewatchStartedAt ?? watchedAt;
+				addition.rewatchStartedAt = new Date(Math.min(startedAt.getTime(), watchedAt.getTime()));
+			}
 		}
 
 		if (file.version === 2) {
@@ -99,7 +171,10 @@ export class Importer {
 		return [...additions.values()];
 	}
 
-	async add(additions: readonly Addition[]): Promise<LibraryImportReport> {
+	async add(
+		additions: readonly Addition[],
+		lists: readonly string[] = [],
+	): Promise<LibraryImportReport> {
 		const userId = this.#userId;
 		const now = this.#now;
 
@@ -129,6 +204,10 @@ export class Importer {
 			rating: number;
 			rated_at: string;
 		}[] = [];
+
+		const addedRewatches: string[] = [];
+		const addedLists: string[] = [];
+		const addedListTitles: [string, string][] = [];
 
 		let importId: string | null = null;
 		await db.transaction(async (tx) => {
@@ -168,17 +247,59 @@ export class Importer {
 				addedSeriesIds.push(...written.map((row) => row.seriesId));
 			});
 
+			const played = await tx
+				.selectDistinct({
+					seriesId: episodeProgress.seriesId,
+				})
+				.from(episodeProgress)
+				.where(eq(episodeProgress.userId, userId));
+
+			const playedIds = new Set(played.map((row) => row.seriesId));
+
+			// A rewatch hides the first viewing's progress, so one is never put over the profile's own.
+			const rewatches = present.filter(
+				(addition) => addition.rewatchStartedAt && !playedIds.has(addition.seriesId),
+			);
+
+			await sequence.all(new Batches(rewatches).all, async (batch) => {
+				const written = await tx
+					.insert(seriesState)
+					.values(
+						batch.map((addition) => ({
+							rewatchStartedAt: addition.rewatchStartedAt,
+							seriesId: addition.seriesId,
+							userId,
+						})),
+					)
+					.onConflictDoUpdate({
+						set: {
+							rewatchStartedAt: sql`excluded.rewatch_started_at`,
+						},
+						setWhere: isNull(seriesState.rewatchStartedAt),
+						target: [seriesState.userId, seriesState.seriesId],
+					})
+					.returning({
+						seriesId: seriesState.seriesId,
+					});
+
+				addedRewatches.push(...written.map((row) => row.seriesId));
+			});
+
+			const rewatching = new Set(addedRewatches);
+
 			const recorded = present.flatMap((addition) =>
-				addition.played.map((row) => ({
-					durationSeconds: row.duration_seconds,
-					episode: row.episode,
-					finished: row.finished,
-					positionSeconds: row.position_seconds,
-					rewatch: row.rewatch,
-					seriesId: addition.seriesId,
-					userId,
-					watchedAt: new Date(row.watched_at),
-				})),
+				addition.played
+					.filter((row) => !row.rewatch || rewatching.has(addition.seriesId))
+					.map((row) => ({
+						durationSeconds: row.length_seconds,
+						episode: row.episode,
+						finished: row.finished,
+						positionSeconds: row.stopped_at_seconds,
+						rewatch: row.rewatch,
+						seriesId: addition.seriesId,
+						userId,
+						watchedAt: new Date(row.last_watched_at),
+					})),
 			);
 
 			const through = present.filter((addition) => addition.through !== undefined);
@@ -293,16 +414,76 @@ export class Importer {
 				);
 			});
 
+			const named = lists.map((name, index) => ({
+				// Lists are shown oldest first, so the file's order has to be in their dates.
+				createdAt: new Date(now.getTime() + index),
+				id: ids.create(),
+				name,
+				userId,
+			}));
+
+			await sequence.all(new Batches(named).all, async (batch) => {
+				const written = await tx.insert(list).values(batch).onConflictDoNothing().returning({
+					id: list.id,
+				});
+
+				addedLists.push(...written.map((row) => row.id));
+			});
+
+			const memberships = present.flatMap((addition) =>
+				addition.lists.map((name) => ({
+					n: name,
+					s: addition.seriesId,
+				})),
+			);
+
+			await sequence.all(new Batches(memberships).all, async (batch) => {
+				const rows = JSON.stringify(batch);
+
+				const written = await tx.execute(sql`
+					insert into list_title (list_id, series_id)
+					select list.id, added.s
+					from jsonb_to_recordset(${rows}::text::jsonb) as added(n text, s text)
+					join list on list.user_id = ${userId} and lower(list.name) = lower(added.n)
+					on conflict do nothing
+					returning list_id, series_id
+				`);
+
+				addedListTitles.push(
+					...z
+						.array(
+							z.object({
+								list_id: z.string(),
+								series_id: z.string(),
+							}),
+						)
+						.parse([...written])
+						.map((row): [string, string] => [row.list_id, row.series_id]),
+				);
+			});
+
 			await tx.delete(importRecord).where(eq(importRecord.userId, userId));
 
-			const hasAdditions = addedSeriesIds.length || addedEpisodes.length || addedRatings.length;
+			const hasAdditions = [
+				addedSeriesIds,
+				addedEpisodes,
+				addedRatings,
+				addedRewatches,
+				addedLists,
+				addedListTitles,
+			].some((added) => added.length > 0);
 
 			if (hasAdditions) {
 				importId = crypto.randomUUID();
 				await tx.insert(importRecord).values({
 					episodes: addedEpisodes,
 					id: importId,
+					lists: {
+						created: addedLists,
+						titles: addedListTitles,
+					},
 					ratings: addedRatings,
+					rewatches: addedRewatches,
 					seriesIds: addedSeriesIds,
 					userId,
 				});
@@ -316,6 +497,8 @@ export class Importer {
 		return {
 			episodes_added: addedEpisodes.length,
 			import_id: importId,
+			list_titles_added: addedListTitles.length,
+			lists_added: addedLists.length,
 			not_in_sora: missing.slice(0, Importer.#reported).map((addition) => ({
 				anilist_id: addition.anilistId,
 				title: addition.title,
@@ -368,7 +551,9 @@ export class Importer {
 			addedAt: this.#notAfter(entry.addedAt),
 			anilistId: entry.anilistId,
 			changedAt: this.#notAfter(entry.changedAt ?? entry.addedAt),
+			lists: [],
 			played: [],
+			rewatchStartedAt: null,
 			status: entry.status,
 			through: entry.through,
 			title: entry.title,

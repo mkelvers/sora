@@ -9,6 +9,7 @@ import { onInvalidRequest, sendProblem } from "./errors";
 import type { V1Env } from "./errors";
 import { rateLimit } from "./rate-limit";
 import { handlers as devicesHandlers } from "./resources/devices/handlers";
+import { handlers as listsHandlers } from "./resources/lists/handlers";
 import { handlers as notificationsHandlers } from "./resources/notifications/handlers";
 import { handlers as nowWatchingHandlers } from "./resources/now-watching/handlers";
 import { contract as playback } from "./resources/playback/contract";
@@ -154,6 +155,7 @@ export const v1 = api
 	.route("/", transferHandlers)
 	.route("/", progressHandlers)
 	.route("/", watchlistHandlers)
+	.route("/", listsHandlers)
 	.route("/", notificationsHandlers);
 
 api.doc31("/openapi.json", {

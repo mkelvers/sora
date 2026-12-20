@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 
 import { eq } from "drizzle-orm";
 
+import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
 import { playbackPreference } from "../../database/schema/library";
 import { InvalidInputError } from "../../errors";
@@ -9,6 +10,10 @@ import { preferences } from "./preferences";
 
 describe("playback preferences", () => {
 	const profile = `preferences-test-${crypto.randomUUID()}`;
+
+	beforeAll(async () => {
+		await addProfiles(profile);
+	});
 
 	test("shows medium white outlined subtitles with no box until the profile chooses", async () => {
 		const chosen = await preferences.playback(profile);

@@ -18,7 +18,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 	const name = viewer.profile.name.toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-");
 
-	return Response.json(library, {
+	return new Response(JSON.stringify(library, null, 2), {
 		headers: {
 			"Cache-Control": "no-store",
 			"Content-Disposition": `attachment; filename="sora-library-${name}-${library.exported_at.slice(0, 10)}.json"`,

@@ -1,6 +1,6 @@
 import { attempt, day, hour, minute, sequence } from "@sora/shared";
 import { and, eq, gte, inArray, notExists, sql } from "drizzle-orm";
-import type { Task } from "graphile-worker";
+import type { JobHelpers, Task } from "graphile-worker";
 import { z } from "zod";
 
 import { anilist } from "../../anilist/client";
@@ -10,7 +10,12 @@ import { fuzzyDate } from "../../catalog/models/text";
 import { config } from "../../config";
 import { db } from "../../database/client";
 import { animeSearch, tmdbResponse } from "../../database/schema/catalog";
-import { episodeProgress, seriesRating, seriesState } from "../../database/schema/library";
+import {
+	episodeProgress,
+	listTitle,
+	seriesRating,
+	seriesState,
+} from "../../database/schema/library";
 import { providerEpisodes } from "../../database/schema/playback";
 import { series, titleEpisode, tmdbMapping } from "../../database/schema/series";
 import { UnknownAnimeError, UpstreamUnavailableError } from "../../errors";
@@ -26,7 +31,12 @@ import { Absence } from "./absence";
 import { Behind, storedShowMs } from "./behind";
 import { StoredEpisodes } from "./stored-episodes";
 
-export const storeEntry: Task = async (rawPayload, helpers) => {
+export const storeEntry = async (
+	rawPayload: Parameters<Task>[0],
+	helpers: Pick<JobHelpers, "logger"> & {
+		job: Pick<JobHelpers["job"], "updated_at">;
+	},
+) => {
 	const { anilistId } = parseInput(
 		z.object({
 			anilistId: z.number().int().positive(),
@@ -70,6 +80,7 @@ export const storeEntry: Task = async (rawPayload, helpers) => {
 					),
 					notExists(db.select().from(seriesState).where(eq(seriesState.seriesId, series.id))),
 					notExists(db.select().from(seriesRating).where(eq(seriesRating.seriesId, series.id))),
+					notExists(db.select().from(listTitle).where(eq(listTitle.seriesId, series.id))),
 				),
 			)
 			.returning({
