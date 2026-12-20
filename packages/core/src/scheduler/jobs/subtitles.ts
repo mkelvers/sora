@@ -1,9 +1,8 @@
-import { attempt, second } from "@sora/shared";
+import { attempt, hour, second } from "@sora/shared";
 import type { Task } from "graphile-worker";
 import { z } from "zod";
 
 import { UnknownEpisodeError, UnknownSeriesError } from "../../errors";
-import { heavyWork } from "../../heavy-work";
 import { probeSubtitleLanguages } from "../../playback/streams/resolve";
 import { recordSubtitleLanguages } from "../../playback/streams/subtitle-languages";
 import { backlog } from "../../playback/subtitles/backlog";
@@ -19,13 +18,13 @@ import { isRefining, removeDeadRefinements, requestRefinement } from "../queue";
  * the dub with whisper.cpp, and stores where each line goes; see `hearDub`.
  * Playback uses it from then on. How it went is recorded for the episode, so
  * the backlog moves on (see `backlog.next`); a failure is recorded rather
- * than thrown, and tried again later. A job the scheduler stops, while it
- * waits for the battery or memory, downloads or listens, ends without
- * recording anything, and `backlog.next` picks the episode again. Only a
- * scheduler killed outright leaves a job for graphile-worker to run again.
+ * than thrown, and tried again later. A job that the scheduler stops, or that
+ * takes too long, while it waits for the battery or memory, downloads or
+ * listens, ends without recording anything, and `backlog.next` picks the
+ * episode again. Only a scheduler killed outright leaves a job for
+ * graphile-worker to run again.
  *
- * It waits for the battery and memory before it resolves the streams, so
- * their URLs are fresh when the audio downloads. An episode that is not `played` is left
+ * An episode that is not `played` is left
  * for later, unrecorded, when someone is streaming, before or while its audio
  * downloads.
  */
@@ -44,20 +43,6 @@ export const refineCues = async (
 
 	const episode = `${request.seriesId} ${request.episode}`;
 
-	// Waiting for the battery and memory gives up once the scheduler stops;
-	// the episode stays due, unrecorded.
-	const allowed = await attempt(heavyWork.untilAllowed(abortSignal));
-
-	if (abortSignal.aborted) {
-		logger.info(`Left ${episode} for later: the scheduler stops`);
-
-		return;
-	}
-
-	if (allowed.error) {
-		throw allowed.error;
-	}
-
 	const keepGoing = async () => request.played || !(await backlog.streaming());
 
 	if (!(await keepGoing())) {
@@ -66,18 +51,31 @@ export const refineCues = async (
 		return;
 	}
 
+	// graphile-worker takes a job locked for four hours for abandoned and gives
+	// it to the pool's other worker as well, which leaves none to feed the
+	// backlog. Listening takes minutes, so one this late waits for the battery
+	// or memory.
+	const limit = AbortSignal.timeout(2 * hour);
+	const signal = AbortSignal.any([abortSignal, limit]);
+
 	const startedAt = performance.now();
 
 	const { data: heard, error } = await attempt(
 		hearDub(request, {
 			keepGoing,
-			signal: abortSignal,
+			signal,
 		}),
 	);
 
-	// Stopped by the scheduler, not failed: nothing is recorded, so no backoff.
+	// Stopped, not failed: nothing is recorded, so no backoff.
 	if (error && abortSignal.aborted) {
 		logger.info(`Left ${episode} for later: the scheduler stops`);
+
+		return;
+	}
+
+	if (error && limit.aborted) {
+		logger.info(`Left ${episode} for later: it took over two hours`);
 
 		return;
 	}

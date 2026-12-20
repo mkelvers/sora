@@ -16,12 +16,15 @@ export class FakeEpisode {
 	playlistsReadable = true;
 	/** Whether the dub's audio was downloaded. */
 	downloaded = false;
+	/** What was done for it, in order. */
+	readonly steps: ("resolved" | "waited" | "downloaded")[] = [];
 	/** The signal whisper.cpp was given to give up on hearing the audio. */
 	heardWith: AbortSignal | undefined;
 
 	readonly dependencies: ListeningDependencies = {
 		readAudio: () => {
 			this.downloaded = true;
+			this.steps.push("downloaded");
 
 			return Promise.resolve({
 				downloaded: 1000,
@@ -57,8 +60,10 @@ export class FakeEpisode {
 					],
 				]),
 			),
-		subAndDub: () =>
-			Promise.resolve({
+		subAndDub: () => {
+			this.steps.push("resolved");
+
+			return Promise.resolve({
 				dub: [
 					{
 						format: "hls" as const,
@@ -91,13 +96,19 @@ export class FakeEpisode {
 						url: "https://a.example/sub.m3u8",
 					},
 				],
-			}),
+			});
+		},
 		timelineShifts: () => {
 			if (!this.playlistsReadable) {
 				return Promise.reject(new StreamUpstreamError("Upstream could not be reached", null));
 			}
 
 			return Promise.resolve(null);
+		},
+		untilAllowed: () => {
+			this.steps.push("waited");
+
+			return Promise.resolve();
 		},
 		whisper: {
 			transcribe: (_wav, signal) => {
