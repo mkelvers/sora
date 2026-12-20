@@ -1,24 +1,32 @@
 <script lang="ts">
 	import EmptyState from "$lib/components/empty-state.svelte";
 	import Skeleton from "$lib/components/snippets/skeleton.svelte";
+	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Button from "$lib/components/ui/button.svelte";
 	import Sheet from "$lib/components/ui/sheet.svelte";
 	import Tabs from "$lib/components/ui/tabs.svelte";
 	import { mascots } from "$lib/mascots";
 	import Poster from "$routes/(app)/components/poster.svelte";
-	import { statuses } from "$routes/(app)/library.svelte";
+	import { getLibrary, statuses } from "$routes/(app)/library.svelte";
 	import type { WatchlistStatus } from "@sora/sdk";
-	import { CaretDownIcon } from "phosphor-svelte";
+	import { CaretDownIcon, CaretLeftIcon } from "phosphor-svelte";
 
+	import Lists from "./components/lists.svelte";
+	import Manage from "./components/manage.svelte";
 	import WatchlistSort, { sorts } from "./components/watchlist-sort.svelte";
 	import { getEntries } from "./watchlist.remote";
+	import { opened } from "./watchlist.svelte";
 
 	const watchlist = getEntries();
+	const library = getLibrary();
+
+	const list = $derived(library.lists.find((candidate) => candidate.id === opened.list));
 
 	let status = $state<WatchlistStatus | "all">("all");
 	let sort = $state(sorts[0]);
 	let statusSheet = $state(false);
 	let sortSheet = $state(false);
+	let failure = $state("");
 
 	const options = [
 		{
@@ -36,6 +44,7 @@
 
 	const matching = $derived(
 		(watchlist.current ?? [])
+			.filter((entry) => !list || list.series_ids.includes(entry.series.id))
 			.filter((entry) => {
 				if (status === "all") {
 					return entry.status !== "dropped";
@@ -48,12 +57,36 @@
 </script>
 
 <svelte:head>
-	<title>Watchlist - Sora</title>
+	<title>{list?.name ?? "Watchlist"} - Sora</title>
 </svelte:head>
+
+<StatusBanner message={failure} tone="error" ondismiss={() => (failure = "")} />
 
 <div class="page">
 	<div class="mx-auto max-w-7xl">
-		<h1 class="mb-8 text-2xl font-bold">Watchlist</h1>
+		<div class="-mt-1.5 mb-6.5 flex min-h-11 items-center gap-1">
+			{#if list}
+				<Button
+					variant="icon"
+					class="-ml-3"
+					aria-label="Back to Watchlist"
+					onclick={() => (opened.list = null)}
+				>
+					<CaretLeftIcon size="1.5rem" weight="bold" />
+				</Button>
+			{/if}
+			<h1 class="min-w-0 text-2xl font-bold wrap-anywhere">{list?.name ?? "Watchlist"}</h1>
+			{#if list}
+				<Manage {list} onfail={(message) => (failure = message)} />
+			{/if}
+			<div class="ml-auto">
+				<Lists
+					selected={list}
+					oncreate={() => (status = "all")}
+					onfail={(message) => (failure = message)}
+				/>
+			</div>
+		</div>
 
 		{#if watchlist.current?.length === 0}
 			<EmptyState
@@ -96,7 +129,15 @@
 
 				{#snippet children(current)}
 					{@const empty = options.find((option) => option.value === current)?.empty}
-					{#if empty && watchlist.current && matching.length === 0}
+					{#if list?.series_ids.length === 0}
+						<div class="pt-6 pb-10">
+							<EmptyState
+								mascot={mascots.emptyWatchlist}
+								title="{list.name} is empty."
+								hint="Add titles to it from their own page."
+							/>
+						</div>
+					{:else if empty && watchlist.current && matching.length === 0}
 						<div class="pt-6 pb-10">
 							<EmptyState mascot={mascots.emptySearch} title={empty.title} hint={empty.hint} />
 						</div>

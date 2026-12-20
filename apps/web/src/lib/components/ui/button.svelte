@@ -9,12 +9,12 @@
 				{
 					class: "h-11 px-5 text-sm",
 					size: "md",
-					variant: "primary",
+					variant: ["primary", "secondary"],
 				},
 				{
 					class: "h-9 px-3 text-xs",
 					size: "sm",
-					variant: "primary",
+					variant: ["primary", "secondary"],
 				},
 				{
 					class: "h-9 px-0 text-sm",
@@ -117,6 +117,8 @@
 						"font-medium text-foreground hover:text-accent-secondary aria-expanded:text-accent-secondary",
 					primary:
 						"border-2 border-accent font-bold tracking-wide text-accent uppercase hover:brightness-120 disabled:border-border-strong/70 disabled:text-subtle disabled:opacity-100 aria-disabled:border-border-strong/70 aria-disabled:text-subtle aria-disabled:opacity-100",
+					secondary:
+						"border-2 border-border-strong font-bold tracking-wide text-muted uppercase hover:border-foreground hover:text-foreground",
 					text: "h-11 gap-2 font-bold text-foreground hover:text-accent-secondary aria-expanded:text-accent-secondary",
 					toolbar:
 						"h-10 gap-2 px-3 text-sm font-medium text-muted uppercase hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground",

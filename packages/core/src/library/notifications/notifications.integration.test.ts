@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { day, defined } from "@sora/shared";
 import { eq } from "drizzle-orm";
 
+import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
 import { episodeDub } from "../../database/schema/playback";
@@ -22,6 +23,8 @@ describe("notifications across seasons", () => {
 	let anilistIds: number[] = [];
 
 	beforeAll(async () => {
+		await addProfiles(profile);
+
 		// Keep synthetic AniList IDs outside the real catalog's positive IDs.
 		const base = -Math.floor(Math.random() * 100_000_000) - 1;
 		anilistIds = ids.map((_, index) => base - index);

@@ -21,7 +21,7 @@
 	import Hero from "./components/hero.svelte";
 	import Related from "./components/related.svelte";
 	import { getEpisodes, getSimilar, getDetails, getTitleProgress, markAll } from "./series.remote";
-	import { failedPlayback } from "./series.svelte";
+	import { failedPlayback, notice } from "./series.svelte";
 
 	let { params }: PageProps = $props();
 
@@ -149,8 +149,8 @@
 	let retrying = $state(false);
 
 	const retryAction = $derived.by(() => {
-		const notice = failure;
-		const retry = notice?.retry;
+		const failed = failure;
+		const retry = failed?.retry;
 
 		if (!retry) {
 			return;
@@ -174,7 +174,7 @@
 				try {
 					await attempt(retry.refresh());
 
-					if (failure === notice) {
+					if (failure === failed) {
 						await goto(retry.href, {
 							state: {
 								...(retry.resume && { playbackResume: retry.resume }),
@@ -190,6 +190,7 @@
 
 	beforeNavigate(() => {
 		failedPlayback.current = null;
+		notice.current = null;
 	});
 </script>
 
@@ -206,6 +207,13 @@
 	tone="error"
 	action={retryAction}
 	ondismiss={() => (failedPlayback.current = null)}
+/>
+
+<StatusBanner
+	message={notice.current?.message ?? ""}
+	tone={notice.current?.tone}
+	action={notice.current?.action}
+	ondismiss={() => (notice.current = null)}
 />
 
 <div class="bg-canvas text-foreground">

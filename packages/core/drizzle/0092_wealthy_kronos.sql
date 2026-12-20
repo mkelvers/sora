@@ -1,0 +1,2 @@
+ALTER TABLE "import_record" ADD COLUMN "lists" jsonb DEFAULT '{"created":[],"titles":[]}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "import_record" ADD COLUMN "rewatches" jsonb DEFAULT '[]'::jsonb NOT NULL;

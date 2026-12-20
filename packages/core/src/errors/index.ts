@@ -10,6 +10,10 @@ export { UnknownProfileError } from "./unknown-profile-error";
 
 export { LastProfileError } from "./last-profile-error";
 
+export { UnknownListError } from "./unknown-list-error";
+
+export { DuplicateListError } from "./duplicate-list-error";
+
 export { PlaybackUnavailableError, type ProviderAttempt } from "./playback-unavailable-error";
 
 export { UpstreamUnavailableError } from "./upstream-unavailable-error";

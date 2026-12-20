@@ -201,6 +201,40 @@ export const StatusEntrySchema = z
 		id: "WatchlistStatusEntry",
 	});
 
+export const ListSchema = z
+	.object({
+		id: z.string().meta({
+			example: "7HTQ2LMXB",
+		}),
+		name: z.string().meta({
+			example: "Tear breakers",
+		}),
+		series_ids: z.array(z.string()).meta({
+			description:
+				"The IDs of the titles in the list that are on the profile's watchlist, the one added last first.",
+			example: ["GYZJ43JMR"],
+		}),
+	})
+	.meta({
+		description: "Titles of the profile's watchlist it grouped under a name.",
+		id: "List",
+	});
+
+export const ListInputSchema = z
+	.object({
+		name: z.string().trim().min(1).max(40).meta({
+			description: "Unique among the profile's lists, ignoring case.",
+			example: "Tear breakers",
+		}),
+		series_id: z.string().optional().meta({
+			description: "A title to put in the new list, as `addToList` does.",
+			example: "GYZJ43JMR",
+		}),
+	})
+	.meta({
+		id: "ListInput",
+	});
+
 export const SeriesProgressSchema = z
 	.object({
 		episodes: z.array(ProgressSchema).meta({
@@ -373,6 +407,10 @@ export type Rating = z.infer<typeof RatingSchema>;
 export type WatchlistEntry = z.infer<typeof WatchlistEntrySchema>;
 
 export type WatchlistStatusEntry = z.infer<typeof StatusEntrySchema>;
+
+export type List = z.infer<typeof ListSchema>;
+
+export type ListInput = z.infer<typeof ListInputSchema>;
 
 export type SeriesProgress = z.infer<typeof SeriesProgressSchema>;
 

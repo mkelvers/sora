@@ -22,6 +22,7 @@ export type {
 	ContinueWatching,
 	Episode,
 	FranchisePart,
+	List,
 	NextEpisode,
 	Notification,
 	PlaybackMedia,

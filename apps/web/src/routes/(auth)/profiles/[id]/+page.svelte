@@ -4,6 +4,7 @@
 	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Avatar from "$lib/components/ui/avatar.svelte";
 	import Button from "$lib/components/ui/button.svelte";
+	import Dialog from "$lib/components/ui/dialog.svelte";
 	import Field from "$lib/components/ui/field.svelte";
 	import { ShuffleIcon, TrashIcon } from "phosphor-svelte";
 
@@ -14,6 +15,8 @@
 	let selected = $derived(`${data.profile.avatar.style}:${data.profile.avatar.seed}`);
 	let choices = $derived(data.choices);
 	let pending = $state(false);
+	let confirming = $state(false);
+	let deleting = $state(false);
 
 	const shown = $derived.by(() => {
 		const byKey = new Map<string, typeof data.profile.avatar>();
@@ -109,14 +112,12 @@
 		{#if data.deletable}
 			<div class="ml-auto flex justify-end max-sm:basis-full">
 				<Button
-					type="submit"
-					formaction="?/delete{page.url.search.replace('?', '&')}"
-					formnovalidate
 					variant="ghost"
 					size="sm"
 					tone="danger"
 					class="-mr-2"
 					disabled={pending}
+					onclick={() => (confirming = true)}
 				>
 					<TrashIcon size="1rem" />
 					Delete Profile
@@ -125,3 +126,37 @@
 		{/if}
 	</div>
 </form>
+
+<Dialog bind:open={confirming} id="delete-profile" title="Delete {data.profile.name}?">
+	<form
+		class="px-4"
+		method="POST"
+		action="?/delete{page.url.search.replace('?', '&')}"
+		use:enhance={() => {
+			deleting = true;
+			return async ({ update }) => {
+				await update();
+				deleting = false;
+				confirming = false;
+			};
+		}}
+	>
+		<p class="mt-4 text-center text-base text-muted">
+			All of this profile's data will be gone for good: its Watchlist, lists, history, ratings and
+			settings. You can't get it back.
+		</p>
+		<div class="mt-8 flex gap-2 sm:gap-3">
+			<Button
+				type="submit"
+				variant="primary"
+				class="min-w-0 flex-1 border-danger text-danger"
+				loading={deleting}
+			>
+				Delete Profile
+			</Button>
+			<Button variant="secondary" class="min-w-0 flex-1" onclick={() => (confirming = false)}>
+				Cancel
+			</Button>
+		</div>
+	</form>
+</Dialog>

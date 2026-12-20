@@ -1,23 +1,20 @@
 import { sequence } from "@sora/shared";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "../../database/client";
-import { animeSearch, animeSearchTag } from "../../database/schema/catalog";
 import {
-	episodeProgress,
 	importConnection,
 	importRecord,
+	list,
+	listTitle,
 	seriesState,
-	seriesRating,
 } from "../../database/schema/library";
-import { series } from "../../database/schema/series";
 import { InvalidInputError } from "../../errors";
 import { ImportConnectionSchema, LibraryImportSchema } from "../../models/transfer";
 import type {
 	ImportConnection,
 	ImportUndo,
-	RichLibraryExport,
 	LibraryImport,
 	LibraryImportReport,
 } from "../../models/transfer";
@@ -25,166 +22,6 @@ import { Batches } from "./batches";
 import { Importer } from "./importer";
 import { readAnilistAccount, readMalAccount } from "./oauth";
 import { parseMalExport, readAnilist } from "./sources";
-import { summarizeTaste } from "./taste-summary";
-
-export const exportLibrary = async (
-	userId: string,
-	now = new Date(),
-): Promise<RichLibraryExport> => {
-	const [watchlist, history, rated] = await Promise.all([
-		db
-			.select({
-				addedAt: seriesState.addedAt,
-				anilistId: series.anilistId,
-				changedAt: seriesState.statusChangedAt,
-				status: seriesState.status,
-				title: series.title,
-			})
-			.from(seriesState)
-			.innerJoin(series, eq(series.id, seriesState.seriesId))
-			.where(and(eq(seriesState.userId, userId), sql`${seriesState.status} is not null`))
-			.orderBy(asc(seriesState.addedAt)),
-		db
-			.select({
-				anilistId: series.anilistId,
-				durationSeconds: episodeProgress.durationSeconds,
-				episode: episodeProgress.episode,
-				finished: episodeProgress.finished,
-				positionSeconds: episodeProgress.positionSeconds,
-				rewatch: episodeProgress.rewatch,
-				watchedAt: episodeProgress.watchedAt,
-			})
-			.from(episodeProgress)
-			.innerJoin(series, eq(series.id, episodeProgress.seriesId))
-			.where(eq(episodeProgress.userId, userId))
-			.orderBy(asc(episodeProgress.watchedAt)),
-		db
-			.select({
-				anilistId: series.anilistId,
-				ratedAt: seriesRating.ratedAt,
-				rating: seriesRating.rating,
-			})
-			.from(seriesRating)
-			.innerJoin(series, eq(series.id, seriesRating.seriesId))
-			.where(eq(seriesRating.userId, userId))
-			.orderBy(asc(series.anilistId)),
-	]);
-
-	const ids = [...new Set([...watchlist, ...history, ...rated].map((row) => row.anilistId))];
-	const titles: RichLibraryExport["titles"] = [];
-
-	await sequence.all(new Batches(ids).all, async (batch) => {
-		const [rows, tags] = await Promise.all([
-			db
-				.select({
-					anilistId: series.anilistId,
-					franchiseKey: series.key,
-					metadata: animeSearch,
-					title: series.title,
-				})
-				.from(series)
-				.leftJoin(animeSearch, eq(animeSearch.anilistId, series.anilistId))
-				.where(inArray(series.anilistId, batch)),
-			db
-				.select()
-				.from(animeSearchTag)
-				.where(and(inArray(animeSearchTag.anilistId, batch), eq(animeSearchTag.spoiler, false)))
-				.orderBy(asc(animeSearchTag.tag)),
-		]);
-
-		const tagsById = new Map<
-			number,
-			{
-				name: string;
-				rank: number;
-			}[]
-		>();
-
-		for (const tag of tags) {
-			const known = tagsById.get(tag.anilistId) ?? [];
-			known.push({
-				name: tag.tag,
-				rank: tag.rank,
-			});
-			tagsById.set(tag.anilistId, known);
-		}
-
-		for (const row of rows) {
-			const { metadata } = row;
-			let details: RichLibraryExport["titles"][number]["metadata"] = null;
-
-			if (metadata) {
-				details = {
-					english: metadata.english,
-					episode_count: metadata.episodes,
-					format: metadata.format,
-					genres: metadata.genres,
-					minutes_per_episode: metadata.duration,
-					native: metadata.native,
-					romaji: metadata.romaji,
-					source: metadata.source,
-					studios: metadata.studios,
-					tags: tagsById.get(row.anilistId) ?? [],
-					year: metadata.seasonYear,
-				};
-			}
-
-			titles.push({
-				anilist_id: row.anilistId,
-				franchise_key: row.franchiseKey,
-				metadata: details,
-				title: row.title,
-			});
-		}
-	});
-
-	titles.sort((left, right) => left.anilist_id - right.anilist_id);
-
-	const ratings = rated.map((row) => ({
-		anilist_id: row.anilistId,
-		rated_at: row.ratedAt.toISOString(),
-		rating: row.rating,
-	}));
-
-	const listed = watchlist.flatMap((row) => {
-		if (row.status && row.addedAt) {
-			return [
-				{
-					added_at: row.addedAt.toISOString(),
-					anilist_id: row.anilistId,
-					changed_at: (row.changedAt ?? row.addedAt).toISOString(),
-					status: row.status,
-					title: row.title,
-				},
-			];
-		}
-
-		return [];
-	});
-
-	return {
-		exported_at: now.toISOString(),
-		format: "sora-library",
-		history: history.map((row) => ({
-			anilist_id: row.anilistId,
-			duration_seconds: row.durationSeconds,
-			episode: row.episode,
-			finished: row.finished,
-			position_seconds: row.positionSeconds,
-			rewatch: row.rewatch,
-			watched_at: row.watchedAt.toISOString(),
-		})),
-		ratings,
-		taste: summarizeTaste({
-			ratings,
-			titles,
-			watchlist: listed,
-		}),
-		titles,
-		version: 2,
-		watchlist: listed,
-	};
-};
 
 export const importLibrary = async (
 	userId: string,
@@ -204,7 +41,9 @@ export const importLibrary = async (
 	const importer = new Importer(userId, now);
 
 	if (data.source === "sora") {
-		return await importer.add(Importer.file(data.document));
+		const { additions, lists } = Importer.file(data.document);
+
+		return await importer.add(additions, lists);
 	}
 
 	if (data.source === "anilist") {
@@ -249,6 +88,8 @@ export const disconnectImport = async (userId: string, source: ImportConnection[
 export const undoImport = async (userId: string, importId: string): Promise<ImportUndo> => {
 	const undone: ImportUndo = {
 		episodes_removed: 0,
+		list_titles_removed: 0,
+		lists_removed: 0,
 		ratings_removed: 0,
 		watchlist_removed: 0,
 	};
@@ -290,7 +131,53 @@ export const undoImport = async (userId: string, importId: string): Promise<Impo
 			undone.ratings_removed += removed.length;
 		});
 
+		const lists = z
+			.object({
+				created: z.array(z.string()),
+				titles: z.array(z.tuple([z.string(), z.string()])),
+			})
+			.parse(record.lists);
+
+		await sequence.all(new Batches(lists.titles).all, async (batch) => {
+			const rows = JSON.stringify(
+				batch.map(([listId, seriesId]) => ({
+					l: listId,
+					s: seriesId,
+				})),
+			);
+
+			const removed = await tx.execute(sql`
+				delete from list_title
+				using list, jsonb_to_recordset(${rows}::text::jsonb) as added(l text, s text)
+				where list.id = list_title.list_id
+					and list.user_id = ${userId}
+					and list_title.list_id = added.l
+					and list_title.series_id = added.s
+				returning 1
+			`);
+
+			undone.list_titles_removed += removed.length;
+		});
+
+		await sequence.all(new Batches(lists.created).all, async (batch) => {
+			const removed = await tx
+				.delete(list)
+				.where(
+					and(
+						eq(list.userId, userId),
+						inArray(list.id, batch),
+						notExists(tx.select().from(listTitle).where(eq(listTitle.listId, list.id))),
+					),
+				)
+				.returning({
+					id: list.id,
+				});
+
+			undone.lists_removed += removed.length;
+		});
+
 		const seriesIds = z.array(z.string()).parse(record.seriesIds);
+		const rewatches = z.array(z.string()).parse(record.rewatches);
 		const episodes = z.array(z.tuple([z.string(), z.number(), z.boolean()])).parse(record.episodes);
 		await sequence.all(new Batches(episodes).all, async (batch) => {
 			const rows = JSON.stringify(
@@ -328,6 +215,18 @@ export const undoImport = async (userId: string, importId: string): Promise<Impo
 				});
 
 			undone.watchlist_removed += cleared.length;
+		});
+
+		await sequence.all(new Batches(rewatches).all, async (batch) => {
+			await tx
+				.update(seriesState)
+				.set({
+					rewatchStartedAt: null,
+				})
+				.where(and(eq(seriesState.userId, userId), inArray(seriesState.seriesId, batch)));
+		});
+
+		await sequence.all(new Batches([...seriesIds, ...rewatches]).all, async (batch) => {
 			await tx
 				.delete(seriesState)
 				.where(
