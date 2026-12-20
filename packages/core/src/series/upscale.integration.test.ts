@@ -16,12 +16,13 @@ describe("backdrop upscale queue", () => {
 	const jobs = async () => {
 		const rows = await db.execute<{
 			attempts: number;
+			attempts_left: number;
 			id: string;
 			last_error: string | null;
 			locked_by: string | null;
 			revision: number;
 		}>(sql`
-			select attempts, id::text, last_error, locked_by, revision from graphile_worker.jobs
+			select attempts, max_attempts - attempts as attempts_left, id::text, last_error, locked_by, revision from graphile_worker.jobs
 			where task_identifier = ${upscaleBackdropTask}
 				and key in (select 'upscale-backdrop:' || id from title_backdrop_upscale where key = ${key})
 		`);
@@ -29,12 +30,12 @@ describe("backdrop upscale queue", () => {
 		return [...rows];
 	};
 
-	const claim = async (lockedAt: Date) => {
+	const claim = async (lockedAt: Date, attempts = sql`max_attempts`) => {
 		const lockedBy = "pool-upscale-test";
 		const timestamp = lockedAt.toISOString();
 		await db.execute(sql`
 			update graphile_worker._private_jobs
-			set attempts = max_attempts, locked_at = ${timestamp}::timestamptz, locked_by = ${lockedBy}
+			set attempts = ${attempts}, locked_at = ${timestamp}::timestamptz, locked_by = ${lockedBy}
 			where key in (select 'upscale-backdrop:' || id from title_backdrop_upscale where key = ${key})
 		`);
 		await db.execute(sql`
@@ -180,7 +181,7 @@ describe("backdrop upscale queue", () => {
 		const running = await jobs();
 		expect(running).toHaveLength(1);
 		expect(running[0]).toMatchObject({
-			attempts: 1,
+			attempts_left: 0,
 			locked_by: "pool-upscale-test",
 		});
 		await request();
@@ -191,7 +192,7 @@ describe("backdrop upscale queue", () => {
 		await pools.watch().stop();
 		expect(await jobs()).toMatchObject([
 			{
-				attempts: 1,
+				attempts_left: 0,
 				locked_by: null,
 			},
 		]);
@@ -205,6 +206,25 @@ describe("backdrop upscale queue", () => {
 			locked_by: null,
 		});
 		expect(await status()).toBe("queued");
+	});
+
+	test("keeps an upscale queued when the scheduler stops during its first attempt", async () => {
+		await request();
+		const [queued] = await jobs();
+		await claim(new Date(0), sql`1`);
+		expect(await status()).toBe("upscaling");
+
+		await pools.watch().stop();
+		expect(await status()).toBe("queued");
+
+		await request();
+		expect(await jobs()).toMatchObject([
+			{
+				attempts: 1,
+				id: queued?.id,
+				locked_by: null,
+			},
+		]);
 	});
 
 	test("queues a retry even while the failed job is still locked", async () => {
@@ -279,7 +299,7 @@ describe("backdrop upscale queue", () => {
 		await exhaust("injected result write failure");
 		expect(await jobs()).toMatchObject([
 			{
-				attempts: 1,
+				attempts_left: 0,
 				last_error: expect.stringContaining("injected result write failure"),
 				locked_by: null,
 			},
