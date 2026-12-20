@@ -1,11 +1,4 @@
-/**
- * Sora's own IDs for series, seasons, and profiles, the only IDs clients see.
- *
- * An ID is 9 random characters from 0-9 and A-Z, such as `GYZJ43JMR`, with
- * nothing telling one kind from another. IDs are random rather than
- * sequential or derived from AniList, so they reveal nothing about the
- * catalogue and never change when a series is laid out again.
- */
+/** IDs are random, such as `GYZJ43JMR`, so they reveal nothing about the catalogue. */
 
 const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 

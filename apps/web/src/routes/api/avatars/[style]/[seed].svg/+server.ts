@@ -6,7 +6,6 @@ import { error } from "@sveltejs/kit";
 
 import type { RequestHandler } from "./$types";
 
-/** A profile picture, drawn from its style and seed. */
 class Picture {
 	static readonly #sprouts = new Style(sproutsDefinition);
 	static readonly #critters = new Style(crittersDefinition);

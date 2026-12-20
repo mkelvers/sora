@@ -1,14 +1,9 @@
 import sharp from "sharp";
 
 /**
- * How wide a picture really is: the narrowest it can be shrunk to without
- * losing detail anyone could see, or its own width when it has none to lose.
- * A backdrop TMDB lists as 3840×2160 is often a smaller picture enlarged,
- * and an upscaler redraws it best from the size it was drawn at.
- *
- * Measured by blurring the picture as much as shrinking it to a fraction of
- * its width would, and seeing how much its brightness changes: an enlarged
- * picture has nothing a blur can take away.
+ * TMDB's 3840×2160 backdrops are often smaller pictures enlarged, and an upscaler works best
+ * from the original size.
+ * An enlarged picture has no detail for a blur to take away.
  */
 export const trueWidth = async (picture: Uint8Array): Promise<number> => {
 	/** Fractions of its width tried, the widest first. */

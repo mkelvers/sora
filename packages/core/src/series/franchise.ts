@@ -52,22 +52,9 @@ export const isNamedAfter = (title: string, original: string) =>
 	new Name(new Name(title).plain).without(new Name(original).plain) !== null;
 
 /**
- * The titles of a franchise as parts: lists the default adaptation's story entries, then its other related stories.
- * Sequel pairs must point from prequel to sequel. Story entries follow these
- * relationships, with release dates breaking ties; films and specials that
- * continue the story belong alongside TV seasons. An optional non-TV prequel
- * does not displace the first TV season.
- *
- * Alternatives and recaps stay accessible in the catalog but are omitted from
- * related recommendations. When a film and TV arc retell the same story, the
- * TV arc is preferred. An explicitly selected alternative is returned with
- * role `alternative`, so it can be selected without entering recommendations.
- * `next_series_id` is only supplied for an unambiguous, available direct sequel.
- *
- * A spin-off and its sequels are a story of their own (see
- * `FranchiseOptions.spinOffs`). A short special that continues a season is
- * that season's `special` (see `Franchise.#specials`), not a season of its own;
- * `next_series_id` still leads from the season into it.
+ * The story's titles in order, then its other related stories.
+ * Where a film and a TV arc tell the same story, the TV arc is listed.
+ * `next_series_id` is only set for an unambiguous direct sequel that is available.
  */
 export class Franchise {
 	/** Formats that can establish the default TV/web adaptation. */
@@ -579,14 +566,9 @@ export class Franchise {
 	}
 
 	/**
-	 * `candidates` in the order they came out, titles out the same day each
-	 * after the titles it is a sequel of. Release order, not AniList's sequel
-	 * links, because a side story made years later is set in the story's past
-	 * but written for viewers of every season before it: AniList puts Slime's
-	 * Visions of Coleus (2023) between Season 1 and Season 2 (2021), though it
-	 * introduces characters Season 2 Part 2 first shows. Malformed cyclic
-	 * metadata can still be browsed, but is reported as `cyclic` so it is
-	 * never auto-continued.
+	 * Release order, not AniList's sequel links: a side story made later is written for viewers
+	 * of every season before it.
+	 * Cyclic relations are reported as `cyclic`, so they never auto-continue.
 	 */
 	#inWatchOrder(candidates: readonly FranchiseTitle[]) {
 		const story: FranchiseTitle[] = [];

@@ -33,7 +33,6 @@ import {
 
 const browse = BrowseQuerySchema.shape;
 
-/** A comma-separated query value, such as `genres=Action,Comedy`, as a list. */
 class CommaSeparated<TList extends z.ZodType<unknown, string[]>> {
 	readonly #list: TList;
 
@@ -41,7 +40,6 @@ class CommaSeparated<TList extends z.ZodType<unknown, string[]>> {
 		this.#list = list;
 	}
 
-	/** The query parameter, documented with `example`. */
 	parameter(example: string) {
 		return z
 			.string()
@@ -60,13 +58,7 @@ class CommaSeparated<TList extends z.ZodType<unknown, string[]>> {
 	}
 }
 
-/**
- * The core's browse filters as query parameters in snake_case, without the
- * free-text search, which is its own route. Query strings carry every value
- * as text, so numbers and lists are parsed before the core's own rules
- * apply; the core supplies defaults. Unknown parameters are rejected: a
- * misspelled one would otherwise return the unfiltered catalog.
- */
+/** Rejects unknown parameters: a misspelled one would otherwise return the unfiltered catalog. */
 const BrowseParams = BrowseQuerySchema.omit({
 	excludedTags: true,
 	hideMature: true,
@@ -123,10 +115,8 @@ const BrowseParams = BrowseQuerySchema.omit({
 		year_to: z.coerce.number().pipe(browse.yearTo.unwrap()).optional(),
 	});
 
-/** A page of title cards. */
 const CardPage = envelope(z.array(CardSchema), PageMetaSchema);
 
-/** Titles and the catalog: browsing, searching, a title's page, images, episodes, and the schedule. */
 export const contract = {
 	browseSeries: createRoute({
 		description:
@@ -525,7 +515,6 @@ export const contract = {
 		operationId: "searchSeries",
 		path: "/search",
 		request: {
-			// The browse filters with the search text, which is required.
 			query: BrowseParams.extend({
 				q: browse.search.unwrap().meta({
 					description: "The text to search titles for.",

@@ -13,7 +13,6 @@ import {
 import { CountMetaSchema, envelope } from "../../openapi/envelope";
 import { json, problem, EmptyMeta, signedIn, ProfileParams } from "../../openapi/schemas";
 
-/** Exporting a profile's library and importing one from AniList or MyAnimeList. */
 export const contract = {
 	authorizeImport: createRoute({
 		description:

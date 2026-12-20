@@ -18,13 +18,9 @@ export const isDisguised = (head: Uint8Array) => {
 };
 
 /**
- * Removes a prepended image from a disguised MPEG-TS segment.
- *
- * A PNG is cut at its `IEND` chunk. Anything else is cut at the first
- * position where TS sync bytes repeat at packet intervals, since JPEG end
- * markers can also occur inside the image data.
- *
- * @returns the segment unchanged when no transport stream is found.
+ * Removes an image some hosts prepend to disguise a segment.
+ * JPEG end markers can occur inside the image, so this looks for repeating TS sync bytes
+ * instead.
  */
 export const unwrapDisguised = <Backing extends ArrayBufferLike>(bytes: Uint8Array<Backing>) => {
 	const end = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).indexOf(pngEnd);

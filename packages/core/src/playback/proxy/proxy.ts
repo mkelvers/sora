@@ -98,14 +98,8 @@ export interface Playlist {
 }
 
 /**
- * Reads an HLS playlist from its host, or from `mirrors` when it fails.
- *
- * Playback hands one reader that keeps what it read to everything that looks
- * at a stream, so a playlist the probe read is not fetched again to align a
- * dub or warm the stream.
- *
- * @throws {StreamUpstreamError} when no host serves it; a host throttling a
- *   burst for longer than is waited out fails with status 429.
+ * Playback shares one reader that keeps what it read, so a playlist is fetched only once.
+ * @throws {StreamUpstreamError} with status 429 when the host throttles for too long.
  */
 export type PlaylistReader = (
 	url: string,
@@ -173,12 +167,8 @@ class Master {
 }
 
 /**
- * A subtitle file's text, from its own host or a mirror.
- *
- * @param maximumBytes - Reads a file up to this large, without its drawings;
- *   see `WithoutDrawings`. Left out, a file too large to look at before
- *   playback starts is not read.
- * @returns `null` when neither can serve it right now, or it is too large.
+ * `null` when no host can serve it, or it is too large. `maximumBytes` allows a larger file,
+ * read without its drawings.
  */
 export const readSubtitle = async (
 	url: string,
@@ -301,16 +291,10 @@ export const warmStream = async (
 };
 
 /**
- * Serves one proxied stream resource.
- *
- * Mount this so the token is the last path segment under a fixed prefix, for
- * example `GET /stream/:token`. Rewritten playlists reference their children
- * with bare relative tokens, which only resolve correctly under that layout.
- *
- * `Range` is forwarded so players can seek in progressive files.
- *
- * @throws {StreamTokenError} for a forged, malformed, or expired
- *   token, or one issued to another account.
+ * Mount it with the token as the last path segment: rewritten playlists reference their children
+ * by bare relative tokens.
+ * @throws {StreamTokenError} for a forged, malformed, or expired token, or one issued to another
+ * account.
  * @throws {StreamUpstreamError} when the upstream and its mirrors fail.
  */
 export const serveStream = async (

@@ -7,12 +7,8 @@ export const timestamptz = (name: string) =>
 	});
 
 /**
- * A `jsonb` column; use this instead of drizzle's own.
- *
- * Drizzle's `jsonb` serializes values to a string before handing them to the
- * driver, and Bun's SQL driver then encodes that string as JSON once more, so
- * every value would be stored as a JSON string scalar. Bun encodes objects
- * and arrays itself, so values are passed through unchanged.
+ * Use this instead of drizzle's `jsonb`, which stringifies values that Bun's driver then encodes
+ * again.
  */
 export const jsonb = customType<{
 	data: unknown;

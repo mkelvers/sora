@@ -1,13 +1,6 @@
 import { defined } from "@sora/shared";
 
-/**
- * What a subtitle track carries.
- *
- * - `dialogue`: what the characters say.
- * - `signs`: only text shown on screen, such as titles, signs, and credits.
- * - `captions`: dialogue and descriptions of sound for viewers who cannot
- *   hear it, such as `[door creaks]` and music notes.
- */
+/** `signs` is only text shown on screen; `captions` adds descriptions of sound to the dialogue. */
 export type SubtitleKind = "dialogue" | "signs" | "captions";
 
 export interface SubtitleStats {
@@ -77,15 +70,7 @@ export const subtitleStats = (content: string): SubtitleStats | null => {
 	};
 };
 
-/**
- * Tells what a WebVTT track carries from its cues alone, since providers do
- * not say.
- *
- * Only what is clear is answered: sound descriptions mark captions, a few
- * cues over a whole episode mark signs, and steady speech without sound
- * descriptions marks dialogue. Anything in between, such as signs and songs
- * together, is `null` rather than a guess.
- */
+/** `null` when the cues aren't clear, such as signs and songs together. */
 export const classifySubtitle = (content: string): SubtitleKind | null => {
 	const dialogueMaximumShare = 0.02;
 
@@ -131,15 +116,7 @@ export const classifySubtitle = (content: string): SubtitleKind | null => {
  */
 export const isGeneratedSubtitle = (label: string) => /\bai\b/iu.test(label);
 
-/**
- * What a track carries, from the name its provider gave it and its cues.
- *
- * A name that says so, such as `English Signs` or `English Closed Captions`,
- * decides. The cues confirm it: a track whose cues clearly say something else
- * is `null`, not either. Without such a name the cues decide alone.
- *
- * @param content - The WebVTT file, or `null` when it could not be read.
- */
+/** The label decides unless the cues clearly say something else, which gives `null`. */
 export const subtitleKind = (label: string, content: string | null): SubtitleKind | null => {
 	const captionsLabel = /closed[- ]captions?|\bcc\b|\bsdh\b|hard of hearing|hearing[- ]impaired/iu;
 

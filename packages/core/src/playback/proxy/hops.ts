@@ -102,14 +102,9 @@ export class Hops {
 	}
 
 	/**
-	 * Fetches `url`, following its redirects. Each hop is checked first: URLs
-	 * the proxy must never fetch are non-HTTP schemes, loopback, and private or
-	 * link-local IP literals. Hostnames are vetted when the connection is made;
-	 * see {@link Host.lookup}.
-	 *
-	 * Tokens are signed, but playlist URIs come from third-party servers, so a
-	 * hostile playlist could otherwise point the proxy at internal services.
-	 *
+	 * Security: checks every redirect, since a hostile playlist could point the proxy at
+	 * internal services.
+	 * Hostnames are vetted on connection; see {@link Host.lookup}.
 	 * @throws {StreamTokenError} for a URL that is not public.
 	 * @throws {StreamUpstreamError} when the host fails or answers with an error.
 	 */
@@ -165,14 +160,10 @@ export class Hops {
 	}
 
 	/**
-	 * Fetches `url` and reads its whole body, calling `answered` when the host
-	 * answers and each time bytes arrive.
-	 *
-	 * @param maximumBytes - The most the body may hold, where that is not what
-	 *   its kind usually does. A subtitle file allowed more is read without its
-	 *   drawings; see {@link WithoutDrawings}.
-	 * @throws {StreamUpstreamError} when the host fails, stops sending, sends
-	 *   too much or nothing, or sends an image in place of a segment.
+	 * Calls `answered` when the host answers and whenever bytes arrive.
+	 * With `maximumBytes`, a subtitle file is read without its drawings.
+	 * @throws {StreamUpstreamError} when the host fails, stops sending, sends too much or
+	 * nothing, or sends an image in place of a segment.
 	 */
 	async read(
 		url: string,
@@ -236,12 +227,8 @@ export class Hops {
 	}
 
 	/**
-	 * Makes one request, and when the host answers 429, asks again once its
-	 * `Retry-After` has passed. A host that throttles a burst is up, and taking it
-	 * for down sent playback to a provider without skip segments, or to none.
-	 *
-	 * The 429 is returned as it is when the wait would be longer than
-	 * `maximumWaitMs`, or would outlast `endsAt` or `deadline`.
+	 * Waits out a short `Retry-After` and asks again, because a throttled host is still up.
+	 * Returns the 429 when the wait would be too long.
 	 */
 	async #request(url: string, endsAt: number, deadline: AbortSignal): Promise<Response> {
 		/** The shortest wait before asking a host that answered 429 again, so `Retry-After: 0` is not a busy loop. */

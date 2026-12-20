@@ -4,20 +4,7 @@ import type { StreamTargetKind } from "./token";
 /** Produces the replacement URI for one upstream resource referenced by a playlist. */
 export type PlaylistUriSigner = (url: string, kind: StreamTargetKind) => string;
 
-/**
- * Rewrites every URI in an HLS playlist through `sign`.
- *
- * Relative URIs are resolved against `url` first. In a master
- * playlist, variant streams and renditions are marked `playlist`; in a media
- * playlist, segments and `EXT-X-MAP` sections are marked `segment` and
- * `EXT-X-KEY` URIs are marked `key`. Comments, tags, and blank lines are
- * preserved.
- *
- * @example
- * ```ts
- * rewrite(text, "https://cdn.example/show/index.m3u8", (url, kind) => sign(url, kind));
- * ```
- */
+/** Passes every URI in an HLS playlist through `sign`, resolved against `url`. */
 export const rewrite = (content: string, url: string, sign: PlaylistUriSigner) => {
 	const isMaster = /^#EXT-X-(?:STREAM-INF|MEDIA|I-FRAME-STREAM-INF):/mu.test(content);
 	let lineKind: StreamTargetKind = "segment";
@@ -76,13 +63,8 @@ export const audioLanguages = (content: string) =>
 	});
 
 /**
- * `content` with the first audio rendition in `locale` of each rendition
- * group marked as the one players start with (`DEFAULT` and `AUTOSELECT`),
- * and the group's others not. A group with none in `locale` is left as it is.
- *
- * MegaPlay serves one master playlist for an episode's sub and dub, with
- * every audio language as a rendition and Japanese the default; a dub is
- * this playlist with English made the default.
+ * MegaPlay serves sub and dub as one playlist with Japanese as the default, so a dub is that
+ * playlist with `locale` made the default.
  */
 export const withDefaultAudio = (content: string, locale: string) => {
 	const lines = content.split(/\r?\n/u);
@@ -130,24 +112,9 @@ export class MissingAudioError extends Error {
 }
 
 /**
- * The URI, as `content` lists it, of the playlist to read a master
- * playlist's audio from; `null` when `content` is a media playlist, whose own
- * segments carry the audio.
- *
- * The lowest-bandwidth variant is looked at, with the audio group it names:
- *
- * - With no group, or no rendition in it, the audio is muxed into the
- *   variant's segments, so the variant is read.
- * - Otherwise one rendition of the group is picked: the first in `language`,
- *   or, with no language asked for, the `DEFAULT=YES` one, else the first.
- *   A rendition without a URI plays from the variant, so the variant is read.
- *
- * Audio that comes with the video names no language, so `language` is taken
- * on trust there, as {@link audioLanguages} says.
- *
- * MegaPlay's newer episodes list every audio language as a rendition with a
- * playlist of its own, and their variants carry only video.
- *
+ * The playlist to read the audio from, or `null` when `content` is a media playlist that carries
+ * it.
+ * Audio muxed into the video names no language, so `language` is taken on trust there.
  * @throws {MissingAudioError} when the group lists renditions and none is in `language`.
  */
 export const audioUri = (content: string, language?: string) => {

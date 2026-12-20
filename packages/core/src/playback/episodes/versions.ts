@@ -133,13 +133,8 @@ class Listings {
 	}
 
 	/**
-	 * The episode lists of each anime from the providers that list languages
-	 * truthfully.
-	 *
-	 * With `lookUpUnknown`, an anime no provider has been looked up for yet is
-	 * looked up on the spot, once; its lists are stored, and later calls only
-	 * read them. Every provider still missing, such as one that failed, is left
-	 * to the scheduler at the caller's priority, with waiting viewers first.
+	 * With `lookUpUnknown`, an anime never looked up is looked up on the spot. Missing providers
+	 * are left to the scheduler.
 	 */
 	async read(
 		anilistIds: readonly number[],
@@ -254,14 +249,7 @@ class Listings {
 	}
 }
 
-/**
- * Lists the versions of one AniList episode that providers offer, for
- * playing it.
- *
- * Reads the providers' stored episode lists. Someone is waiting to watch
- * the episode, so an anime no provider has been looked up for yet is looked
- * up on the spot, once; after that the scheduler keeps its lists current.
- */
+/** Someone is waiting to watch, so an anime never looked up is looked up on the spot. */
 export const watchable = async (
 	episode: Pick<LocatedEpisode, "anilistId" | "number">,
 	dependencies: VersionDependencies = live,
@@ -303,19 +291,7 @@ export interface EpisodeListing {
 	isFiller: boolean | null;
 }
 
-/**
- * Lists the languages each AniList episode can be watched in, and whether it
- * is filler, from the providers' stored episode lists.
- *
- * Reads only the database, so listing episodes never waits on a provider.
- * An anime no provider has been looked up for yet is queued for the
- * scheduler, and its episodes are unknown until it has run. So is an episode
- * none of the looked-up providers offers while others are not looked up yet:
- * it is unknown rather than unwatchable.
- *
- * @returns Listings keyed by {@link anilistKey}, with `null` fields
- *   for an episode that is not known yet.
- */
+/** Reads only the database. `null` fields mean not known yet, rather than unwatchable. */
 export const findListings = async (
 	episodes: readonly {
 		anilistId: number;
@@ -357,15 +333,7 @@ export const findListings = async (
 	return found;
 };
 
-/**
- * The languages each anime is offered in by the providers that list
- * languages truthfully, dub before sub before raw; an anime nothing lists
- * gets none.
- *
- * Reads the languages stored with the providers' episode lists, not the
- * lists, so it is cheap for long watchlists and pages of cards. An anime a
- * provider has not been looked up on yet is left to the scheduler.
- */
+/** Reads only the stored languages, so it's cheap for long lists. */
 export const findAnimeLanguages = async (
 	anilistIds: readonly number[],
 	dependencies: VersionDependencies = live,

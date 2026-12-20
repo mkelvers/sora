@@ -70,13 +70,8 @@ class Trends {
 }
 
 /**
- * Stores AniList's daily activity of every entry the home page may feature
- * (see `worthFeaturing`), so it can tell a title people are coming back to
- * from one past its moment, and drops days older than it reads.
- *
- * Runs daily at 05:30 UTC, before the featured titles change. An entry
- * already stored is asked only for the days since its newest; a new one for
- * the whole month, once. About a hundred entries a day are a few requests.
+ * Daily, before the featured titles change. A stored entry is asked only for the days since its
+ * newest.
  */
 export const storeActivity: Task = async (_payload, helpers) => {
 	/** Entries asked for in one request, so each request's pages stay few. */

@@ -24,13 +24,8 @@ export class Tracked {
 	}
 
 	/**
-	 * Reads what AniKoto has of the anime from its stored mapping and episode
-	 * list, without asking AniKoto.
-	 *
-	 * Seasons list only the episodes AniKoto carries (see `isAvailable`),
-	 * so its list alone says whether an aired episode is out. Other providers'
-	 * lists do not count: MegaPlay's are made up from AniList's episode count,
-	 * and list a whole season before it premieres.
+	 * Only AniKoto's list says whether an episode is out. MegaPlay's is made up from AniList's
+	 * episode count.
 	 */
 	async aniKoto() {
 		const anilistId = this.#anime.id;
@@ -95,14 +90,8 @@ export class Tracked {
 	}
 
 	/**
-	 * The latest episode AniList says has aired, or `null` when unknown or none.
-	 *
-	 * Its airing schedule decides when it records the episode: an entry whose
-	 * broadcast AniList moved can have no next episode announced while the one
-	 * it moved has not reached providers yet. AnimeSchedule's timetable adds
-	 * the episodes that came out with it, such as a double-episode premiere,
-	 * which AniList records as the last one only, or half an hour or a week
-	 * apart; see {@link extendThroughReleased}.
+	 * AniList records only the last episode of a double premiere, so AnimeSchedule's timetable
+	 * adds the others.
 	 */
 	async latestAired(): Promise<AiringState["latestAiredEpisode"]> {
 		const anime = this.#anime;

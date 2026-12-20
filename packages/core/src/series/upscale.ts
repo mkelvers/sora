@@ -14,19 +14,7 @@ import { edges } from "./edges";
 import { upscaler } from "./realesrgan";
 import { upscaledBackdropUrl } from "./upscaled-backdrop";
 
-/**
- * The version of the upscaling {@link upscales.run} makes, kept as
- * `titleBackdropUpscale.method`. Raise it when the upscaling changes, and
- * the scheduler makes every older upscale again; see
- * {@link upscales.remakeOutdated}.
- *
- * 3 shrinks every picture to the size its detail was drawn at (see
- * {@link trueWidth}), at most 1080p, and redraws it four times larger with
- * `realesrgan-x4plus-anime`; see {@link upscaler}. 2 did the same for
- * pictures with up to 1080p of detail, and gave the rest the 2×
- * `realesr-animevideov3` pass of 1, which sharpened their compression noise
- * along with them.
- */
+/** Raise this when the upscaling changes. The scheduler then makes every older upscale again. */
 const currentMethod = 3;
 
 /**
@@ -265,12 +253,7 @@ export const upscales = {
 	},
 
 	/**
-	 * Asks for one of a series' title's backdrops to be upscaled. The scheduler
-	 * makes it (see {@link upscales.run}) and, when it is ready and the
-	 * original is still the title's chosen backdrop, chooses it in its place.
-	 * Asking again keeps a live job, chooses a ready upscale, or queues a new
-	 * attempt after a failure or a lost job.
-	 *
+	 * Asking again keeps a live job, chooses a ready upscale, or retries a failed one.
 	 * @throws {UnknownSeriesError} when the ID does not identify a series.
 	 * @throws {InvalidInputError} when the URL is not one of the title's backdrops.
 	 */

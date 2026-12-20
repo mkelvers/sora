@@ -10,20 +10,9 @@ import { profiles } from "./profiles";
 import { limitSignIn } from "./sign-in-policy";
 
 /**
- * Accounts and sessions, by username and password.
- *
- * Mount {@link auth.handler} at `/v1/auth/*`. Browsers may use its session
- * cookie; every other client (the web server, TV and mobile apps) sends the
- * session token as `Authorization: Bearer <token>`, which the `bearer`
- * plugin accepts. Signing in returns that token.
- *
  * Nobody can sign up: accounts are made with `bun run auth:create-account`.
- * A new account starts with one profile, named after the account. Better
- * Auth insists on an e-mail, so accounts hold `<username>@sora.invalid`.
- *
- * Keep the API's `clientAddress` middleware in front of the handler. It
- * accepts the web app's forwarded address with its client key and replaces
- * the header with the connection address for other callers.
+ * Keep the API's `clientAddress` middleware in front of the handler, or callers can forge their
+ * address.
  */
 export const auth = betterAuth({
 	advanced: {

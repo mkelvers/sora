@@ -11,21 +11,9 @@ import { disambiguator, normalize } from "./titles";
 import { Word } from "./word";
 
 /**
- * Brings the search index up to date with AniList.
- *
- * A full sync reads the whole catalogue, most popular first, which also
- * refreshes every entry's popularity; it takes about 400 requests. AniList
- * serves at most 5000 entries for one filter, so the full sync reads the
- * catalogue in windows: each takes up where the last left off, with entries
- * no more popular than the last one read. That one's equals are read again,
- * so none fall between two windows.
- *
- * An incremental sync reads the most recently changed entries until it
- * reaches ones already stored.
- *
- * @returns How many pages were read and how many entries were stored.
- * @throws {UpstreamUnavailableError} when AniList fails; entries
- *   stored before the failure are kept, and a retry resumes from the stored pages.
+ * A full sync takes about 400 requests. AniList serves at most 5000 entries per filter, so it
+ * reads the catalogue in overlapping popularity windows.
+ * @throws {UpstreamUnavailableError} when AniList fails.
  */
 export const syncAnime = async (options: { full: boolean }) => {
 	/**
@@ -92,15 +80,8 @@ export type SearchCandidate = Pick<
 >;
 
 /**
- * Matches a normalized query shorter than {@link trigramLength} as a whole
- * word of the search text, or as two words run together, which covers every
- * match {@link textScore} accepts of so short a query: the title itself, a
- * word of it, or its initials, since a word that short allows no typo.
- *
- * The trigram index cannot find such a query, so offering candidates by
- * similarity would score every entry of the index on every keystroke.
- * Normalized text holds only letters, digits, and spaces, none of them
- * special in a pattern.
+ * Matches a query too short for trigrams as a whole word. Scoring by similarity would score
+ * every entry on every keystroke.
  */
 export const shortQueryPattern = (query: string) => {
 	const spellings = [
@@ -218,18 +199,10 @@ export const popularityWeight = (popularity: number) =>
 	0.4 + 0.6 * Math.min(1, Math.log10(Math.max(0, popularity) + 1) / 6.2);
 
 /**
- * Orders candidates by how well they answer a query: how closely one of
- * their titles matches it, weighed by how popular they are.
- *
- * A title that is the query scores highest, then one that starts with it,
- * then one containing all its words, then one whose initials it is, then one
- * that merely resembles it, as with a typo. Synonyms count a little less than
- * the English, romaji, and native titles, since AniList lists loose ones:
- * "Demon Slayer" is a synonym of the short film Onigiri.
- *
- * Popularity decides between titles that match about equally well, so the
- * show a query is almost always after comes first, and a close match to an
- * obscure title does not bury a slightly looser match to a famous one.
+ * Ranks by title match, then popularity, so a famous show isn't buried under an obscure closer
+ * match.
+ * Synonyms count less because AniList lists loose ones: "Demon Slayer" is a synonym of the film
+ * Onigiri.
  */
 export const rankCandidates = <TCandidate extends SearchCandidate>(
 	query: string,
@@ -250,14 +223,8 @@ export const rankCandidates = <TCandidate extends SearchCandidate>(
 };
 
 /**
- * Finds the AniList entries that best match a query, best first, applying
- * the browse filters. Adult entries and short TV series are never
- * returned. Music videos are returned only when `format` asks for them.
- *
- * Candidates come from the index by trigram similarity, which forgives typos
- * and word order; a query too short for trigrams is matched as a word, see
- * {@link shortQueryPattern}. Those whose titles match well enough are ranked
- * by {@link rankCandidates}, or ordered by `sort` when one is given.
+ * Never returns adult entries or short TV series, and returns music videos only when `format`
+ * asks.
  */
 export const findAnime = async (
 	query: string,

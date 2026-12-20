@@ -85,14 +85,9 @@ export const providerEpisodes = pgTable(
 );
 
 /**
- * The episodes AniKoto streams dubbed in English, by AniList entry and
- * episode, and when each dub came out. AniKoto says only which episodes are
- * dubbed, and no schedule covers every dub, so the moment a dub is first
- * seen on an episode AniKoto already carried is recorded as it happens; see
- * `refreshProviderUnits`.
- *
- * Every dubbed episode has a row, so a dub AniKoto's list drops for a while
- * is not taken for a new one when it is back.
+ * When AniKoto first carried each English dub, recorded as it happens because no schedule covers
+ * every dub.
+ * Every dubbed episode has a row, so a dub that drops out for a while isn't new when it returns.
  */
 export const episodeDub = pgTable(
 	"episode_dub",
@@ -154,15 +149,9 @@ export const anikotoSeries = pgTable(
 );
 
 /**
- * How each provider's calls went, per operation and hour. Every call through
- * the provider interface is counted, including the ones playback falls
- * through silently, so a provider that stops working shows up here.
- *
- * `empty` counts calls that returned nothing without failing: no match, or
- * no episodes. A scraper whose site changed often returns nothing rather
- * than throwing, so a jump in `empty` is as telling as one in `failed`.
- *
- * Rows older than a month are pruned by the scheduler.
+ * Provider calls per operation and hour, kept for a month.
+ * `empty` matters as much as `failed`: a scraper whose site changed often returns nothing
+ * instead of throwing.
  */
 export const providerCalls = pgTable(
 	"provider_calls",
@@ -193,13 +182,8 @@ export const providerCalls = pgTable(
 );
 
 /**
- * Which AniList entry each AnimeSchedule show is, as AnimeSchedule links
- * it, so its episodes can be placed in the release calendar and its dubs
- * looked for on AniKoto as they come out. `null` when it links no AniList
- * entry; such a show is looked up again after a week.
- *
- * The scheduler fills it in as shows appear in AnimeSchedule's timetable;
- * see `timetables.sync`.
+ * The AniList entry each AnimeSchedule show links. A show that links none is `null`, and is
+ * looked up again after a week.
  */
 export const animeScheduleShow = pgTable("anime_schedule_show", {
 	anilistId: integer("anilist_id"),
@@ -212,14 +196,8 @@ export const animeScheduleShow = pgTable("anime_schedule_show", {
 export type AirType = "raw" | "sub" | "dub";
 
 /**
- * AnimeSchedule's timetable: when each episode of a show airs in Japan
- * (`raw`), streams with English subtitles (`sub`), and comes out dubbed in
- * English (`dub`). Episodes are numbered as the show's AniList entry
- * numbers them; see {@link animeScheduleShow} for the entry.
- *
- * The scheduler keeps last week to next week as AnimeSchedule lists them,
- * leaving out delayed episodes; see `timetables.sync`. Earlier weeks stay as
- * they were last listed.
+ * When each episode airs (`raw`), streams subbed (`sub`) and comes out dubbed (`dub`), numbered
+ * as AniList does.
  */
 export const animeScheduleRelease = pgTable(
 	"anime_schedule_release",
@@ -242,15 +220,10 @@ export const animeScheduleRelease = pgTable(
 );
 
 /**
- * How a sub's English subtitles move onto one dub's timeline so each cue
- * shows while the dub says it, found by matching the cues to the words
- * whisper.cpp hears in the dub; see `retimeCues`. Keyed by what identifies
- * the pair of encodes, since stream URLs expire but their paths do not.
- * Rows written before whisper.cpp were matched to the dub's own AI
- * transcript, and are replaced as {@link dubTranscription} reaches them.
- *
- * A row with null `shifts` records that the dub's speech does not match the
- * sub's script, or the sub has too few lines to tell.
+ * How a sub's cues move onto a dub's timeline. Keyed by the pair of encodes, since stream URLs
+ * expire.
+ * Null `shifts` means the dub doesn't match the sub's script, or the sub has too few lines to
+ * tell.
  */
 export const subtitleRefinement = pgTable("subtitle_refinement", {
 	/** Where each matched cue goes; see `CueAnchor`. */
@@ -296,15 +269,9 @@ export const dubTranscription = pgTable(
 );
 
 /**
- * Where an episode's theme songs play in one video, found by looking for the
- * anime's openings and endings in the video's own audio; see
- * `findSongs`. Playback puts these in place of the provider's skip
- * segments.
- *
- * Kept as small as it can be: no audio or fingerprints are stored, only the
- * spans. A kind with no span was not found, and keeps the provider's. A row
- * keyed by an episode rather than a video marks the episode as looked at;
- * see `episodeDetectionKey`.
+ * Where theme songs play in a video, which replaces the provider's skip segments. A kind with no
+ * span keeps the provider's.
+ * A row keyed by an episode marks it as looked at; see `episodeDetectionKey`.
  */
 export const skipDetection = pgTable("skip_detection", {
 	checkedAt: timestamptz("checked_at").notNull(),
@@ -324,14 +291,8 @@ export const skipDetection = pgTable("skip_detection", {
 });
 
 /**
- * Every subtitle language a stream of the series was served with, as BCP 47
- * tags such as `en` or `pt-BR`: tracks of a sub or a dub, and English for a
- * sub whose subtitles are burned in. Episodes of one series often differ,
- * so these are what any of them had.
- *
- * Playback adds what each stream it resolves has, at no cost of its own; a
- * series nobody has played is looked at once, when its page is first read
- * (see `probeSubtitleLanguages`).
+ * Subtitle languages any episode of the series was served with, as BCP 47 tags, including
+ * burned-in English.
  */
 export const seriesSubtitles = pgTable("series_subtitles", {
 	/** When a stream was last looked at for them. */

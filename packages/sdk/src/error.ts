@@ -3,15 +3,8 @@ import { ProblemBody } from "@sora/api/schemas";
 import type { Problem } from "@sora/api/schemas";
 import { attempt, parseRetryAfter, second } from "@sora/shared";
 
-/**
- * A request the API answered with an error.
- *
- * Branch on {@link SoraError.code}, which is stable, such as
- * `SERIES_NOT_FOUND` or `PLAYBACK_UNAVAILABLE`; the message may change. The
- * API may add codes, so handle ones you do not know.
- */
+/** Branch on {@link SoraError.code}: the message may change, and the API may add codes. */
 export class SoraError extends Error {
-	/** The HTTP status. */
 	readonly status: number;
 	/** The API's failure code, or `HTTP_ERROR` when the response carried no problem body. */
 	readonly code: string;
@@ -20,10 +13,7 @@ export class SoraError extends Error {
 	/** How long the API asked to wait before retrying, in seconds, when it said. */
 	readonly retryAfterSeconds: number | null;
 
-	/**
-	 * What a failed response may carry: the API's problem, or Better Auth's
-	 * `{ message, code }` from the `/v1/auth` endpoints.
-	 */
+	/** The API's problem, or Better Auth's `{ message, code }` from `/v1/auth`. */
 	static readonly #failure = ProblemBody.pick({
 		code: true,
 		detail: true,
@@ -51,7 +41,6 @@ export class SoraError extends Error {
 		this.retryAfterSeconds = details.retryAfterSeconds;
 	}
 
-	/** Builds the error for a failed response, reading its problem or Better Auth body when it has one. */
 	static async from(
 		response: Pick<Response, "headers" | "json" | "status" | "statusText">,
 	): Promise<SoraError> {

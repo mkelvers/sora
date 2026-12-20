@@ -204,23 +204,10 @@ export const connect = ({ fetch, store }: TmdbDependencies) => {
 	};
 
 	/**
-	 * Fetches a TMDB v3 resource with request coalescing and rate limiting,
-	 * storing the response (see `tmdbResponse`), and validates it against
-	 * `schema`.
-	 *
-	 * A stored response younger than `maxAgeMs` is returned without a network
-	 * call. Identical concurrent requests share one upstream call. When TMDB is
-	 * unavailable, an older stored response is served rather than failing.
-	 *
-	 * @returns The validated response, or `null` when TMDB answers 404.
-	 * @throws {UpstreamUnavailableError} when TMDB fails or returns data
-	 *   that does not match `schema`, and no usable response is stored.
-	 *
-	 * @example
-	 * ```ts
-	 * const show = await tmdb("/tv/82684", {}, TvShowSchema, { maxAgeMs: day });
-	 * // await tmdb("/tv/82684/episodes", {}, ...) does not compile: no such endpoint
-	 * ```
+	 * Returns a stored response younger than `maxAgeMs`, or an older one when TMDB is down.
+	 * `null` when TMDB answers 404.
+	 * @throws {UpstreamUnavailableError} when TMDB fails or returns data that does not match
+	 * `schema`, and no usable response is stored.
 	 */
 	const tmdb = async <Path extends TmdbPath, TSchema extends z.ZodType>(
 		path: Path,

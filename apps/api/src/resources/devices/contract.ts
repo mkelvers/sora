@@ -4,7 +4,6 @@ import { DeviceSchema } from "@sora/core/models/account";
 import { CountMetaSchema, envelope } from "../../openapi/envelope";
 import { json, problem, signedIn } from "../../openapi/schemas";
 
-/** The devices signed in to the account. */
 export const contract = {
 	listDevices: createRoute({
 		description:

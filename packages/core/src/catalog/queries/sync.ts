@@ -179,13 +179,8 @@ export class Sync {
 	}
 
 	/**
-	 * Stores a page's entries and their tags, and returns the entries' rows.
-	 *
-	 * A stored row is rewritten only when something in it changed: a sync
-	 * reads thousands of unchanged entries, and each rewrite leaves a dead row
-	 * and new trigram index entries behind. Tags AniList no longer lists for
-	 * the entries are removed, and a stored one is rewritten only when it
-	 * changed.
+	 * Rewrites only rows that changed, since each rewrite leaves a dead row and new trigram
+	 * index entries behind.
 	 */
 	async #store(media: IndexedMedia[]) {
 		const rows = media.map((entry) => new IndexedEntry(entry).row);

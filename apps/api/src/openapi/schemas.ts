@@ -1,14 +1,6 @@
-/**
- * The pieces of the OpenAPI document that belong to the API rather than to a
- * model: the problem body, path parameters, request bodies, and the meta of
- * a response. The models themselves are the core's (`@sora/core/models`).
- */
 import { z } from "@hono/zod-openapi";
 
-/**
- * An RFC 9457 problem details body, which every error response carries as
- * `application/problem+json`.
- */
+/** An RFC 9457 problem details body. */
 export const ProblemBody = z
 	.object({
 		code: z.string().openapi({
@@ -19,7 +11,6 @@ export const ProblemBody = z
 		detail: z.string().optional().openapi({
 			example: "Series GYZJ43JMR does not exist",
 		}),
-		/** Every invalid field, for `INVALID_INPUT` problems. */
 		errors: z
 			.array(
 				z.object({
@@ -43,10 +34,8 @@ export const ProblemBody = z
 	})
 	.openapi("Problem");
 
-/** The body of every error response. */
 export type Problem = z.infer<typeof ProblemBody>;
 
-/** A problem response for the given status, for route definitions. */
 export const problem = (description: string) => ({
 	content: {
 		"application/problem+json": {
@@ -56,7 +45,6 @@ export const problem = (description: string) => ({
 	description,
 });
 
-/** A JSON response for the given schema, for route definitions. */
 export const json = <TSchema extends z.ZodType>(schema: TSchema, description: string) => ({
 	content: {
 		"application/json": {
@@ -97,7 +85,6 @@ export const EpisodeNumberParam = z.coerce
 		},
 	});
 
-/** The episode a playback is for, when its stream URLs expire, and the episodes either side of it. */
 export const PlaybackMeta = z
 	.object({
 		episode: z.number().int(),
@@ -148,20 +135,16 @@ export const NotificationsRead = z
 	})
 	.openapi("NotificationsRead");
 
-/** A title, by its series ID. */
 export const SeriesParams = z.object({
 	series_id: SeriesIdParam,
 });
 
-/** Nothing to say about the response beyond its results. */
 export const EmptyMeta = z.object({}).openapi("EmptyMeta");
 
-/** An episode, addressed under its series. */
 export const EpisodeParams = SeriesParams.extend({
 	episode: EpisodeNumberParam,
 });
 
-/** Routes that need a signed-in account, as a bearer token or session cookie. */
 export const signedIn = [
 	{
 		session: [],

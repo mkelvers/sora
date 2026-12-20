@@ -53,17 +53,9 @@ export class BrowsePage {
 	}
 
 	/**
-	 * Finds the stored series of each entry, and queues for the scheduler the
-	 * entries among the first `wanted` that are not stored yet.
-	 *
-	 * The viewer is taken to be waiting on the page they asked for: entries
-	 * there are laid out ahead of anything else, and those further down after
-	 * airing checks. Suggestions ask for a small page, so a query typed letter
-	 * by letter does not queue every faint match of each prefix ahead of new
-	 * episodes.
-	 *
-	 * @returns Each stored entry's series, and the entries the page wanted that
-	 *   are still being prepared, with their places.
+	 * Queues the entries among the first `wanted` that aren't stored, those on the page ahead of
+	 * everything else.
+	 * Suggestions ask for a small page, so typing doesn't queue every faint match.
 	 */
 	async stored(anilistIds: readonly number[]) {
 		const window = this.#window;

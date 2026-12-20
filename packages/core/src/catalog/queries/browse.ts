@@ -39,13 +39,7 @@ const sortOrders: Record<NonNullable<z.infer<typeof BrowseQuerySchema>["sort"]>,
 };
 
 /**
- * Searches and filters the catalog. Adult media is always excluded.
- *
- * @example
- * ```ts
- * const page = await browse({ season: "FALL", seasonYear: 2026, sort: "popular" });
- * ```
- *
+ * Adult media is always excluded.
  * @throws {InvalidInputError} when the query fails {@link BrowseQuerySchema}.
  */
 export const browse = async (query: BrowseQuery): Promise<Page<AnimeCard>> => {

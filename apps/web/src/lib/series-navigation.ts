@@ -9,10 +9,6 @@ interface StorySeries {
 	specials: readonly StoryPart[];
 }
 
-/**
- * The available direct continuation of this title in its selected adaptation,
- * a season's specials included.
- */
 export const storyContinuation = (
 	series: Pick<StorySeries, "id" | "seasons" | "specials">,
 ): StoryPart | undefined => {
@@ -26,10 +22,7 @@ export const storyContinuation = (
 	return parts.find((part) => part.series_id === current.next_series_id && part.episode_count > 0);
 };
 
-/**
- * Prefer the player's next episode within this title. Only cross into a direct
- * story sequel at the last listed episode, never across a gap or into an extra.
- */
+/** Crosses into a sequel only from the last listed episode, never across a gap or into an extra. */
 export const nextEpisodeAddress = (
 	series: StorySeries,
 	episode: number,

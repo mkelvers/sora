@@ -25,15 +25,9 @@ export interface ProviderTraits {
 }
 
 /**
- * Whether a series found by searching titles is the anime.
- *
- * The title must be about as alike as `anime-sdk` asks and number the same
- * instalment ("Season 2" never matches "Season 3"). When AniList knows how
- * many episodes the anime has, the provider's list may not run past them: a
- * longer list is a whole series holding the anime's special, film or one
- * season among others, and playing it would number the episodes wrong. A
- * shorter list, or none, is kept; the title is right and the provider is only
- * missing episodes.
+ * Titles must be alike and number the same instalment.
+ * A list longer than AniList's count is a whole series holding this entry, and would number the
+ * episodes wrong.
  */
 export const acceptsTitleMatch = (anime: Anime, matchedTitle: string, listed: number) => {
 	/** How many episodes more than the anime's count a provider's list may have. */
@@ -169,12 +163,8 @@ export class SdkStreamProvider<
 	}
 
 	/**
-	 * Resolves the stream `anime-sdk` hands out for `language`, keeping only
-	 * videos in that language. Some providers ignore the language they are
-	 * asked for and always serve one: AnimeParadise answers a dub request with
-	 * its Japanese-audio sub, which must not pass for a dub.
-	 *
-	 * @throws {Error} when no video is in `language`.
+	 * Keeps only videos in `language`: AnimeParadise answers a dub request with its
+	 * Japanese-audio sub.
 	 */
 	async resolveStream(episodeId: string, language: ContentLanguage): Promise<ProviderStream> {
 		const resolved = await this.sdk.resolveStream(episodeId, language);

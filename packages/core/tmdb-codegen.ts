@@ -3,15 +3,9 @@ import { writeFile } from "node:fs/promises";
 import { z } from "zod";
 
 /**
- * Generates TMDB's request types (paths, path parameters, query parameters)
- * from its published OpenAPI spec.
- *
- * Only GET operations are read, and response bodies are ignored: the spec
- * derives them from sample payloads, so every field is marked present and
- * non-null. Responses are validated by the Zod schemas in
- * `src/tmdb/resources.ts` instead.
- *
  * Run with `bun run tmdb:generate`.
+ * Response bodies are ignored: the spec derives them from samples, so every field looks present
+ * and non-null.
  */
 const ParameterSchema = z.object({
 	in: z.enum(["path", "query", "header", "cookie"]),

@@ -10,13 +10,8 @@ import type { TmdbFacts } from "./tmdb-title";
 
 export const facts = {
 	/**
-	 * Stores what TMDB and IMDb say about stored titles TMDB lists (see
-	 * `titleFacts`): those with none stored first, then those whose are older
-	 * than 30 days, {@link titlesPerRun} at most. Costs a TMDB
-	 * request per title and an IMDb request per 25.
-	 * A title TMDB fails on is left for the next run.
-	 *
-	 * @throws {Error} when IMDb fails; nothing of the run is stored then.
+	 * Titles with no facts first, then those older than 30 days. One TMDB fails on is left for
+	 * the next run.
 	 */
 	async store() {
 		/**

@@ -241,15 +241,7 @@ export const playableTitles = async (anilistId: number): Promise<Map<number, str
 	return new Map(stored.flatMap((entry) => entry.units.map((unit) => [unit.number, unit.title])));
 };
 
-/**
- * Whether a series lists an episode: AniKoto, the source of truth for which
- * episodes exist, carries it. An episode TMDB has no details for yet is
- * listed with what AniList knows, and gains its title, overview and still
- * once TMDB writes them (see `refreshEpisodeDetails`).
- *
- * Until AniKoto has been looked up for the series' entry, the episode counts
- * as available once {@link isReleased} says it has been released.
- */
+/** AniKoto decides which episodes exist. Until it has been looked up, {@link isReleased} does. */
 export const isAvailable = (
 	title: ReleaseSchedule & {
 		anilistId: number;
@@ -266,14 +258,8 @@ export const isAvailable = (
 };
 
 /**
- * Whether an episode has aired but is still to come out: AniList says it
- * aired, the series does not list it yet (see {@link isAvailable}), and
- * it is the one AniKoto gets next, being the first or following an episode
- * AniKoto carries.
- *
- * That last part leaves out an episode AniKoto skipped while carrying later
- * ones, and the episodes of an entry it has never carried any of. How long
- * the episode stays awaited is up to {@link expectedRelease}.
+ * Aired but not listed yet, and the one AniKoto gets next. That leaves out episodes AniKoto
+ * skipped, and entries it never carried.
  */
 export const isAwaited = (
 	title: ReleaseSchedule & {
@@ -293,18 +279,7 @@ export const isAwaited = (
 	return episode.airedAt <= now && isNext && !isAvailable(title, episode, onAniKoto, now);
 };
 
-/**
- * When an awaited episode (see {@link isAwaited}) is expected to
- * come out: the later of AniList's broadcast time and AnimeSchedule's time
- * for it, which is its subbed stream where there is one and its broadcast
- * otherwise. AnimeSchedule's is later for a stream that follows the
- * broadcast, and for an episode that was put off.
- *
- * @param scheduledAt - AnimeSchedule's time, or `null` when its timetable
- *   does not have the episode.
- * @returns `null` once that time is more than 12 hours ago: the episode did
- *   not come out around when it was expected, and no longer counts as coming.
- */
+/** The later of AniList's and AnimeSchedule's times. `null` once that is more than 12 hours ago. */
 export const expectedRelease = (airedAt: Date, scheduledAt: Date | null, now = new Date()) => {
 	/**
 	 * How long after an episode is expected it is still waited for. AniKoto has

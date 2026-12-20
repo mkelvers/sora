@@ -45,14 +45,9 @@ export class Rows {
 	}
 
 	/**
-	 * Drops the stored mappings that the series now contradict: an AniList
-	 * entry mapped to one series while another names it, and the mapped one
-	 * names a different entry. A mapped series that names none is kept, since
-	 * AniKoto may have split one title across several series. AniKoto files a
-	 * split-cour or later stage under a series of its own after the first
-	 * mapping was made (Steel Ball Run 2nd - 3rd STAGE stayed on its 1-episode
-	 * first stage for a month), and a stored match is otherwise trusted for 30
-	 * days. The next look finds the entry again.
+	 * Drops mappings that AniKoto's own IDs now contradict, as when it later files a split cour
+	 * as its own series.
+	 * Stored matches are otherwise trusted for 30 days.
 	 */
 	async #dropContradicted() {
 		const named = this.#rows.flatMap((row) => {

@@ -21,13 +21,9 @@ export interface AudioSegments {
 }
 
 /**
- * The segments to read a video's audio from: for a master playlist, those of
- * the playlist {@link audioUri} picks, in `language` when one is asked for,
- * followed through a rendition that is a master playlist itself.
- *
+ * The segments to read a video's audio from, in `language` when given.
  * @throws {MissingAudioError} when the video lists audio languages and none is `language`.
  * @throws {StreamUpstreamError} when a playlist cannot be read.
- * @throws {Error} when the audio is encrypted, or its playlists nest too deep.
  */
 export const audio = async (
 	video: Pick<ProviderVideo, "url" | "headers">,

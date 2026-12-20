@@ -65,13 +65,8 @@ export class Listing {
 	}
 
 	/**
-	 * Records the dubs in AniKoto's episode list of an anime that are not
-	 * recorded yet, before the list replaces `previous`, the stored one.
-	 *
-	 * A dub that appeared on an episode the stored list already had came out
-	 * now. One nobody saw come out has no time: the list is the first stored
-	 * for the anime, or the dub arrived together with its episode, which the
-	 * episode coming out already tells.
+	 * Call this before the list replaces `previous`. A dub that arrives with its episode, or in
+	 * the first stored list, gets no time, since nobody saw it come out.
 	 */
 	async recordDubs(
 		units: readonly ProviderEpisode[],

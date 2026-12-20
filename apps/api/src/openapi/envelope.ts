@@ -2,11 +2,6 @@ import { z } from "@hono/zod-openapi";
 import { PreparingTitleSchema } from "@sora/core/models/series";
 import type { PreparingTitle } from "@sora/core/models/series";
 
-/**
- * The body of every successful JSON response: facts about the response, such
- * as paging, under `meta`, and what was asked for under `results`.
- * `results` is an object for one resource and an array for a list.
- */
 export const envelope = <TResults extends z.ZodType, TMeta extends z.ZodType>(
 	results: TResults,
 	meta: TMeta,
@@ -16,7 +11,6 @@ export const envelope = <TResults extends z.ZodType, TMeta extends z.ZodType>(
 		results,
 	});
 
-/** Paging for a list that has more than one page. */
 export const PageMetaSchema = z
 	.object({
 		has_next_page: z.boolean(),
@@ -57,7 +51,6 @@ export const OffsetMetaSchema = z
 	})
 	.openapi("OffsetMeta");
 
-/** The links to the `limit` items either side of the ones from `offset`, keeping the rest of the query. */
 export const offsetLinks = (
 	url: string,
 	page: {
@@ -91,17 +84,12 @@ export const offsetLinks = (
 	};
 };
 
-/** The size of a list that is always returned whole. */
 export const CountMetaSchema = z
 	.object({
 		count: z.number().int().nonnegative(),
 	})
 	.openapi("CountMeta");
 
-/**
- * The meta of a page: its paging, and links to the pages next to it that
- * keep the rest of the request's query.
- */
 export const pageMeta = (
 	url: string,
 	page: {

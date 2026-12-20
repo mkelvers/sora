@@ -190,19 +190,9 @@ export const brokenQueries = async (session: ReservedSQL, queries: readonly File
 export const migrationLockKey = 7_302_024_001;
 
 /**
- * Applies pending migrations from `packages/core/drizzle`, then
- * graphile-worker's own.
- *
- * Call once at process startup, before serving requests. Replicas starting
- * together take turns: each holds a PostgreSQL advisory lock while it
- * migrates, so a later one finds nothing left to apply.
- *
- * Refuses to migrate when drizzle would skip a migration without saying so
- * (see {@link skippedMigrations}), and fails after migrating when the
- * database still lacks a table or column the code defines (see
- * {@link missingSchema}), or refuses a query of a `.sql` file (see
- * {@link fileQueries}), naming each one; the database-migrations skill says how to repair the
- * database.
+ * Call once at startup. Replicas take turns through an advisory lock.
+ * Fails when drizzle would skip a migration silently, or the schema or a `.sql` query doesn't
+ * fit afterwards; the database-migrations skill says how to repair that.
  */
 export const migrate = async () => {
 	const schemaModules = [auth, catalog, library, playback, scheduler, series];

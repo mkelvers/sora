@@ -30,12 +30,8 @@ export const franchiseRelations = new Set<MediaRelation>([
 ]);
 
 /**
- * Entries loaded recently by this process, by AniList ID.
- *
- * Walking a franchise and resolving each entry's prequels request the same
- * entries again and again. AniList responses by ID are not stored, so
- * without this each would cost an AniList request against a limit of 30–90
- * per minute.
+ * Walking a franchise asks for the same entries repeatedly, and AniList responses by ID aren't
+ * stored.
  */
 class Recent {
 	/** Bounds the entries kept; the oldest are evicted first. */
@@ -130,18 +126,8 @@ class Recent {
 const recent = new Recent();
 
 /**
- * Loads franchise entries by AniList ID. Each also brings the entries
- * related to it, which are kept for later calls, so walking a franchise
- * costs one request for every two steps.
- *
- * IDs asked for while a request waits its turn share it, up to 250, so the
- * layouts of many titles at once, as a search starts, cost a request or two
- * rather than one each; see {@link loadMedia}.
- *
- * Unknown, adult, and music-video IDs are left out: music videos are not
- * watchable series, and adult media is never served.
- *
- * @param load - Fetches entries from AniList; tests pass their own.
+ * Also brings each entry's relations, so a franchise costs one request for every two steps.
+ * Unknown, adult and music-video IDs are left out.
  */
 export const loadByIds = async (
 	ids: Iterable<number>,

@@ -30,16 +30,8 @@ export interface TimetableRelease {
 }
 
 /**
- * Reads every episode AnimeSchedule's timetable lists for one ISO week,
- * Monday to Sunday, raw, subbed, and dubbed: one request, about 130 KB.
- * Times are in UTC. An entry for several episodes at once, such as a
- * double-episode premiere, is listed as each of them.
- *
- * A delayed episode is left out until the week it airs; see
- * {@link Entry.heldBack}. An entry that does not match {@link Entry.schema}
- * is left out rather than failing the rest.
- *
- * @throws {Error} when AnimeSchedule cannot be read.
+ * Reads one ISO week, in UTC. Leaves out entries that are delayed (see {@link Entry.heldBack})
+ * or malformed.
  */
 export const fetchWeek = async (
 	http: HttpClient,
@@ -107,13 +99,8 @@ class Shows {
 	}
 
 	/**
-	 * The AniList entry of each show, as the show links it, or `null` when it
-	 * links none.
-	 *
-	 * Stored links are reused; a show not stored yet is looked up once, a
-	 * request each, since the API matches several AniList IDs only when one
-	 * show has them all. One linking nothing is looked up again after a week,
-	 * and one that cannot be looked up is left out.
+	 * The AniList entry of each show, or `null` when it links none. Looks up each new show on
+	 * its own: the API only matches several AniList IDs when one show has them all.
 	 */
 	async links(): Promise<Map<string, number | null>> {
 		/** How long a show that links no AniList entry waits before it is looked up again. */
@@ -211,15 +198,8 @@ class Shows {
 
 export const timetables = {
 	/**
-	 * Stores AnimeSchedule's timetable from last week to next week in
-	 * {@link animeScheduleRelease}, replacing what each week held, and links
-	 * shows it has not seen before to their AniList entries; see
-	 * {@link Shows.links}.
-	 *
-	 * Asks AnimeSchedule's API three times, plus once for each new show.
-	 *
-	 * @returns The AniList entries of the stored episodes.
-	 * @throws {Error} when AnimeSchedule cannot be read; weeks read before then stay stored.
+	 * Replaces the stored timetable from last week to next week. Returns the AniList entries it
+	 * covers.
 	 */
 	async sync(http: HttpClient, now = new Date()): Promise<number[]> {
 		/** The weeks {@link timetables.sync} keeps, counted from this week. */

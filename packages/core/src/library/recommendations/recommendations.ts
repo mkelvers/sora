@@ -5,16 +5,8 @@ import { Taste } from "./taste";
 
 export const recommendations = {
 	/**
-	 * Rows for a profile's home page beyond what is trending, each with a
-	 * reason to be there. A profile that played or listed titles gets rows
-	 * "Because you watched" a recent favourite, titles sharing its genres, and
-	 * rows of its favourite genres; every profile gets the best liked titles
-	 * and films it has not seen. Titles it played or listed, in any status, and
-	 * every other season of them, are never recommended, and a title shows in
-	 * one row only. A row with fewer than {@link minimumRowSize} titles is
-	 * dropped.
-	 *
-	 * Reads only the database.
+	 * Never recommends titles the profile played or listed, or other seasons of them. A title
+	 * shows in one row only.
 	 */
 	async list(userId: string): Promise<Recommendations> {
 		/** How many rows are built from a single title the profile watched, and from their genres. */

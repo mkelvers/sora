@@ -25,17 +25,9 @@ export class Mapper {
 	}
 
 	/**
-	 * Resolves where the entry lives on TMDB, using the stored mapping while
-	 * it is still valid.
-	 *
-	 * The entry's prequel and parent are resolved first, because a sequel is
-	 * usually a later season of the show its prequel maps to, and an OVA is
-	 * usually a special of its parent's show. Candidate shows and movies come
-	 * from those mappings, from the entry's TMDB hint (see `hints.ts`), and from
-	 * TMDB title searches; `placeInShow` and `placeAsMovie` decide between
-	 * them, so a wrong hint is no more trusted than a search result.
-	 * Concurrent calls for the same entry share one resolution.
-	 *
+	 * Resolves the prequel and parent first: a sequel is usually a later season of the same
+	 * show, and an OVA one of its specials.
+	 * Hints are only candidates, trusted no more than a search result.
 	 * @throws {UpstreamUnavailableError} when AniList or TMDB fail.
 	 */
 	async resolve(): Promise<TmdbMapping> {
@@ -139,13 +131,8 @@ export class Mapper {
 	}
 
 	/**
-	 * Resolves the entry's prequels and parents. Entries already being resolved
-	 * further up the chain are skipped, which breaks relation cycles.
-	 *
-	 * Unlike {@link Mapper.resolve}, this never waits on a resolution already in
-	 * flight. Two concurrent resolutions whose relations form a cycle (an OVA's
-	 * parent listing the OVA as its prequel) would otherwise wait on each other
-	 * forever; `resolving` stops the recursion instead.
+	 * Never waits on a resolution in flight: two whose relations form a cycle would wait on each
+	 * other forever.
 	 */
 	async #predecessors(resolving: ReadonlySet<number>): Promise<Predecessor[]> {
 		const edges = (this.#entry.relations?.edges ?? []).flatMap((edge) => {

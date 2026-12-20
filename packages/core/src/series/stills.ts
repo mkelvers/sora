@@ -33,21 +33,10 @@ class Still {
 
 export const stills = {
 	/**
-	 * Chooses the still of a TMDB episode: the best ranked (see `bestFirst`)
-	 * of those TMDB lists for it that has no language, no black bars, and no
-	 * title card or text a model can read on it. A still with a language has a
-	 * logo or title over it more often than not, so it is not taken while
-	 * another exists.
-	 *
-	 * When none is fit, the best ranked is taken all the same: an episode with
-	 * a title card for a still, as Bleach's are, looks better than one with the
-	 * series' backdrop for it.
-	 *
-	 * @param defaultPath - TMDB's own pick for the episode, which wins ties and
-	 *   stands when TMDB lists no stills.
-	 * @returns The still's path, or `null` when TMDB has none for the episode.
-	 * @throws {UpstreamUnavailableError} when stills are listed but none
-	 *   could be loaded.
+	 * Prefers stills with no language, black bars or text. When none is fit, the best ranked
+	 * still beats the series' backdrop.
+	 * Returns `null` when TMDB has none.
+	 * @throws {UpstreamUnavailableError} when stills are listed but none could be loaded.
 	 */
 	async choose(
 		showId: number,

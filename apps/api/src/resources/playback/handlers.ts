@@ -6,7 +6,6 @@ import { onInvalidRequest } from "../../errors";
 import type { V1Env } from "../../errors";
 import { contract } from "./contract";
 
-/** The handlers for {@link contract}. */
 export const handlers = new OpenAPIHono<V1Env>({
 	defaultHook: onInvalidRequest,
 })
@@ -40,7 +39,6 @@ export const handlers = new OpenAPIHono<V1Env>({
 		// Stream URLs expire; a cached playback would hand out dead ones.
 		c.header("Cache-Control", "no-store");
 
-		// An episode's playback URL, relative to the API's origin.
 		const path = (number: number) => `/v1/series/${series_id}/episodes/${number}/playback`;
 
 		let next: string | null = null;

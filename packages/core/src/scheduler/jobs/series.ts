@@ -26,16 +26,7 @@ import { Absence } from "./absence";
 import { Behind, storedShowMs } from "./behind";
 import { StoredEpisodes } from "./stored-episodes";
 
-/**
- * Lays out and stores one AniList entry as a series.
- *
- * Queued for a new entry, for the entries related to a stored series, and
- * while a stored entry airs. Throwing lets graphile-worker retry with
- * backoff, which is how an AniList or TMDB outage is handled.
- *
- * Nothing is done when the series was laid out after the job was last
- * queued: that layout already has what the job was queued for.
- */
+/** Does nothing when the series was laid out after the job was queued. */
 export const storeEntry: Task = async (rawPayload, helpers) => {
 	const { anilistId } = parseInput(
 		z.object({
@@ -106,20 +97,9 @@ export const storeEntry: Task = async (rawPayload, helpers) => {
 export const discoverEntriesTask = "discover-series-entries";
 
 /**
- * Finds AniList entries whose series should be stored and queues storing
- * them. Reads every upcoming and airing entry and picks those not stored yet
- * that:
- *
- * - are airing, so the release schedule can show them;
- * - premiere within {@link premiereWindowMs}, for the same reason;
- * - or are related to a stored entry, such as a newly announced season, so
- *   its franchise lists it.
- *
- * With `PRELOAD_TITLES` off, only the last: the release timetable stores
- * what airs this week, and other titles are stored when someone opens them.
- *
- * An entry that qualifies for none of these yet is simply looked at again
- * on the next run.
+ * Queues entries that are airing, premiere within {@link premiereWindowMs}, or relate to a
+ * stored one.
+ * With `PRELOAD_TITLES` off, only the last.
  */
 export const discoverEntries: Task = async (_payload, helpers) => {
 	/** Upcoming entries premiering within this window are stored ahead of time. */
@@ -216,29 +196,10 @@ const isUnnamed = sql`(${titleEpisode.title} is null or ${titleEpisode.title} ~*
 export const refreshDetailsTask = "refresh-episode-details";
 
 /**
- * Fills in the title, overview, runtime, and still TMDB got for an episode
- * after it aired, from the episode's change log (see `withEdits`). TMDB has
- * them an hour or two after the broadcast for most episodes, and serves the
- * show without them for hours more.
- *
- * Only the episodes worth asking about are, each with a request of its own:
- *
- * - one a series lists, so TMDB lists it and AniKoto carries it;
- * - that aired within the time its change log is read for;
- * - and lacks a title other than TMDB's "Episode N", an overview, or a
- *   still that the episode before it has. What TMDB never wrote for the
- *   last episode, as for most donghua, it is not asked about for this one;
- *   a first episode is asked about in full.
- *
- * How often is up to {@link Absence.recheckAfter}: every run for the first two
- * hours after it aired, then less and less often. Measured over the 197
- * episodes of thirteen days, that is about 115 requests a day, and details
- * are stored a median of eight minutes after TMDB gets them.
- *
- * The details are written straight into the stored episodes: a layout needs
- * AniList, whose requests go to more urgent jobs first, so a queued one can
- * wait for hours. A layout reads the same change logs as they are stored,
- * so it writes the same details.
+ * TMDB has an episode's details an hour or two after broadcast, but serves the show without them
+ * for hours more. This reads its change log instead.
+ * Writes straight to the stored episodes, since a layout can wait hours for AniList.
+ * Skips a field the previous episode lacks too: TMDB rarely writes those.
  */
 export const refreshEpisodeDetails = async (
 	_payload: Parameters<Task>[0],
@@ -370,37 +331,12 @@ export const refreshEpisodeDetails = async (
 export const refreshListingsTask = "refresh-episode-listings";
 
 /**
- * Asks TMDB again for the shows of stored series with an episode that a
- * series lists, or would, and that TMDB is behind on:
- *
- * - one AniKoto carries that TMDB does not list, which a series lists
- *   without details until TMDB does, however long that takes.
- *   The show is asked for as often as {@link Absence.recheckAfter} says: hourly
- *   for an episode that just aired, and monthly for the many specials and
- *   recaps TMDB has not listed in years and mostly never will. Listing it
- *   changes the layout, so the series is queued to be laid out again once
- *   TMDB lists episodes it did not list before, or lists episodes past
- *   those its stored match links (see `continuesPastLinks`), which expires
- *   the match; some never line up with
- *   TMDB's numbering, and laying them out again changed nothing.
- * - one that aired lately and still has no title other than TMDB's
- *   "Episode N", no overview, or no still. {@link refreshEpisodeDetails}
- *   fills in the ones TMDB is likely to write within minutes; this asks for
- *   the whole show daily, for the rest and for what else TMDB changed of
- *   it. Tracking an anime stops once its last episode airs, so without
- *   either a finale keeps its bare title.
- *
- * TMDB's details are copied straight into the stored episodes of each show
- * fetched. A film's details only come with a layout, which is queued daily
- * while one is missing. So do those of an entry TMDB was not matched to,
- * often a new season TMDB lists hours after it premieres: it is matched
- * again as often as {@link Absence.recheckAfter} says, from hourly while the
- * episode is new to daily.
- *
- * Measured on 198 series with an unlisted episode and 17 with one lacking
- * details, that is about 25 requests a day. An unmatched entry costs at most
- * about 45 layouts over the twelve days after an episode, ten of them in the
- * first ten hours, and none once it is matched; two had a new episode.
+ * Asks TMDB again for shows missing an episode AniKoto carries, or missing details of a recent
+ * one.
+ * How often is up to {@link Absence.recheckAfter}: hourly for a new episode, down to monthly for
+ * specials TMDB may never list.
+ * Lays a series out again only when TMDB lists something new, or a film or unmatched entry is
+ * due.
  */
 export const refreshEpisodeListings = async (
 	_payload: Parameters<Task>[0],

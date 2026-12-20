@@ -62,17 +62,9 @@ export class AniKoto implements StreamProvider {
 	}
 
 	/**
-	 * Lists the episodes as `anime-sdk` does, with the languages, filler
-	 * flags, and times added that AniKoto's own episode list gives.
-	 *
-	 * AniKoto's JSON API, which `anime-sdk` reads, leaves out many dubs its
-	 * player streams (Banished from the Hero's Party episodes 1–3, a quarter
-	 * of Hunter x Hunter's). An episode therefore has every language either
-	 * the API or the episode list names. Only the episode list marks filler.
-	 *
-	 * Both are best-effort: when the episode list cannot be read, or leaves
-	 * an episode out, the episode keeps the API's languages and has no filler
-	 * flag or time added.
+	 * Adds AniKoto's own episode list to its JSON API, which leaves out many dubs its player
+	 * streams.
+	 * Only the episode list marks filler.
 	 */
 	async listEpisodes(mediaId: string): Promise<ProviderEpisode[]> {
 		const [units, { data, error }] = await Promise.all([
@@ -132,13 +124,8 @@ export class AniKoto implements StreamProvider {
 	}
 
 	/**
-	 * Reads AniKoto's episode list, as its watch page loads it. Each episode's
-	 * link carries `data-sub` and `data-dub` flags, which the watch page's
-	 * language switch follows, a `filler` class on filler episodes, and a
-	 * `data-timestamp` of when AniKoto added the episode, in Unix seconds.
-	 *
-	 * @returns Each listed episode's languages, filler flag, and time added, by number.
-	 * @throws {Error} when the list cannot be read or lists no episodes.
+	 * Scraped from the watch page's links: `data-sub`, `data-dub`, a `filler` class and
+	 * `data-timestamp`.
 	 */
 	private async episodes(mediaId: string): Promise<Map<number, ListedEpisode>> {
 		/** AniKoto's episode list, as its watch page loads it: HTML in a JSON envelope. */

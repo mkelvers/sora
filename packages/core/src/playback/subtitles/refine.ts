@@ -125,12 +125,8 @@ class Matching {
 	}
 
 	/**
-	 * Whether `shifts` say a later cue long before an earlier one, which means
-	 * they were found from words that only happen to match: a dub does not play
-	 * its footage in another order. Where it cuts footage, though, the lines
-	 * after the cut do land before the last lines inside it, by as much as was
-	 * cut, so going back as far as the picture's largest cut is not held
-	 * against them.
+	 * Shifts that go back further than the picture's largest cut come from words that only
+	 * happen to match.
 	 */
 	#goesBack(shifts: TimelineShift[]) {
 		const picture = this.#picture ?? [];
@@ -759,22 +755,9 @@ class Matching {
 }
 
 /**
- * Moves each cue of the sub's subtitles to when the dub says it.
- *
- * Cue text and the dub's speech come from different scripts, so cues are
- * matched to what is said by the words they share. First, the offset between
- * the timelines is found from cues and phrases that match closely wherever
- * they are, which needs no help from the picture and so also works when the
- * encodes could not be aligned by their segments. Then each cue is matched,
- * in order, to the run of spoken words near where it should be that it
- * shares most words with, and takes the speech's onset when it can be
- * identified. A cue without a reliable onset is left to the timeline shift.
- *
- * @param cues - The sub's English dialogue cues, in order.
- * @param words - What the dub says, in order.
- * @param picture - How the encodes' picture aligns, when it could be told.
- * @returns `null` when too few cues match the speech for the dub to be the
- *   same script, or they match it in another order.
+ * Finds the overall offset from close matches first, then matches each cue in order to the
+ * speech near it.
+ * Returns `null` when the dub isn't the same script.
  */
 export const retimeCues = (
 	cues: Cue[],

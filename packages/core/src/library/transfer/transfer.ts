@@ -192,16 +192,9 @@ export const exportLibrary = async (
 };
 
 /**
- * Puts what a file or another site's list holds into a profile: a Sora
- * export, an AniList user's public list, or a MyAnimeList export. It only
- * adds. See {@link Importer.add} for what stays as it is.
- *
- * From another site a title is put on the watchlist with its status, and
- * the episodes up to the ones watched are marked watched, as
- * `progress.markWatched` would. A completed title has every released episode marked.
- *
- * @throws {InvalidInputError} when the import fails {@link LibraryImportSchema},
- *   or the AniList user is unknown or private.
+ * Only adds to the profile; see {@link Importer.add}.
+ * @throws {InvalidInputError} when the import fails {@link LibraryImportSchema}, or the AniList
+ * user is unknown or private.
  * @throws {UpstreamUnavailableError} when AniList cannot be reached.
  */
 export const importLibrary = async (

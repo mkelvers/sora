@@ -24,15 +24,9 @@ export class Continuity {
 	}
 
 	/**
-	 * Finds the series a profile follows, including connected seasons, as
-	 * AniList relates them by sequel and prequel. Each uses the earliest
-	 * watchlist or recorded playback time in its connected seasons as the
-	 * cutoff for new releases.
-	 *
-	 * Relations are followed through series that are not followed too, so the
-	 * second sequel of a followed series is found while the first one is not
-	 * stored. Entries in `excluded` are left out, even when they were watched.
-
+	 * The series a profile follows, with their sequels and prequels.
+	 * Relations are followed through unfollowed series too, so a second sequel is found before
+	 * the first is stored.
 	 */
 	async series(): Promise<Map<number, Date>> {
 		await this.#follow([...this.#seen]);

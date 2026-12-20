@@ -125,15 +125,10 @@ class Title {
 	}
 
 	/**
-	 * The stored titles of a series' franchise (see {@link FranchiseWalk}), this
-	 * one included, as {@link Franchise} lists them: those with an episode
-	 * to watch, and the seasons announced but yet to come out, which the page
-	 * shows as coming soon. Other titles yet to come out, those still queued for
-	 * storing, and music videos, are left out, though the series itself is always
-	 * listed. Whether
-	 * a title has come out is told by its listed episodes, not by AniList's
-	 * status, which reads "not yet released" until its airing check runs, often
-	 * well after the first episode can be watched.
+	 * Titles with an episode to watch, and announced seasons. The series itself is always
+	 * listed.
+	 * Goes by listed episodes, not AniList's status, which can lag well behind the first
+	 * episode.
 	 */
 	async franchise(): Promise<FranchisePart[]> {
 		const row = this.#row;
@@ -576,13 +571,7 @@ export type ReleasesQuery = z.input<typeof ReleasesQuerySchema>;
 
 export const titles = {
 	/**
-	 * The episodes before and after one, for moving through a title in order.
-	 *
-	 * Only the episodes the title lists count (see {@link isAvailable}), so
-	 * `next` is never an episode AniKoto does not carry yet. Each is `null` at
-	 * either end: playing never runs on into another title, such as the next
-	 * season.
-	 *
+	 * Counts only listed episodes. `null` at either end: playing never runs into another title.
 	 * @throws {UnknownSeriesError} when the ID does not identify a series.
 	 */
 	async adjacentEpisodes(
@@ -624,29 +613,13 @@ export const titles = {
 	},
 
 	/**
-	 * Searches and filters the catalog, returning one card per AniList entry:
-	 * a show's seasons, films, and OVAs are each a title of their own.
-	 *
-	 * Both are answered from the local search index, AniList's catalogue
-	 * mirrored, so they never wait on AniList or its rate limit. A text search
-	 * is ranked by how well titles match and how popular they are (see
-	 * {@link findAnime}). Browsing without one orders the entries by `sort`
-	 * and lists only those AniKoto carries, since only they can be watched (see
-	 * {@link browseIndex}). Until the index has been filled once, browsing
-	 * follows AniList's page of entries instead, and only the filters AniList
-	 * applies itself work there: tags, studios, sources, countries, years,
-	 * episode counts, scores, and hiding mature content wait for the index.
-	 *
-	 * Reads only stored titles, so a search never waits on AniList or TMDB. An
-	 * entry that is not stored yet is queued for the scheduler and left out of
-	 * `items` until it is, with `isPreparing` set so the client can ask again.
-	 * Those on the page are listed in `preparing`, with what the search index
-	 * knows of them and where they are expected, so a client can show them at
-	 * once rather than a page that comes back short.
-	 *
+	 * Reads only the local index and stored titles. Entries not stored yet are queued and
+	 * returned in `preparing`.
+	 * Browsing lists only what AniKoto carries. Before the index is first filled it uses
+	 * AniList, with fewer filters.
 	 * @throws {InvalidInputError} when the query fails `BrowseQuerySchema`.
-	 * @throws {UpstreamUnavailableError} when AniList cannot be browsed
-	 *   before the index is filled.
+	 * @throws {UpstreamUnavailableError} when AniList cannot be browsed before the index is
+	 * filled.
 	 */
 	async browse(query: BrowseQuery): Promise<
 		Page<SeriesCard> & {
@@ -824,17 +797,7 @@ export const titles = {
 	},
 
 	/**
-	 * Lists a title's episodes, numbered from 1, with the audio each can be
-	 * watched in and whether each is filler.
-	 *
-	 * AniKoto decides which episodes exist: an episode is listed once AniKoto
-	 * carries it, as {@link isAvailable} lays out.
-	 *
-	 * Both come from providers' stored episode lists, so a listing reads only
-	 * the database. An anime no provider has been looked up for yet is queued
-	 * for the scheduler, and its episodes' audio is `null` until it has run;
-	 * the scheduler keeps the lists current as the anime airs.
-	 *
+	 * Reads only the database. `audio` is `null` until the scheduler has looked the anime up.
 	 * @throws {UnknownSeriesError} when the ID does not identify a series.
 	 */
 	async episodes(id: string): Promise<Episode[]> {
@@ -845,11 +808,7 @@ export const titles = {
 	},
 
 	/**
-	 * Loads a title's page: its details and the other titles of its franchise.
-	 *
-	 * Reads only the database: titles are laid out when first found, and the
-	 * scheduler keeps them current.
-	 *
+	 * Reads only the database.
 	 * @throws {UnknownSeriesError} when the ID does not identify a series.
 	 */
 	async get(id: string): Promise<Series> {
@@ -949,14 +908,8 @@ export const titles = {
 	},
 
 	/**
-	 * The titles with an episode out in the last 30 days, each with its latest
-	 * episode that can be watched, the latest first.
-	 *
-	 * An episode counts once its title lists it (see {@link isAvailable}),
-	 * so an episode that has aired but that AniKoto does not carry yet is left
-	 * out until it does. `format` and `audio` apply to the title's AniList
-	 * entry. Reads only the database.
-	 *
+	 * Titles with an episode out in the last 30 days, latest first. Counts only episodes the
+	 * title lists.
 	 * @throws {InvalidInputError} when the query fails {@link ReleasesQuerySchema}.
 	 */
 	async latestReleases(query: ReleasesQuery, now = new Date()): Promise<Page<Release>> {

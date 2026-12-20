@@ -60,12 +60,8 @@ class Readahead {
 	}
 
 	/**
-	 * Serves a whole segment from memory when it was fetched ahead, otherwise
-	 * fetches it, and starts fetching the segments that follow.
-	 *
-	 * Fetches are shared between callers and are not tied to any one request, so
-	 * a player that gives up on a segment does not cancel what others wait for.
-	 *
+	 * Fetches are shared and not tied to one request, so a player that gives up doesn't cancel
+	 * them for others.
 	 * @throws {StreamUpstreamError} when the upstream and its mirrors fail.
 	 */
 	async read(target: StreamTarget) {
@@ -160,12 +156,8 @@ class Readahead {
 
 	#fetchAhead(target: StreamTarget) {
 		/**
-		 * How many segments past the one being played are fetched ahead of time.
-		 *
-		 * Stream hosts serve segments they have not served before at roughly the
-		 * bitrate of the stream itself, and a player asks for one segment at a time,
-		 * so it can never get ahead. Parallel requests add up, so fetching a window
-		 * of upcoming segments together lets playback outrun the host.
+		 * Hosts serve new segments at about the stream's own bitrate, so only parallel fetches
+		 * let playback get ahead.
 		 */
 		const segmentsAhead = 32;
 

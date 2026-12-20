@@ -11,7 +11,6 @@ import {
 	ProfileParams,
 } from "../../openapi/schemas";
 
-/** A profile's notifications. */
 export const contract = {
 	dismissNotification: createRoute({
 		description: "Takes the notification out of the profile's notifications for good.",

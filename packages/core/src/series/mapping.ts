@@ -6,13 +6,8 @@ import { tmdbHint, tmdbMapping } from "../database/schema/series";
 import type { EpisodeLink } from "./matching";
 
 /**
- * The version of the matching `Mapper` does, kept as `tmdbMapping.version`.
- * Raise it when a change to matching can move a stored mapping: a mapping an
- * older version made is never fresh, and the scheduler matches every one
- * again over the following days; see {@link mappings.expireOutdated}.
- *
- * 2 pairs specials with the titles AniKoto plays them under (see
- * `alignWithPlayback`); 1 is every mapping made before versions were kept.
+ * Raise this when a change to matching can move a stored mapping. The scheduler then matches
+ * every one again.
  */
 export const matchingVersion = 2;
 
@@ -93,13 +88,8 @@ export const mappings = {
 	},
 
 	/**
-	 * Marks up to `limit` mappings an older version of the matching made (see
-	 * {@link matchingVersion}) to be matched again, lowest AniList ID first.
-	 * Each keeps its episodes until it is matched again. One already marked is
-	 * left for whatever lays it out next, so repeated calls work through them
-	 * all even when a match fails.
-	 *
-	 * @returns The entries whose mappings were marked.
+	 * Marks outdated mappings to be matched again and returns their entries. Each keeps its
+	 * episodes until then.
 	 */
 	async expireOutdated(limit: number): Promise<number[]> {
 		const expiredAt = new Date(0);

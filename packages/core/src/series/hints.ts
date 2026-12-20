@@ -42,13 +42,8 @@ export const tmdbTitles = async (anilistId: number): Promise<TmdbHint | null> =>
 };
 
 /**
- * Reads the list's hints by AniList ID.
- *
- * Entries without an AniList ID or TMDB IDs, and malformed entries, are
- * skipped. Should two entries name the same AniList ID, the first show wins
- * and the films of both are kept.
- *
- * @throws {TypeError} when `list` is not an array.
+ * Skips malformed entries. When two name the same AniList ID, the first show wins and the films
+ * of both are kept.
  */
 export const parseFribb = (list: Json): Map<number, TmdbHint> => {
 	/**
@@ -94,13 +89,10 @@ export const parseFribb = (list: Json): Map<number, TmdbHint> => {
 
 export const hints = {
 	/**
-	 * Brings the stored hints in line with the current list: new and changed
-	 * hints are written, and hints the list no longer has are removed.
-	 *
-	 * @returns The AniList IDs whose hint changed, removed ones included.
-	 * @throws {UpstreamUnavailableError} when the list cannot be downloaded
-	 *   or read, or holds far fewer hints than are stored; the stored hints are
-	 *   then kept as they are.
+	 * Returns the AniList IDs whose hint changed or was removed.
+	 * Refuses a list with far fewer hints than are stored.
+	 * @throws {UpstreamUnavailableError} when the list cannot be downloaded or read, or holds
+	 * far fewer hints than are stored.
 	 */
 	async sync(): Promise<number[]> {
 		/**

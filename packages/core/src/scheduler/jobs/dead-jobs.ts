@@ -9,12 +9,8 @@ import { db } from "../../database/client";
 export const pruneDeadTask = "prune-dead-jobs";
 
 /**
- * Logs and deletes the jobs that failed every attempt. graphile-worker keeps
- * them for good, and they are never retried: a task that keeps something
- * current queues itself again, or is queued again by the job that revives
- * it (such as `reviveChecks`). Left in place they only pile up, and
- * thousands of them hide the queue's real work. What failed, and why, is
- * logged first, one line per task and error. Runs daily.
+ * graphile-worker keeps jobs that failed every attempt forever, so this logs and deletes them
+ * daily.
  */
 export const pruneDead: Task = async (_payload, helpers) => {
 	const dead = await db.execute<{

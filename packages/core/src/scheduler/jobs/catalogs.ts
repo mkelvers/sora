@@ -9,12 +9,8 @@ import { parseInput } from "../payload";
 export const syncProvidersTask = "sync-provider-catalogs";
 
 /**
- * Brings up to date the local copies of provider catalogues that series are
- * matched against, for the providers that keep one.
- *
- * Runs hourly to pick up what providers added or changed, and weekly with
- * `{ full: true }` to drop what they removed. A failing provider fails the
- * job once the others are synced, so graphile-worker retries it with backoff.
+ * Hourly for changes, weekly with `{ full: true }` to drop what providers removed. A failing
+ * provider fails the job only after the others sync.
  */
 export const syncProviders: Task = async (rawPayload, helpers) => {
 	const payload = parseInput(

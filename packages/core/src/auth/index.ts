@@ -1,11 +1,6 @@
 /**
- * Accounts, sessions, and profiles.
- *
- * An account signs in with a username or e-mail and password and holds any number of
- * profiles, as on Netflix. What Sora keeps for a viewer, such as playback
- * preferences, is kept per profile: pass a profile ID wherever it asks for
- * a `userId`, after checking the profile belongs to the signed-in account
- * with {@link profiles.get}.
+ * Viewer data is kept per profile. Check the profile belongs to the account with {@link
+ * profiles.get} before passing its ID as a `userId`.
  */
 export { auth } from "./auth";
 

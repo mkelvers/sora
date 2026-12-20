@@ -161,14 +161,7 @@ export const edges = {
 		return false;
 	},
 
-	/**
-	 * Measures the average colour down an image's left and right edges and
-	 * stores it under the image's URL, unless it is stored already. Returns
-	 * whether it is stored.
-	 *
-	 * Never throws: an image that fails to load or decode is left for
-	 * {@link edges.storeMissing} to measure again.
-	 */
+	/** Never throws: {@link edges.storeMissing} tries a failed image again. */
 	async store(url: string): Promise<boolean> {
 		const [stored] = await db
 			.select({

@@ -1,12 +1,8 @@
 import { StreamUpstreamError } from "./upstream-error";
 
 /**
- * A subtitle file with its drawings left out as it arrives. A provider that
- * converts ASS to WebVTT keeps each vector drawing as a line of drawing
- * commands, and an animated sign has one a frame: 2.5 Dimensional Seduction's
- * files are 19 to 48 MB, of which all but 2 to 4 MB is drawings. Only what is
- * left is ever held in memory, and every other byte stays as it was, whatever
- * the file's encoding.
+ * Drops ASS vector drawings while the file streams in, so only the text is held in memory. They
+ * can be most of a 48 MB file.
  */
 export class WithoutDrawings {
 	/** A line that starts as a drawing does, `m` and a point, after any markup. */

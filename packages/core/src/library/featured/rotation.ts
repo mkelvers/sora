@@ -224,12 +224,8 @@ export interface Candidate {
 export type Reason = "airing" | "fresh" | "popular" | "rising";
 
 /**
- * Why a title is worth featuring now: it is airing, it finished or came out
- * within {@link freshFor}, many people watch it right now (see
- * {@link popularDaily}), or people are coming back to it (see
- * {@link isRising}). A title with none of these, such as a season that ended
- * months ago and is past its moment, is featured only when too few others
- * can be; see {@link order}.
+ * Why a title is worth featuring now. One with no reason is featured only when too few others
+ * can be.
  */
 export const reasonsOf = (candidate: Candidate, now: Date): Reason[] => {
 	const reasons: Reason[] = [];
@@ -312,12 +308,8 @@ export const shuffle = (
 		.map(({ candidate }) => candidate);
 
 /**
- * The order titles are tried in for a rotation, each group shuffled by
- * {@link shuffle}: those with a reason to be featured and something new
- * since they last were; then, in case too few of them can be shown, those
- * with a reason but nothing new, airing ones first, since a profile is
- * shown what airs ahead of what has finished; and last those without a
- * reason.
+ * Titles with a reason and something new come first, then those with nothing new, airing first,
+ * then the rest.
  */
 export const order = (
 	candidates: readonly Candidate[],

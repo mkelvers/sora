@@ -20,10 +20,6 @@ type WatchPlayback = EpisodeLinks &
 		| { status: "failed" }
 	);
 
-/**
- * Resolves fresh streams or a display-safe failure. The catalog supplies
- * episode links when playback can't return its own.
- */
 export const resolveEpisode = async (
 	sora: SoraClient,
 	{

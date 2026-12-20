@@ -10,19 +10,7 @@ import type { TmdbEpisode, TmdbImage } from "./resources";
 import { loadStillModel, stillModel } from "./still-model";
 import { StillRank } from "./still-rank";
 
-/**
- * Orders a TMDB episode's stills, best first. A still is better when:
- *
- * 1. it has no language. TMDB gives one to art with a logo or text on it:
- *    of 1,691 stills of 40 anime, 99 had a language and at least 25 of them
- *    were such art, where of 64 picked at random from the 1,592 without one,
- *    1 had text.
- * 2. it is widescreen, which the episode cards crop to anyway.
- * 3. it is at least 1000 pixels wide.
- * 4. TMDB's voters rate it higher.
- *
- * and then TMDB's own pick comes first, then the larger one.
- */
+/** No language comes first, because TMDB gives one to art with a logo or text on it. */
 export const bestFirst = (stills: readonly TmdbImage[], defaultPath: string | null): TmdbImage[] =>
 	stills.toSorted((left, right) => {
 		const leftTier = new StillRank(left).tier;
@@ -41,15 +29,7 @@ export const bestFirst = (stills: readonly TmdbImage[], defaultPath: string | nu
 		);
 	});
 
-/**
- * The share of the frame that black bars take up along its widest edge:
- * `0.12` for the bars of a 2.35:1 picture in a 16:9 frame, 0 for a picture
- * without any. A still of 780 pixels or more is measured as 320 by 180.
- *
- * Tested on 1,661 real stills, it finds the bars of every one of 16 real
- * stills with them and wrongly flags one black-backed drawing; on 150 stills
- * given 1.33:1 to 2.35:1 bars, it finds every one at least 2% thick.
- */
+/** The share of the frame that black bars take up: `0.12` for a 2.35:1 picture in a 16:9 frame. */
 export const blackBars = async (image: Buffer): Promise<number> => {
 	const frame = await Frame.of(image);
 
@@ -89,25 +69,12 @@ class Classifier {
 }
 
 /**
- * Whether a still is a title card, a logo, or other text rather than a
- * scene, as CLIP, run here on the CPU, reads it. It reads stylised lettering
- * that OCR does not: it found 22 of 30 stills with a logo, a title, or text
- * over them in a set of 1,691, among them every plain title card (Bleach's
- * numbered cards, Dragon Ball's chapter cards), for 12 others turned away.
- * It misses a logo over a scene, which the language TMDB gives such a still
- * catches (see `bestFirst`).
- *
+ * CLIP reads stylised lettering that OCR doesn't. It misses a logo over a scene, which
+ * `bestFirst` catches by language.
  * @throws {UpstreamUnavailableError} when the model cannot be loaded.
  */
 export const showsText = async (image: Buffer): Promise<boolean> => {
-	/**
-	 * A still is a scene when CLIP gives it at least this much of its
-	 * probability. Bleach's title card of episode 18, which CLIP finds hardest,
-	 * gets 0.79. Of 1,323 stills from 430 episodes, this turns away every one the
-	 * whole 32-bit model turned away at 0.75, and four more: two title cards and
-	 * a poster it let through, and a letterboxed scene that its black bars turn
-	 * away first.
-	 */
+	/** Measured on 1,323 stills. Bleach's title card of episode 18, the hardest, gets 0.79. */
 	const sceneShare = 0.8;
 
 	const classify = await Classifier.shared.load();

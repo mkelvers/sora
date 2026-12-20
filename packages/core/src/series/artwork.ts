@@ -107,14 +107,7 @@ class Choice {
 
 export const artwork = {
 	/**
-	 * Lists every backdrop, poster, and logo TMDB has for a series' title, in
-	 * every language, plus each season's posters for a show, so a season's own
-	 * can be chosen for it. Titles TMDB does not list have none.
-	 *
-	 * The first listing for a title fetches them from TMDB and stores them
-	 * (see `titleImage`); later ones, for any series of the title, read what was
-	 * stored, until {@link artwork.refreshImages} fetches them again.
-	 *
+	 * The first listing for a title fetches from TMDB; later ones read what was stored.
 	 * @throws {UnknownSeriesError} when the ID does not identify a series.
 	 * @throws {UpstreamUnavailableError} when TMDB fails on the first listing.
 	 */
@@ -129,12 +122,9 @@ export const artwork = {
 	},
 
 	/**
-	 * Fetches a series' title's images from TMDB again, past TMDB's own cache,
-	 * and replaces the stored ones, so artwork added on TMDB since can be
-	 * chosen. Returns them as {@link artwork.images} does.
-	 *
+	 * Bypasses TMDB's own cache. The stored images are kept when TMDB fails.
 	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 * @throws {UpstreamUnavailableError} when TMDB fails; the stored images are kept.
+	 * @throws {UpstreamUnavailableError} when TMDB fails.
 	 */
 	async refreshImages(id: string, query: SeriesImageQuery = {}): Promise<SeriesImage[]> {
 		const { images } = await TitleImages.of(id);
@@ -143,13 +133,8 @@ export const artwork = {
 	},
 
 	/**
-	 * Chooses a series' poster, backdrop, or logo for everyone, in place of the
-	 * one laid out from TMDB or AniList. The poster is the series' own, since
-	 * it tells one season from another; the backdrop, logo, and logo placement
-	 * are chosen for the TMDB title, so every series laid out from it shows
-	 * them (see `titleArtwork`). The choice outlives laying the series out
-	 * again. Returns the series as {@link titles.get} loads it.
-	 *
+	 * Chooses artwork for everyone. The poster is the series' own; the backdrop and logo apply
+	 * to every series of the TMDB title.
 	 * @throws {UnknownSeriesError} when the ID does not identify a series.
 	 */
 	async set(id: string, changes: ArtworkChanges): Promise<Series> {

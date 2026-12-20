@@ -346,12 +346,8 @@ export class About {
 	}
 
 	/**
-	 * Whether an award was given for this title rather than another season of
-	 * its show. IMDb files awards per show, and a year's awards honour what
-	 * aired before them, so each year's go to the latest season that started
-	 * in an earlier year; those of the year the show started, and those without
-	 * a year, go to its first. A title that is all of its TMDB title gets every
-	 * award.
+	 * IMDb files awards per show and honours the year before, so each goes to the latest season
+	 * that started in an earlier year.
 	 */
 	#givenFor(award: TitleAward) {
 		const sources = this.#sources;
@@ -521,15 +517,9 @@ export class About {
 	}
 
 	/**
-	 * A copyright line in the pattern anime carry, such as `© Mizuho Kusanagi,
-	 * Hakusensha/“Yona of the Dawn” Production Committee`: who created the
-	 * original work, its publisher when it sits on the production committee
-	 * (see the publishers listed), then the committee, which is named after the
-	 * title. An anime not from Japan has no committee and names its studios
-	 * instead, and one adapting nothing names its studios as the creator.
-	 *
-	 * Assembled from AniList's credits: no provider carries the rights holders'
-	 * own notice, so the committee's name is the usual one, not a quoted one.
+	 * Such as `© Mizuho Kusanagi, Hakusensha/“Yona of the Dawn” Production Committee`.
+	 * Assembled from AniList's credits, so the committee's name is the usual form, not a quoted
+	 * one.
 	 */
 	get #creditLine() {
 		const { anime } = this.#sources;

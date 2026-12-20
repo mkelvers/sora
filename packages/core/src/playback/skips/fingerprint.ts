@@ -1,10 +1,7 @@
 /**
- * Audio fingerprints, for finding where a theme song plays in an episode.
- *
- * Each 50 ms frame of mono 8 kHz audio gets a 16-bit code from how the
- * energy of 17 bands between 300 and 3000 Hz changes from the frame before
- * (Haitsma and Kalker's sub-fingerprints). The same recording keeps most bits
- * through re-encoding and mixing; unrelated audio flips about half.
+ * Haitsma and Kalker's sub-fingerprints: a 16-bit code per 50 ms frame, from how the energy of
+ * 17 bands changes.
+ * The same recording keeps most bits through re-encoding; unrelated audio flips about half.
  */
 
 import { sampleRate, Spectrum } from "./spectrum";

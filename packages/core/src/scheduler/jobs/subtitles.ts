@@ -14,19 +14,9 @@ import { parseInput } from "../payload";
 import { isRefining, removeDeadRefinements, requestRefinement } from "../queue";
 
 /**
- * Times the sub's subtitles to when the dub's actors say them, by hearing
- * the dub with whisper.cpp, and stores where each line goes; see `hearDub`.
- * Playback uses it from then on. How it went is recorded for the episode, so
- * the backlog moves on (see `backlog.next`); a failure is recorded rather
- * than thrown, and tried again later. A job that the scheduler stops, or that
- * takes too long, while it waits for the battery or memory, downloads or
- * listens, ends without recording anything, and `backlog.next` picks the
- * episode again. Only a scheduler killed outright leaves a job for
- * graphile-worker to run again.
- *
- * An episode that is not `played` is left
- * for later, unrecorded, when someone is streaming, before or while its audio
- * downloads.
+ * Failures are recorded rather than thrown, so the backlog moves on.
+ * A job that yields, is stopped or times out records nothing, and the backlog picks it again.
+ * Unless `played`, it gives way while someone is streaming.
  */
 export const refineCues = async (
 	payload: Parameters<Task>[0],
@@ -121,13 +111,8 @@ export const refineCues = async (
 };
 
 /**
- * Queues the next dub to listen to from the backlog (see `backlog.next`),
- * when none is being listened to or queued. Runs every couple of minutes, so
- * the backlog is fed one episode at a time, and never more than one is queued.
- *
- * A job that failed every attempt is removed first and its episode recorded
- * as failed, so it waits like any failure, and the backlog moves on rather
- * than picking it again for a job that cannot be queued.
+ * Queues one episode at a time. A job that failed every attempt is recorded as failed first, or
+ * it would block the backlog.
  */
 export const feedRefinements = async () => {
 	const dead = await removeDeadRefinements();

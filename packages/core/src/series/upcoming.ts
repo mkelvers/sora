@@ -33,18 +33,9 @@ export const startsSoon = (startDate: string | null, now: Date): startDate is st
 
 export const upcoming = {
 	/**
-	 * Lists the titles starting soon (see {@link startsSoon}), whatever they
-	 * are: a season, a film, or an OVA.
-	 *
-	 * A title is returning when its franchise has something out already; the
-	 * franchise's earliest show or film that is out is listed in its place,
-	 * since that is where catching up starts. Each title is listed once, with the
-	 * soonest start of its franchise.
-	 *
-	 * Returning titles come first, then new titles, each kind the most
-	 * anticipated first and at most 12. Adult media is never
-	 * listed. Reads only the database, so only stored titles are listed; the
-	 * scheduler stores this season's and the next's ahead of time.
+	 * A returning title is listed as its franchise's earliest show or film, since that is where
+	 * catching up starts.
+	 * Returning titles first, then new ones, at most 12 of each.
 	 */
 	async list(now = new Date()): Promise<UpcomingSeries[]> {
 		/** Titles listed of each kind: a row to take in at a glance, not a catalogue. */

@@ -11,12 +11,8 @@ export class Memory {
 	}
 
 	/**
-	 * The bytes the machine can hand new work without swapping: Linux's
-	 * `MemAvailable`, free memory plus the caches it can drop. A container
-	 * reads the whole machine's, so this counts what the database and the API
-	 * use too. `null` where the file is missing, as off Linux.
-	 *
-	 * @throws {Error} when the file lists no `MemAvailable` or cannot be read.
+	 * Bytes available without swapping, for the whole machine even in a container. `null` off
+	 * Linux.
 	 */
 	async available(): Promise<number | null> {
 		const { data: text, error } = await attempt(readFile(this.#file, "utf-8"));

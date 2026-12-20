@@ -59,19 +59,10 @@ const retryDelaysMs = [
 export const maximumReleaseAttempts = 11;
 
 /**
- * Decides when to check an anime again.
- *
- * The next check is the earliest of:
- *
- * - a retry, when AniKoto does not carry an aired episode yet;
- * - the next broadcast AniList has announced;
- * - for an anime that has not premiered and has a start date but no airing
- *   time, the start of premiere day, then every 20 minutes through that day;
- * - otherwise a routine check: daily, or weekly on hiatus.
- *
- * Tracking ends once the anime is finished or cancelled and every aired
- * episode has been released, or has been waited on for
- * {@link maximumReleaseAttempts} checks.
+ * The next check is the earliest of a retry for a missing episode, the next broadcast, premiere
+ * day, and a routine check.
+ * Tracking ends once every aired episode is released or {@link maximumReleaseAttempts} is
+ * reached.
  */
 export const planNextCheck = (
 	state: AiringState,
@@ -133,16 +124,9 @@ export const planNextCheck = (
 };
 
 /**
- * Extends the latest aired episode AniList knows through the episodes
- * AnimeSchedule's timetable lists as released after it, such as the second
- * of a double-episode premiere.
- *
- * Only an unbroken run counts: the timetable numbers some long-running
- * shows differently from AniList (episode 555 where AniList and AniKoto
- * say 260 or 360), and a number far ahead would be waited on forever.
- *
- * @param latest - The latest aired episode AniList knows.
- * @param released - The episodes the timetable lists as released.
+ * Adds the episodes AnimeSchedule lists as released after `latest`, such as the second of a
+ * double premiere.
+ * Only an unbroken run counts, because it numbers some long-running shows differently.
  */
 export const extendThroughReleased = (latest: number, released: readonly number[]) => {
 	const episodes = new Set(released);

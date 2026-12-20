@@ -18,16 +18,10 @@ import { getProviderMedia } from "./mapping";
 export type ProviderUnit = ProviderEpisode;
 
 /**
- * `units` cut off at the first jump of more than {@link strayGap} episodes
- * that lands past the total AniList counts for a finished anime.
- *
- * A provider's API sometimes returns a stray episode far from the rest for a
- * moment (Rascal Does Not Dream of a Dreaming Girl, a film, listed an
- * "Episode 192"), and the stored list is not asked again once the anime has
- * finished. A list that runs on without such a jump is kept however long it
- * is, since providers file several of AniList's entries under one series.
- *
- * @param units - Sorted by number.
+ * Cuts `units` at a jump past AniList's total: a provider once listed an "Episode 192" for a
+ * film.
+ * A list that runs on without a jump is kept, since providers file several entries under one
+ * series.
  */
 export const withoutStrays = <TUnit extends { number: number }>(
 	units: readonly TUnit[],
@@ -58,16 +52,10 @@ export const withoutStrays = <TUnit extends { number: number }>(
 };
 
 /**
- * Fetches `provider`'s episode units for `anime` and stores them, replacing
- * any stored list. A dub the stored list did not have is kept only once its
- * stream plays in the served locale (see {@link withConfirmedDubs}).
- *
- * Nothing is stored when the provider does not carry the anime, so a later
- * request asks again once the provider mapping is retried.
- *
- * @param options.retryUnmatched - Search the provider's catalogue again even
- *   if it recently had no match, for anime that may have just premiered.
- * @throws {Error} when the provider itself fails.
+ * Fetches and stores a provider's episode list. A new dub is kept only once it plays in the
+ * served locale.
+ * `retryUnmatched` searches again despite a recent failed match, for anime that may have just
+ * premiered.
  */
 export const refreshProviderUnits = async (
 	anime: Anime,
@@ -147,13 +135,8 @@ export const refreshProviderUnits = async (
 };
 
 /**
- * Returns `provider`'s episode units for `anime`.
- *
- * A stored list is served as is: the airing scheduler refreshes the lists of
- * anime that are still airing, and a finished anime's list does not change.
- * An anime the provider does not carry yields an empty list.
- *
- * @throws {Error} when the provider itself fails; callers decide whether to fall back.
+ * Served as stored; the airing scheduler refreshes it. Empty when the provider doesn't carry the
+ * anime.
  */
 export const getProviderUnits = async (
 	anime: Anime,
@@ -187,12 +170,8 @@ export interface StoredLanguages {
 }
 
 /**
- * Reads which languages the stored episode lists of the given anime are
- * offered in, without reading the lists themselves or asking any provider.
- * A provider with no entry for an anime has not been looked up yet; one
- * that does not carry it is listed with no languages.
- *
- * @param providers - Reads only these providers' lists.
+ * A provider with no entry for an anime hasn't been looked up yet. One that doesn't carry it has
+ * no languages.
  */
 export const getStoredLanguages = async (
 	anilistIds: readonly number[],

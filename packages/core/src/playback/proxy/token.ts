@@ -7,15 +7,7 @@ import { StreamTokenError } from "../../errors";
 import type { TimelineShift } from "../streams/align";
 import { Secret } from "./secret";
 
-/**
- * What the proxy should expect behind a token.
- *
- * - `playlist`: an HLS playlist whose URIs are rewritten to new tokens.
- * - `segment`: a media segment or initialization section, streamed through.
- * - `subtitle`: a subtitle file, streamed through, or retimed by `shifts`.
- * - `key`: an HLS decryption key, streamed through.
- * - `file`: a progressive (non-HLS) video file, streamed with range support.
- */
+/** `file` is a progressive video. `subtitle` may be retimed by `shifts`. */
 export type StreamTargetKind = "playlist" | "segment" | "subtitle" | "key" | "file";
 
 /** An upstream resource the proxy is authorized to fetch. */
@@ -72,13 +64,8 @@ export class StreamToken {
 	}
 
 	/**
-	 * Encodes a target as an opaque, URL-safe token, encrypted and authenticated
-	 * with a key made from the secret.
-	 *
-	 * The token is what clients see in place of the upstream URL, so it hides
-	 * it, along with the headers and mirrors, and cannot be changed without
-	 * being rejected. That is also what prevents the proxy from being used to
-	 * fetch arbitrary URLs.
+	 * Security: encrypted and authenticated, so clients can't see the upstream URL or make the
+	 * proxy fetch another.
 	 */
 	sign(target: StreamTarget): string {
 		const initializationVector = randomBytes(12);

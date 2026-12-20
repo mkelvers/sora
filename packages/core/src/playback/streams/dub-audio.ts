@@ -26,12 +26,8 @@ export interface ProbeDependencies {
 }
 
 /**
- * Probes each of a provider's videos with one request: an HLS video by reading
- * its master playlist, which lists its audio languages, any other by its
- * headers, which say nothing of its audio.
- *
- * A host that accepts connections and never answers would otherwise fail
- * every play with a gateway timeout while the next provider sat unused.
+ * One request per video. A host that never answers would otherwise fail every play while the
+ * next provider sat unused.
  */
 export const probeVideos = (
 	videos: readonly ProviderVideo[],
@@ -86,13 +82,8 @@ export const probeVideos = (
 };
 
 /**
- * Whether a dub's videos have audio in {@link servedLocale}: one lists it, or
- * lists no audio languages, so the provider's word stands. A throttled host,
- * whose playlist was not read, confirms nothing.
- *
- * A provider can call a stream a dub that has only the original audio.
- * MegaPlay serves one playlist with every audio language for an episode's sub
- * and dub, and until the dub's audio is in it, it has none in English.
+ * Providers can list a dub that only has the original audio. A video that lists no languages is
+ * taken at the provider's word.
  */
 export const hasDubAudio = (probes: readonly VideoProbe[]) =>
 	probes.some(
@@ -113,15 +104,10 @@ export const servesDub = async (
 };
 
 /**
- * `units` without the dubs they newly list that `servesDub` does not
- * confirm, so an episode is never labelled dubbed before its dub plays.
- *
- * A dub is new when `previous`, the list stored before, did not have it.
- * Providers list a dub before its audio is out: AniKoto listed Overgeared
- * episode 8's dub while MegaPlay still played Japanese for it. A dub left out
- * is new again on the next refresh, which checks it again. With no list stored
- * before, every dub stands on the provider's word, since checking them all
- * would cost a stream lookup per episode.
+ * Drops newly listed dubs that `servesDub` doesn't confirm, since providers list a dub before
+ * its audio is out.
+ * With no stored list, every dub stands: checking them all would cost a stream lookup per
+ * episode.
  */
 export const withConfirmedDubs = async (
 	units: readonly ProviderUnit[],

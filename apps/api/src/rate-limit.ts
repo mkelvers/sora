@@ -6,22 +6,13 @@ import { sendProblem } from "./errors";
 import type { V1Env } from "./errors";
 
 interface RateLimitOptions {
-	/** How many requests one key may make in a window. */
 	limit: number;
-	/** How long a window lasts, in milliseconds. */
 	windowMs: number;
 	/** Who a request counts against; the signed-in account when left out. */
 	key?: (c: Context<V1Env>) => string | Promise<string>;
 }
 
-/**
- * Answers 429 once a key has made `limit` requests within `windowMs`,
- * counted per limiter in fixed windows. Without a `key` it counts the
- * signed-in account, so use it after `signedIn`; each instance counts for
- * itself.
- *
- * `Retry-After` says how many seconds remain in the window.
- */
+/** Counts per limiter and per API instance, in fixed windows. Without a `key`, use it after `signedIn`. */
 export const rateLimit = ({ limit, windowMs, key }: RateLimitOptions) => {
 	/** The most counters one limiter keeps before it sweeps the expired ones. */
 	const sweepAbove = 10_000;

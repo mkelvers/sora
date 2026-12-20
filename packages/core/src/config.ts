@@ -64,13 +64,8 @@ export const config = z
 		 */
 		WEB_CLIENT_KEY: z.string().min(32),
 		/**
-		 * The whisper.cpp `whisper-cli` executable, built with a graphics card
-		 * backend, next to the `ggml-small.en.bin` model, which hears what each
-		 * dub says so the sub's subtitles can be moved to when its actors say
-		 * them. Without it, dubs are not listened to; the scheduler image sets it,
-		 * so set it empty to turn listening off on a machine whose graphics card
-		 * whisper.cpp cannot use. With it, listening starts once whisper.cpp runs
-		 * on a graphics card, tested hourly until it does.
+		 * `whisper-cli`, with `ggml-small.en.bin` beside it. The scheduler image sets it; set it
+		 * empty to turn dub listening off.
 		 */
 		WHISPER_BINARY: z.string().optional(),
 	})

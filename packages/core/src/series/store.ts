@@ -39,27 +39,11 @@ export const store = {
 	},
 
 	/**
-	 * Lays out an AniList entry as a series and stores it, replacing the stored
-	 * layout. Returns the series' Sora ID, which the entry keeps for good.
-	 *
-	 * When each episode aired is read from AniList's airing schedule (see
-	 * {@link fetchEpisodeAirings}) the first time the entry is stored and while
-	 * it may still gain episodes; after that the stored times are kept. An
-	 * episode AniList's schedule leaves out then has no time, and is dated by
-	 * TMDB's air date alone: AniList drops the episodes of a schedule it
-	 * rewrote, so a time stored before would date them wrongly. An episode
-	 * AniKoto added up to two weeks before it aired is dated by when AniKoto
-	 * added it, since it came out then.
-	 *
-	 * Related entries that are not stored yet, and that can be watched or are
-	 * yet to come out, are queued for the scheduler to store, so a franchise is
-	 * stored title by title. An entry that may still
-	 * gain episodes is handed to the airing scheduler, which lays the series
-	 * out again as it airs, and the entry is queued to be looked up on
-	 * providers.
-	 *
-	 * @throws {UnknownAnimeError} when the ID is unknown to AniList or
-	 *   belongs to adult media.
+	 * Stores an entry's layout and returns its Sora ID, which never changes.
+	 * Air times are read again only while the entry may still gain episodes, and kept after
+	 * that.
+	 * Also queues related entries, provider lookups and airing checks.
+	 * @throws {UnknownAnimeError} when the ID is unknown to AniList or belongs to adult media.
 	 * @throws {UpstreamUnavailableError} when AniList or TMDB fail.
 	 */
 	async save(anilistId: number): Promise<string> {

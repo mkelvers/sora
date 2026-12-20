@@ -38,13 +38,8 @@ interface QueuedRequest {
 }
 
 /**
- * The priority AniList requests made within `aniListPriority.run(priority,
- * work)` are queued at, lower numbers first, as graphile-worker orders jobs.
- *
- * Requests made outside any priority go first of all: they are made while
- * serving someone, whereas the scheduler runs each job under the job's own
- * priority. A job a viewer is waiting on then gets AniList's limited
- * requests ahead of a catalogue sync that makes hundreds.
+ * Priority of the requests made inside `run()`, lower first. Requests outside it go first of
+ * all, since someone is waiting on them.
  */
 export const aniListPriority = new AsyncLocalStorage<number>();
 
@@ -141,16 +136,10 @@ export interface LimiterState {
 }
 
 /**
- * How long a request at `priority` must wait before it may be sent at `now`,
- * in milliseconds: until a pause after a 429 ends, its spacing has passed,
- * and the part of the budget it may use has a request left. Background
- * requests leave the {@link viewerReserve} alone; requests a viewer waits on
- * may use all of it, {@link viewerSpacingMs} apart.
- *
- * AniList allows `limit` requests in any 60 s, however they fall into the
- * minutes its `X-RateLimit-Remaining` counts, so the requests this process
- * sent in the last 60 s bound the budget as well as that header, which also
- * counts other processes on the same IP.
+ * Milliseconds until a request may be sent. Background requests leave the {@link viewerReserve}
+ * alone.
+ * Counts this process's last 60 s as well as AniList's header, because AniList's limit is a
+ * sliding window and other processes share the IP.
  */
 export const waitToSend = (priority: number, now: number, state: LimiterState) => {
 	/**
@@ -397,14 +386,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		return promise;
 	};
 
-	/**
-	 * Follows the per-minute limit and remaining budget AniList reports in its
-	 * `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers.
-	 *
-	 * The limit is per IP, so an API and a scheduler on one host share it; the
-	 * budget each reads back includes the other's requests, and the 429
-	 * handling in `execute` covers the rest.
-	 */
 	const followRateLimit = (response: Response) => {
 		const limit = Number(response.headers.get("x-ratelimit-limit"));
 
@@ -549,19 +530,9 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 	};
 
 	/**
-	 * Executes a generated AniList operation with request coalescing and rate
-	 * limiting, storing the response (see `anilistResponse`).
-	 *
-	 * A stored response younger than `maxAgeMs` is returned without a network
-	 * call. Identical concurrent requests share one upstream call. When AniList
-	 * is unavailable, an older stored response is served rather than failing.
-	 *
+	 * Runs an AniList operation, or returns a stored response younger than `maxAgeMs`. An older
+	 * one is served when AniList is down.
 	 * @throws {UpstreamUnavailableError} when AniList fails and no response is stored.
-	 *
-	 * @example
-	 * ```ts
-	 * const { Page } = await anilist(AnimeCardsDocument, { ids: [21, 20], perPage: 2 }, zAnimeCardsQuery, { maxAgeMs: HOUR });
-	 * ```
 	 */
 	const anilist = async <TResult, TVariables>(
 		document: TypedDocumentString<TResult, TVariables>,
@@ -603,25 +574,10 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 	};
 
 	/**
-	 * Creates a loader of AniList media by ID that shares requests between
-	 * callers.
-	 *
-	 * IDs are gathered into a request queued like any other, and every ID asked
-	 * for while it waits for its turn under the rate limit joins it, up to
-	 * `operation.pages` pages of 50. Callers that start at about the same time,
-	 * as the layouts of the titles one search found do, then share requests
-	 * rather than spend AniList's small budget each on their own. The request
-	 * is sent at the most urgent priority among its callers', so a viewer's IDs
-	 * never wait for a background job's; the background IDs simply come along.
-	 *
-	 * Responses are not stored; an ID already queued or being fetched shares
-	 * that request. A request AniList answers with a 429 is queued again, to
-	 * go once the pause that follows ends, rather than failing its callers.
-	 *
-	 * @returns A function resolving to the media AniList has among `ids`, by
-	 *   ID; unknown IDs are left out.
-	 * @throws {UpstreamUnavailableError} from the returned function when
-	 *   AniList fails, or keeps answering with 429s.
+	 * Creates a loader of AniList media by ID. IDs asked for while a request waits its turn join
+	 * it, at the most urgent priority among the callers. Unknown IDs are left out.
+	 * @throws {UpstreamUnavailableError} from the returned function when AniList fails, or keeps
+	 * answering with 429s.
 	 */
 	const loadMedia = <
 		TResult,

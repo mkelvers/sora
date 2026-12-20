@@ -19,18 +19,9 @@ import type { AiringState } from "./airing-plan";
 import { Tracked } from "./tracked";
 
 /**
- * Follows one anime while it airs.
- *
- * Each run fetches the anime from AniList again, asks every provider for its
- * episode list, and stores both. When either changed what a layout reads,
- * its stored series is queued to be laid out again; most runs, such as the
- * retries while an episode is awaited, change nothing, and a layout costs
- * AniList requests every other job waits on. The next run is scheduled with
- * {@link planNextCheck}. The final run schedules nothing, and the anime is
- * never fetched again.
- *
- * Throwing lets graphile-worker retry the run with backoff, which is how an
- * AniList outage is handled.
+ * Queues a new layout only when something changed, since each one costs AniList requests every
+ * other job waits on.
+ * The final run schedules nothing.
  */
 export const track: Task = async (rawPayload, helpers) => {
 	const payload = parseInput(

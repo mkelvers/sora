@@ -210,12 +210,8 @@ export const searchShows = async (query: string): Promise<TmdbShowResult[]> => {
 };
 
 /**
- * Loads a show's alternative episode arrangements through TMDB's episode
- * group API. Group order never replaces canonical season/episode numbers.
- * All arrangements are checked, since useful anime parts can be classified
- * as air order, digital releases, story arcs, or TV order.
- *
- * @param request - Fetches from TMDB; tests pass a client of their own.
+ * Every arrangement is checked, since useful anime parts are filed under many types.
+ * Group order never replaces the canonical numbers.
  */
 export const getEpisodeGroups = async (
 	showId: number,
@@ -277,20 +273,10 @@ export const searchMovies = async (query: string): Promise<TmdbMovieResult[]> =>
 };
 
 /**
- * Fills in the title, overview, runtime, and still an episode lacks from the
- * English edits in its change log, when it aired within {@link editsWindowMs}.
- * Uses the known release date when supplied. TMDB's fallback date is in the
- * airing country's calendar, which can be a day ahead of UTC.
- *
- * TMDB keeps a change log for ten minutes, where it keeps the episode itself
- * for hours. The log is asked for from the day before the air date on, for
- * as long as TMDB serves one: the same request for as long as the episode is
- * read, so one stored copy serves every reader, and `maxAgeMs` alone decides
- * when TMDB is asked again. The range may end in the future, and has to end
- * after today for today's edits to be in it.
- *
- * A change log TMDB fails to serve leaves the episode as it is: the show is
- * still worth having, and the next read asks again.
+ * TMDB serves an episode hours stale, but its change log only ten minutes, so missing details
+ * come from there.
+ * The range must end after today for today's edits to be in it. A log that fails leaves the
+ * episode as it is.
  */
 export const withEdits = async (
 	episode: TmdbEpisode,
@@ -356,26 +342,11 @@ export const withEdits = async (
 };
 
 /**
- * Loads a TMDB show with all of its episodes.
- *
- * Seasons are fetched through `append_to_response`, so a show with fewer
- * than 20 seasons costs one request. TMDB silently omits seasons that do not
- * exist, which lets the first request ask for seasons 0–19 blind.
- *
- * TMDB keeps what it has served of a show, season, or episode for up to eight
- * hours, whatever the request's parameters, so details written since are
- * missing from it. A season is kept apart from the show it is appended to:
- * the show can count a new season's episodes while the season still has
- * none, as on the day it premieres. The episodes it counts and the season
- * lacks are then loaded one by one, which
- * costs nothing while the two agree. An episode that aired lately and lacks a title, overview,
- * or still takes them from its change log (see {@link withEdits}), as it was
- * last stored: the scheduler's `refreshEpisodeDetails` keeps the change logs
- * of the episodes worth asking about current, and a show read here costs no
- * request for one already stored. Every reader of a show gets the details
- * this way, so a layout stores what the scheduler found.
- *
- * @returns The show, or `null` when TMDB does not know the ID.
+ * `append_to_response` makes a show under 20 seasons one request. TMDB omits seasons that don't
+ * exist, so 0–19 are asked for blind.
+ * TMDB caches a season apart from its show, so a new season can lack episodes the show counts.
+ * Those are loaded one by one.
+ * `null` when TMDB doesn't know the ID.
  */
 export const getShow = async (
 	showId: number,
@@ -562,13 +533,8 @@ export const getCollectionParts = async (collectionId: number): Promise<TmdbMovi
 };
 
 /**
- * Finds the logo (the title artwork drawn over a backdrop) of a show or film.
- *
- * English logos are preferred, then logos without text language, each by
- * TMDB's vote average. Logos in other languages are never used, since a
- * Japanese logo on an English page reads as a mistake.
- *
- * @returns The logo's image path, or `null` when TMDB has none.
+ * English first, then logos without a language. Others are never used: a Japanese logo on an
+ * English page reads as a mistake.
  */
 export const getLogoPath = async (
 	mediaType: "tv" | "movie",
@@ -617,12 +583,9 @@ class Images {
 	}
 
 	/**
-	 * Loads the resource. With `maxAgeMs: 0` it is asked for again past
-	 * TMDB's own cache, which serves the same answer for hours and ignores
-	 * parameters it does not know, but not a language list it has not seen: each
-	 * language the cached answer has is asked for again, a few per request with
-	 * `null` and a nonce. An image in a language the title had none in yet is
-	 * still missed until that cache expires.
+	 * With `maxAgeMs: 0` this gets past TMDB's cache, which ignores unknown parameters but not a
+	 * language list it hasn't seen.
+	 * An image in a language the title had none in yet is still missed until that cache expires.
 	 */
 	async load(): Promise<TmdbImages | null> {
 		const path = this.#path;
@@ -686,12 +649,8 @@ class Images {
 }
 
 /**
- * Loads every backdrop, poster, and logo of a show or film, in every
- * language: without `include_image_language`, TMDB filters none out.
- *
- * With `maxAgeMs: 0`, TMDB's own cache is bypassed too; see {@link Images.load}.
- *
- * @returns The images, or `null` when TMDB does not know the ID.
+ * Leaving out `include_image_language` returns every language. `null` when TMDB doesn't know the
+ * ID.
  */
 export const getImages = (
 	mediaType: "tv" | "movie",

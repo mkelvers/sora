@@ -16,25 +16,10 @@ export class YieldedError extends Error {
 }
 
 /**
- * How long to rest after downloading `bytes` of a segment in `tookMs`, so
- * the download stays within its cap however fast the host answers.
- *
- * The homelab shares one Wi-Fi radio, about 90 Mbit/s in and out together,
- * between this download and every stream it proxies, which takes a stream's
- * bitrate twice: once in from the host and once out to the player. A 1080p
- * episode peaks at 10 to 13 Mbit/s, so a viewer takes up to 26 Mbit/s, and
- * skip detection downloading at 67 Mbit/s starved one. Capped at 12 Mbit/s,
- * the download leaves room for two viewers at once, and still reads a
- * 250 MB episode in under three minutes, less than whisper.cpp takes to
- * hear it.
- *
- * Requests are at least two seconds apart. Segment hosts count requests,
- * not bytes: nekotube.cc answered the homelab with 429 and a six-minute
- * `Retry-After` right after a viewer's session there, and the stream proxy
- * shares the address, so a throttled download is a throttled viewer. A
- * player asks for a segment every 4 to 10 seconds once its buffer is full;
- * this asks about three times as often, and still reads an episode's 300 or
- * so segments in about ten minutes.
+ * Caps the download at 12 Mbit/s: the homelab's Wi-Fi also carries every stream, and skip
+ * detection at 67 Mbit/s starved a viewer.
+ * Keeps requests two seconds apart, because hosts count requests and a 429 here hits viewers
+ * too.
  */
 export const restAfter = (bytes: number, tookMs: number) => {
 	/** 12 Mbit/s. */
@@ -46,28 +31,11 @@ export const restAfter = (bytes: number, tookMs: number) => {
 };
 
 /**
- * The whole of a dub's English audio as a WAV file whisper.cpp reads: one
- * channel at its sample rate, read from the English rendition of a master
- * that has one (see {@link audio}). The segments are downloaded one at a time, within the
- * cap {@link restAfter} keeps, and decoded by ffmpeg as they arrive; nothing
- * is written to disk.
- *
- * Every half minute of downloading, `keepGoing` is asked whether to go on.
- * A segment that fails is read again a few times, soon after. One the host
- * answers with 429 is throttled for longer than a read waits out, and asking
- * again during that only adds to the count, so it is asked again ten
- * minutes later, up to five times, with `keepGoing` asked before each.
- *
- * `signal` gives up on it at once: a wait ends, the segment being read is
- * dropped, and ffmpeg is killed.
- *
- * @returns The WAV file, how many seconds of sound the dub lacks, which are
- *   silence in it, and how many bytes were downloaded for it.
+ * The dub's English audio as a WAV file, decoded as it downloads and never written to disk.
+ * Returns how many seconds of sound are missing, which are silence in it.
+ * A 429 is asked again after ten minutes, up to five times, with `keepGoing` asked before each.
  * @throws {YieldedError} when `keepGoing` says to stop.
  * @throws {MissingAudioError} when the dub lists audio languages and none is English.
- * @throws {Error} when the playlist or a segment cannot be read, the stream
- *   is encrypted, or ffmpeg finds no audio in it; once `signal` is aborted,
- *   whatever the step it stopped threw.
  */
 export const readAudio = async (
 	video: Pick<ProviderVideo, "url" | "headers">,

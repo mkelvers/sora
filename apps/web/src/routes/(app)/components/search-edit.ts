@@ -3,10 +3,7 @@ interface SearchLocation {
 	readonly searchParams: Pick<URLSearchParams, "get">;
 }
 
-/**
- * Resolve a debounced edit against the latest search destination. A pending search
- * can differ from the current URL, including when an edit returns to the current query.
- */
+/** A pending search can differ from the current URL, so an edit is compared with the latest destination. */
 export const editedSearchHref = (
 	term: string,
 	current: SearchLocation,

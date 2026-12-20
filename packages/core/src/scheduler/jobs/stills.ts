@@ -10,14 +10,7 @@ import { stills } from "../../series/stills";
 /** The graphile-worker task that chooses the stills of episodes that have none chosen. */
 export const chooseFramesTask = "choose-episode-stills";
 
-/**
- * Chooses the still (see `stills.choose`) of every TMDB episode a series
- * lists that has none chosen, newest first, and of those that aired lately
- * once a day, since TMDB's voters and uploaders are still at them.
- *
- * Episodes with a choice stored keep it, so a backlog of the catalogue is
- * worked off over days and each episode is looked at once.
- */
+/** Newest first. Recent episodes are chosen again daily, since TMDB's voters are still at them. */
 export const chooseFrames: Task = async (_payload, helpers) => {
 	/** How long after an episode aired TMDB's stills for it still change. */
 	const settleAfterDays = 14;

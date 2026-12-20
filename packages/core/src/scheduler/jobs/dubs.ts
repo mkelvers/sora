@@ -13,14 +13,8 @@ import { schedulePoll } from "../queue";
 export const syncScheduleTask = "sync-dub-schedule";
 
 /**
- * Schedules a look on AniKoto (see `pollAniKoto`) for each dub AnimeSchedule
- * expects within {@link scheduleAheadMs}, shortly after it comes out, so a
- * dub shows up within minutes of AniKoto carrying it. AniList has no dub
- * schedule.
- *
- * Runs daily on AnimeSchedule's timetable as `timetables.sync` stores it,
- * without asking AnimeSchedule itself. Only dubs of stored series that
- * AniKoto does not carry yet are looked for.
+ * Queues a look on AniKoto for each dub AnimeSchedule expects within {@link scheduleAheadMs}.
+ * AniList has no dub schedule.
  */
 export const syncSchedule: Task = async (_payload, helpers) => {
 	/**

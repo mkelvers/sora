@@ -26,12 +26,9 @@ interface Running {
 }
 
 /**
- * Whether heavy work must wait, given the battery and whether it waits now.
- * It waits while no charger is connected, and from when the charge falls
- * `drawDown` points below where the firmware starts recharging until it is
- * back there. So heavy work may draw more than the charger delivers by
- * spending a slice of the battery, and never more than that slice. `null`
- * means the machine has no battery, and nothing waits.
+ * Heavy work draws more than the charger delivers, so it may use `drawDown` points of the
+ * battery, then waits for a recharge.
+ * `null` means there is no battery, and nothing waits.
  */
 export const mustWait = (reading: PowerReading | null, waiting: boolean) => {
 	/** How far below its recharge point heavy work may run the battery down, in percent. */
@@ -60,24 +57,9 @@ export const mustWait = (reading: PowerReading | null, waiting: boolean) => {
 const memoryNeeded = 1.5 * 1024 ** 3;
 
 /**
- * Runs commands that keep the processors or the graphics card busy for
- * minutes, such as upscaling a backdrop (about 20 W on the homelab's
- * graphics card), only while the machine's power can carry them. On a laptop whose charger delivers less than such a command
- * draws, the battery makes up the rest until it is empty and the machine
- * dies. So a command waits to start, and pauses while it runs, whenever
- * {@link mustWait} says so; a paused command keeps its progress and goes on
- * where it stopped.
- *
- * A command also waits to start until the machine has {@link memoryNeeded}
- * free. The homelab has about 2 GB to spare, so one started while that is
- * short would push the database and the API into swap, or have Linux kill
- * one of them. A running command is not paused for memory: paused, it
- * holds all of it still.
- *
- * Commands run one at a time, in the order they were asked for: the
- * homelab's graphics card and its 5 GB of memory carry one, and whisper.cpp
- * alone peaks at about 1 GB. One waits for the one before it to exit before
- * it waits for the power. Where there is no battery, commands never pause.
+ * Runs one GPU or CPU heavy command at a time, pausing it when the power can't carry it, so the
+ * homelab's battery doesn't run empty.
+ * Memory is only checked before the start: a paused command would still hold all of it.
  */
 export class HeavyWork {
 	readonly #checkEveryMs: number;
@@ -104,16 +86,8 @@ export class HeavyWork {
 	}
 
 	/**
-	 * Runs `command` once every command asked for before it has exited and the
-	 * power and memory allow it (see {@link untilAllowed}), pausing it whenever the power no longer does, and kills
-	 * it once it has run for `timeoutMs`, not counting pauses or waits.
-	 * Resolves when it exits, whatever its exit code.
-	 *
-	 * @param options.input - What the command reads from its standard input;
-	 *   it reads nothing when left out.
-	 * @param options.signal - Gives up on the command when aborted: it stops
-	 *   waiting, or is killed if it runs. Commands asked for after it keep
-	 *   their order.
+	 * Resolves when `command` exits, whatever its exit code. `timeoutMs` doesn't count pauses or
+	 * waits.
 	 * @throws {Error} the signal's reason, once it is aborted.
 	 */
 	async run(
@@ -207,12 +181,8 @@ export class HeavyWork {
 	}
 
 	/**
-	 * Settles once heavy work may run, checking the power and the free memory
-	 * every `checkEveryMs` until then. Work that must fetch what a command
-	 * reads waits here first, so nothing it fetched sits waiting for the
-	 * battery or for memory.
-	 *
-	 * @throws {Error} the signal's reason, once `signal` is aborted.
+	 * Wait here before fetching what a command reads, so it doesn't sit waiting for the battery.
+	 * @throws {Error} the signal's reason, once it is aborted.
 	 */
 	async untilAllowed(signal?: AbortSignal): Promise<void> {
 		signal?.throwIfAborted();

@@ -20,15 +20,8 @@ export const backfillSeriesTask = "backfill-series";
 export const syncIndexTask = "sync-search-index";
 
 /**
- * Brings the search index up to date with AniList.
- *
- * Runs hourly for entries AniList added or changed, and weekly with
- * `{ full: true }` to refresh every entry's popularity. The first run, with
- * nothing stored, reads the whole catalogue: about 400 requests.
- *
- * A full sync then queues {@link backfillSeries}, so a fresh catalogue
- * starts storing popular titles as soon as they are indexed, not at the next
- * half hour.
+ * Hourly for changes, weekly with `{ full: true }` for popularity. The first run reads the whole
+ * catalogue, about 400 requests.
  */
 export const syncIndex: Task = async (rawPayload, helpers) => {
 	const payload = parseInput(
@@ -54,20 +47,9 @@ export const syncIndex: Task = async (rawPayload, helpers) => {
 };
 
 /**
- * Queues the most popular indexed entries whose series is not stored yet,
- * so searches find titles already laid out instead of laying them out while
- * someone waits. Does nothing when `PRELOAD_TITLES` is off. Only entries at least {@link backfillMinimumPopularity}
- * popular are stored this way, besides this season's and the next's (see
- * the block that queues them).
- *
- * Entries that already have a store job, waiting or failed for good, are
- * left alone, so an entry that cannot be laid out does not hold up the
- * rest. Runs every half hour until the whole catalogue is stored.
- *
- * Only tops the backfill queue up to {@link backfillBatchSize}, counting
- * related titles and new entries queued there too. Layouts wait on AniList,
- * so a full batch every run outgrew what AniList lays out and piled up
- * thousands of layouts that stay queued for days.
+ * Stores popular titles before anyone searches for them.
+ * Only tops the queue up to {@link backfillBatchSize}: a full batch every run piled up thousands
+ * of layouts.
  */
 export const backfillSeries: Task = async (_payload, helpers) => {
 	/**
@@ -86,14 +68,8 @@ export const backfillSeries: Task = async (_payload, helpers) => {
 		return;
 	}
 
-	// Queues the entries of this season and the next that AniKoto carries and
-	// whose series is not stored yet, however popular they are, so a season's
-	// simulcasts are laid out before anyone browses it. Announced titles are
-	// rarely popular yet, so `backfillSeries` would not reach them.
-	//
-	// Not held to `backfillBatchSize`: two seasons are a few hundred
-	// entries, queued once, and popular backfill must not keep them waiting.
-	// Queued as backfill, so they never delay new episodes or a viewer.
+	// Announced titles are rarely popular yet, so the popularity backfill would miss them.
+	// Not held to `backfillBatchSize`: two seasons are only a few hundred entries.
 	const current = currentSeason();
 
 	const seasonal = await db

@@ -20,7 +20,6 @@ import type { V1Env } from "../../errors";
 import { offsetLinks, pageMeta } from "../../openapi/envelope";
 import { contract } from "./contract";
 
-/** The browse filters of a `titles.browse` or `searchSeries` query. */
 class BrowseFilters {
 	readonly #query: z.output<typeof contract.browseSeries.request.query>;
 
@@ -28,7 +27,6 @@ class BrowseFilters {
 		this.#query = query;
 	}
 
-	/** The filters as the core takes them. */
 	get query(): BrowseQuery {
 		const {
 			excluded_tags,
@@ -58,7 +56,6 @@ class BrowseFilters {
 	}
 }
 
-/** The handlers for {@link contract}. */
 export const handlers = new OpenAPIHono<V1Env>({
 	defaultHook: onInvalidRequest,
 })

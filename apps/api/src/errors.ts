@@ -10,7 +10,6 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 import type { Problem } from "./openapi/schemas";
 
-/** What `/v1` middleware puts on the context for handlers. */
 export interface V1Env {
 	Variables: {
 		/** The signed-in account, on routes that require one. */
@@ -20,7 +19,6 @@ export interface V1Env {
 	};
 }
 
-/** Sends a {@link Problem}. */
 export const sendProblem = (
 	c: Context,
 	status: ContentfulStatusCode,
@@ -50,12 +48,8 @@ export const sendProblem = (
 	});
 };
 
-/**
- * The app's error handler. Core errors map through {@link statusByCode};
- * anything else is a defect, logged and answered with a generic 500.
- */
+/** Any error that isn't a core error is a defect: logged, and answered with a generic 500. */
 export const onFailure = (error: Error, c: Context) => {
-	/** The HTTP status for each core failure. Every code must be listed. */
 	const statusByCode: Record<CoreErrorCode, ContentfulStatusCode> = {
 		ANIME_NOT_FOUND: 404,
 		EPISODE_NOT_FOUND: 404,
@@ -93,10 +87,6 @@ export const onFailure = (error: Error, c: Context) => {
 	return response;
 };
 
-/**
- * Answers a request that fails its route's contract with a 422
- * `INVALID_INPUT` problem listing every invalid field.
- */
 export const onInvalidRequest: Hook<unknown, V1Env, string, unknown> = (result, c) => {
 	if (!result.success) {
 		return sendProblem(

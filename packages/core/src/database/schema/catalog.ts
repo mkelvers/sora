@@ -11,13 +11,8 @@ import type {
 import { jsonb, timestamptz } from "./columns";
 
 /**
- * The last response AniList gave each request, keyed by operation and
- * variables, kept for good.
- *
- * Every read says how old a response it accepts (`maxAgeMs`), an hour at
- * most for anything that changes, so AniList's 30 to 90 requests a minute
- * are not spent on asking the same thing twice. An older response is served
- * only while AniList is down.
+ * The last AniList response per operation and variables. Reads set `maxAgeMs`; older responses
+ * are served only while AniList is down.
  */
 export const anilistResponse = pgTable("anilist_response", {
 	data: jsonb("data").$type<unknown>().notNull(),
@@ -27,13 +22,8 @@ export const anilistResponse = pgTable("anilist_response", {
 });
 
 /**
- * The last response TMDB gave each request, keyed by path and query, kept
- * for good.
- *
- * Every read says how old a response it accepts (`maxAgeMs`). Shows are the
- * source the scheduler lays series out from, and it asks TMDB for one again
- * only as `refreshEpisodeListings` decides, so a stored show may be months
- * old; an older response of any kind is served while TMDB is down.
+ * The last TMDB response per path and query. A show may be months old: only
+ * `refreshEpisodeListings` decides when to ask again.
  */
 export const tmdbResponse = pgTable("tmdb_response", {
 	data: jsonb("data").$type<unknown>().notNull(),

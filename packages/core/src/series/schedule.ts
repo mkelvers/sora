@@ -21,21 +21,10 @@ const pairingMarginMs = day;
 
 export const schedule = {
 	/**
-	 * Lists episodes coming out between `from` (inclusive) and `until`
-	 * (exclusive) as AnimeSchedule's timetable has them, in order. An episode
-	 * is listed once subbed and once dubbed, as it comes out.
-	 *
-	 * Donghua and shows with episodes under {@link shortEpisodeMinutes} are
-	 * left out, as AnimeSchedule's timetable marks them.
-	 *
-	 * Every raw broadcast counts as subbed, since subs follow it wherever
-	 * episodes are streamed from; an official subbed stream, where there is
-	 * one, gives the time instead.
-	 *
-	 * Reads only the database, which the scheduler keeps from last week to next
-	 * week; see `timetables.sync`. Only stored titles are listed: the scheduler
-	 * queues the rest as it stores the timetable, and they appear once stored.
-	 *
+	 * A raw broadcast counts as subbed, since subs follow it; an official stream gives the time
+	 * instead.
+	 * Leaves out donghua and episodes under {@link shortEpisodeMinutes}. Reads only the
+	 * database.
 	 * @throws {InvalidInputError} when the window is empty or longer than 14 days.
 	 */
 	async airing(from: Date, until: Date): Promise<ScheduledEpisode[]> {
@@ -154,12 +143,7 @@ export const schedule = {
 	},
 
 	/**
-	 * A week of {@link schedule.airing} laid out as a calendar in a time zone:
-	 * each day from Monday to Sunday, the times episodes come out on it, and
-	 * what comes out at each, with a title's subbed and dubbed episodes merged
-	 * when they are the same ones.
-	 *
-	 * @param weeks - How many weeks after this one; negative for earlier weeks.
+	 * `weeks` counts from this week, and may be negative.
 	 * @throws {InvalidInputError} when the time zone is unknown.
 	 */
 	async calendar(timeZone: string, weeks: number): Promise<Calendar> {

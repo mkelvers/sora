@@ -26,13 +26,8 @@ export class PowerSupplies {
 	}
 
 	/**
-	 * The machine's battery: the first supply, by name, of type `Battery`
-	 * that powers the system rather than a device such as a mouse. `null`
-	 * when the folder is missing, as off Linux, or lists no such battery. The
-	 * charger counts as connected when a `Mains` or `USB` supply is online or,
-	 * where none is listed, when the battery is not discharging.
-	 *
-	 * @throws {Error} when the battery reports no capacity or a file cannot be read.
+	 * `null` when there is no battery, or off Linux. Without a listed charger, a battery that
+	 * isn't discharging counts as charging.
 	 */
 	async read(): Promise<PowerReading | null> {
 		const { data: names, error } = await attempt(readdir(this.#folder));

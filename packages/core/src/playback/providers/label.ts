@@ -57,13 +57,9 @@ export class Label {
 	);
 
 	/**
-	 * The two regions a language's tracks come in. A list that gives one of
-	 * them by name and leaves its other track of that language plain means the
-	 * other region with it: Crunchyroll pairs `Spanish` with
-	 * `Spanish (Latin America)` for Spain's, Netflix pairs `Spanish` with
-	 * `Spanish (European)` for Latin America's, and both pair `Portuguese` with
-	 * a Brazilian one for Portugal's. French is left out: lists mix French
-	 * from several sources, where a plain one is not the other region's.
+	 * When a list names one region, its plain track means the other: `Spanish` beside `Spanish
+	 * (Latin America)` is Spain's.
+	 * French is left out, because lists mix it from several sources.
 	 */
 	static readonly #variants = new Map(
 		Object.entries({
@@ -140,17 +136,9 @@ export class Label {
 	}
 
 	/**
-	 * The track's BCP 47 tag, such as `pt-BR`, or `und` when its language is
-	 * not named.
-	 *
-	 * The label starts with the language's English name, or, where a provider
-	 * cut its start off, names it among its notes, as in
-	 * `CR ASS) Filipino – Filipino (PH) fil`. What follows the name, in whatever
-	 * form, can name a region or script: `(- Português (Brasil))`,
-	 * `(Spanish - [ToonsHub] (Latin America))`, `(- Español (LA))`,
-	 * `(- Simplified)`, `– 简体中文`, or, after a native name, the code of a
-	 * country the language is spoken in, as in `– Português (BR)`. The first one named is added as its subtag. Other
-	 * notes, such as `(Forced)`, `[CR]` or a number, are not part of the tag.
+	 * The BCP 47 tag, or `und` when no language is named.
+	 * Labels look like `(- Português (Brasil))`, `(Spanish - [ToonsHub] (Latin America))`, `–
+	 * 简体中文` or `– Português (BR)`.
 	 */
 	get language() {
 		const text = this.#text.trim();

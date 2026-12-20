@@ -71,19 +71,9 @@ export const fetchTarget = async (
 };
 
 /**
- * Fetches a target's whole body, moving on to its mirrors when a host fails
- * or stalls.
- *
- * Hosts sometimes never answer, or send their headers and then never the
- * body, which only reading it shows. The next candidate starts once the
- * previous one fails, or after a while without headers or, once they came,
- * without another byte of the body, and the first to finish wins, so a
- * stalled host costs a few seconds instead of the whole timeout.
- *
- * @param maximumBytes - The most the body may hold, where that is not what its
- *   kind usually does; see `Hops.read`. It gets as long as a segment to arrive.
- * @throws {StreamUpstreamError} with the primary host's failure when
- *   every candidate fails.
+ * Some hosts stall without failing, so the next mirror starts after a while without bytes, and
+ * the first to finish wins.
+ * @throws {StreamUpstreamError} with the primary host's failure when every candidate fails.
  */
 export const readTarget = async (
 	target: StreamTarget,

@@ -1,12 +1,7 @@
 /**
- * CLIP as episode stills use it, to tell a scene from a title card or other
- * text: only its vision half runs, at 8 bits, scored against the text
- * embeddings of {@link stillLabels} kept in `still-labels.generated.json`, made once
- * with the full text half. That keeps the scheduler near 300 MB while it
- * reads stills, where the whole model at 32 bits took up to 900 MB.
- *
- * Kept apart from `stills.ts`, which reads the configuration, so the image
- * build can fetch the model with {@link loadStillModel} alone.
+ * Runs only CLIP's vision half, at 8 bits: the whole model took up to 900 MB.
+ * Kept apart from `stills.ts`, which reads the configuration, so the image build can fetch the
+ * model alone.
  */
 import labelEmbeddings from "./still-labels.generated.json";
 
@@ -33,12 +28,8 @@ export const unitLength = (vector: readonly number[]) => {
 };
 
 /**
- * Loads the vision half of {@link stillModel} into `cacheDir`, or the
- * dependency's own folder, fetching it on first use.
- *
- * @returns How much of CLIP's probability an image gets for {@link sceneLabel}.
- * @throws {Error} when `still-labels.generated.json` was made for other labels; run
- *   `bun run stills:embed-labels` after changing them.
+ * Returns how much of CLIP's probability an image gets for {@link sceneLabel}.
+ * @throws {Error} when the labels changed; run `bun run stills:embed-labels`.
  */
 export const loadStillModel = async (cacheDir: string | null) => {
 	/** CLIP's learned temperature, which scales each similarity before the softmax. */

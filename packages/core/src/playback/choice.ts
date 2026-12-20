@@ -8,18 +8,9 @@ export interface PlaybackChoice<TMedia extends Pick<PlaybackMedia, "audio" | "su
 }
 
 /**
- * What a player shows of an episode for a profile's playback preferences:
- * the version in its preferred audio, else the next best (a dub falls back to
- * sub, then raw; a sub to raw, then dub; no preference is the first one), and that version's
- * subtitle track, as {@link PlaybackPreferences.subtitles} picks it: the
- * chosen variant, language and kind when available, then the same language
- * or another region of it, then the version's default.
- * No track when the profile turned subtitles off for the audio, or
- * for raw, which has none.
- *
- * Needs nothing but the playback and the preferences, so a player can choose
- * again as soon as the preferences change, without resolving the episode
- * again.
+ * The version and subtitles to show for a profile's preferences.
+ * Falls back from dub to sub to raw, and from sub to raw to dub. No track when the profile
+ * turned subtitles off for that audio.
  */
 export const chooseVersion = <TMedia extends Pick<PlaybackMedia, "audio" | "subtitles">>(
 	media: readonly TMedia[],

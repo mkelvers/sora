@@ -42,16 +42,8 @@ export const readMigrationHistory = (folder: string): MigrationFile[] => {
 };
 
 /**
- * The migrations in `files` that drizzle's migrator would pass over without
- * saying so, each with why.
- *
- * The migrator only looks at the newest migration recorded and applies the
- * files that are newer. It never compares hashes. So a file edited after it
- * was applied is never applied again, and a file older than a migration
- * another branch applied to the same database is never applied at all.
- * Either leaves the database in a shape the code does not expect, which
- * surfaces later as a failed query. Recorded migrations that have no file,
- * such as another branch's, are left alone.
+ * The migrations drizzle would skip silently, each with why. It only applies files newer than
+ * the last one recorded and never compares hashes.
  */
 export const skippedMigrations = (
 	files: MigrationFile[],

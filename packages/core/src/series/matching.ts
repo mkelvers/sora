@@ -1,22 +1,9 @@
 /**
- * Pure matching rules that place an AniList entry on TMDB.
- *
- * AniList and TMDB share no identifiers, so matching relies on what both
- * describe independently: air dates, episode counts, runtimes, titles, and
- * the AniList prequel chain. Air dates are the strongest signal. Both
- * databases record Japanese broadcast dates, so an entry's first episode and
- * the TMDB episode it corresponds to usually air on the same day.
- *
- * Once an entry's first episode is found, AniList's episode count decides
- * how many episodes it has, since AniList is what playback follows. TMDB's
- * dates can differ from AniList's by days or, for older titles, by years,
- * so they only mark where a run cannot continue: after a broadcast break
- * that follows the entry's end, or, for an entry that has not aired yet,
- * anywhere TMDB's episodes have already aired.
- *
- * Nothing here performs I/O; see `mapping.ts` for how candidates are found.
- * Stored mappings keep what an earlier version of these rules decided, so a
- * change that can move one raises `matchingVersion` there.
+ * AniList and TMDB share no IDs, so matching relies on air dates first, then episode counts,
+ * runtimes and titles.
+ * AniList's episode count wins, since playback follows it. TMDB's dates only mark where a run
+ * can't continue.
+ * Raise `matchingVersion` in `mapping.ts` when a change here can move a stored mapping.
  */
 import type { AnimeFormat } from "../catalog/models/anime";
 import type { TmdbEpisode, TmdbEpisodeGroup, TmdbMovieResult, TmdbShow } from "../tmdb/resources";
@@ -193,14 +180,9 @@ export const bestSimilarity = (
 };
 
 /**
- * Finds where an AniList entry sits in one TMDB show; see {@link placeInShow}.
- *
- * Regular seasons are treated as one continuous sequence, since an AniList
- * entry may cover several TMDB seasons (Naruto Shippuden) or share one with
- * other entries (Re:Zero keeps every cour in a single TMDB season). Specials
- * (season 0) form a separate sequence in which unrelated extras are
- * interleaved by release date, so there episodes of the wrong length are
- * skipped rather than claimed.
+ * Regular seasons are one continuous sequence, since an entry can span several or share one.
+ * Specials are a separate sequence with unrelated extras in between, so wrong lengths are
+ * skipped.
  */
 class ShowMatch {
 	/** The entry as AniList describes it. */
@@ -232,14 +214,7 @@ class ShowMatch {
 		]);
 	}
 
-	/**
-	 * The best-scoring placement, or `null` when nothing reaches
-	 * {@link minimumShowScore}.
-	 *
-	 * Specials, OVAs, and movies are looked for among TMDB's specials, or as
-	 * the start of a show that TMDB lists for the OVA on its own; a one-off
-	 * airing the same week as a regular episode is not that episode.
-	 */
+	/** `null` when nothing reaches {@link minimumShowScore}. */
 	get placement(): Placement | null {
 		const candidate = this.#candidate;
 		const episodes = new EpisodeTrack(candidate.show.episodes);
@@ -406,14 +381,9 @@ class ShowMatch {
 	}
 
 	/**
-	 * Whether a special or OVA may start at `index` of a show's regular seasons,
-	 * other than straight after its prequel there.
-	 *
-	 * A special airing the same week as a regular episode is not that episode,
-	 * and an OVA released days before its franchise's TV premiere is not the
-	 * premiere. Otherwise an OVA only takes regular episodes when TMDB lists a
-	 * show for the OVA itself: outside its franchise's show, starting at the
-	 * first episode, on the same day.
+	 * An OVA takes regular episodes only when TMDB lists a show for the OVA itself.
+	 * One that airs the same week as a regular episode, or days before the premiere, is not that
+	 * episode.
 	 */
 	#startsOwnShow(track: readonly TmdbEpisode[], index: number): boolean {
 		return (
@@ -453,19 +423,9 @@ class ShowMatch {
 	}
 
 	/**
-	 * Collects the episodes from `index` that belong to the subject: up to its
-	 * episode count, and otherwise not past its end date. When both are unknown
-	 * the run ends at the first long broadcast break.
-	 *
-	 * A TV or web series whose episode count is known keeps its count past the
-	 * end date, up to a broadcast break: AniList counts a double premiere as two
-	 * episodes on one day where TMDB lists them a week apart, so TMDB's last
-	 * episode can air a week after AniList's end date (Witch Hat Atelier). An
-	 * episode after a break past the end date belongs to a later broadcast,
-	 * such as the next season when TMDB lists one episode fewer.
-	 *
-	 * Regular seasons are taken as a contiguous run. Among specials, episodes of
-	 * the wrong length are skipped, since TMDB interleaves unrelated extras.
+	 * Takes episodes up to the subject's count, or its end date when the count is unknown.
+	 * A known count may run past the end date, but not past a break: AniList dates a double
+	 * premiere to one day, where TMDB can list it a week apart.
 	 */
 	#pick(
 		track: readonly TmdbEpisode[],
@@ -546,18 +506,9 @@ class ShowMatch {
 	}
 
 	/**
-	 * An extra leading episode AniList counts before TMDB's first matching one,
-	 * such as an "episode 0" that TMDB files under specials, making AniList's
-	 * second episode TMDB's first.
-	 *
-	 * TMDB's run starting about a week after AniList's is not enough on its own,
-	 * since TMDB's premiere date is sometimes just a later broadcast of the same
-	 * first episode (Overgeared). The extra episode must also show: TMDB lists it
-	 * as a special on AniList's start date, or AniList counts exactly one episode
-	 * more than TMDB's run.
-	 *
-	 * @returns The leading episode, with its TMDB special when TMDB lists one, or
-	 *   `null` when AniList's first episode is TMDB's first.
+	 * An extra first episode AniList counts, such as an "episode 0" TMDB files under specials.
+	 * Needs proof beyond dates: a TMDB special on that day, or exactly one more episode than
+	 * TMDB's run.
 	 */
 	#leading(
 		picked: readonly TmdbEpisode[],
@@ -966,15 +917,9 @@ class ShowMatch {
 	}
 
 	/**
-	 * Places an entry whose AniList dates cover a rerun, such as the 2009
-	 * broadcast of The Melancholy of Haruhi Suzumiya, which started in April with
-	 * the 2006 episodes and only reached its fourteen new ones in May. TMDB dates
-	 * just those, so no episode airs within the start window.
-	 *
-	 * The show must carry the entry's name, and exactly as many regular episodes
-	 * as the entry has must air from its start to its end date, one after the
-	 * other. Any other number leaves no telling which of them are the entry's.
-	 * Episodes its prequel already occupies are never taken.
+	 * For AniList dates that cover a rerun, such as Haruhi Suzumiya's 2009 broadcast, where TMDB
+	 * only dates the new episodes.
+	 * Any count other than an exact match leaves no telling which are the entry's.
 	 */
 	#withinBroadcast(): Placement | null {
 		const subject = this.#subject;
@@ -1135,12 +1080,8 @@ class ShowMatch {
 	}
 
 	/**
-	 * Places a special or OVA among its franchise show's specials by name when
-	 * the air dates disagree, as they do by months for OVAs bundled with manga
-	 * volumes. The TMDB special must be named what the subject's title adds to
-	 * the show's ("HAIKYU!! LAND VS. AIR" is "Land vs. Air") and air within a
-	 * year of AniList's start. The subject's later episodes follow it among the
-	 * specials.
+	 * For OVAs bundled with manga volumes, whose dates disagree by months: "HAIKYU!! LAND VS.
+	 * AIR" is the special "Land vs. Air".
 	 */
 	#specialByTitle(): Placement | null {
 		const subject = this.#subject;
@@ -1202,16 +1143,9 @@ class ShowMatch {
 	}
 
 	/**
-	 * Places a run of episodes among its franchise show's specials by where it
-	 * ends when the start dates disagree, as they do by weeks when TMDB dates a
-	 * web series from a later release: TONIKAWA's High School Days began on
-	 * 2023-07-12 per AniList, and TMDB's four specials air from 2023-08-02.
-	 * Both end on 2023-08-23.
-	 *
-	 * The episode count decides it: the specials of the subject's length that
-	 * aired while it ran must be exactly as many as it has episodes, and the
-	 * last must air on AniList's end date. Any other number leaves no telling
-	 * which of them are the subject's.
+	 * For web series TMDB dates from a later release, which start on different days but end on
+	 * the same one.
+	 * Any count other than an exact match leaves no telling which are the subject's.
 	 */
 	#specialsByEnd(): Placement | null {
 		const subject = this.#subject;
@@ -1266,15 +1200,7 @@ class ShowMatch {
 	}
 }
 
-/**
- * Finds the best position for `subject` in a TMDB show.
- *
- * Regular seasons are treated as one continuous sequence, and specials as a
- * separate one; see {@link ShowMatch}.
- *
- * @returns The best-scoring placement, or `null` when nothing reaches
- *   {@link minimumShowScore}.
- */
+/** `null` when nothing reaches {@link minimumShowScore}. */
 export const placeInShow = (source: MatchSubject, candidate: ShowCandidate): Placement | null =>
 	new ShowMatch(source, candidate).placement;
 
@@ -1358,20 +1284,8 @@ export const placeInGroups = (
 };
 
 /**
- * Decides whether a TMDB movie is the subject.
- *
- * A release within a month of AniList's start date plus a loosely similar
- * title is accepted, since franchises rarely release two films that close
- * together. Otherwise the titles must match nearly exactly, because bonus
- * shorts are often named after the film they accompany.
- *
- * A bonus short released with its film shares its date and much of its
- * title, such as Macross Frontier's three-minute Chou Jikuu Gekijou and The
- * Wings of Farewell, so a movie whose runtime is known must also run about
- * as long as the subject.
- *
- * @param hinted - Whether a TMDB hint names this movie for the subject.
- * @returns A placement, or `null` when the movie is not a confident match.
+ * Needs a close date and a similar title, or a nearly exact title.
+ * Runtime must agree too, because bonus shorts share their film's date and much of its title.
  */
 export const placeAsMovie = (
 	subject: MatchSubject,
@@ -1442,17 +1356,9 @@ export const placeAsMovie = (
 };
 
 /**
- * Places a sequel film as the film that follows its prequel in a TMDB
- * collection, for when the titles do not match: AniList often names an
- * unreleased film in romaji only ("Haikyuu!!: VS Chiisana Kyojin"), while
- * TMDB names it in English ("HAIKYU!! VS The Little Giant").
- *
- * The collection's films are ordered by release, undated ones last, and
- * the next one after the prequel must be released when the subject is,
- * as far as either date is known.
- *
- * @param prequelId - The TMDB movie the subject's direct prequel maps to.
- * @param parts - The films of the prequel's collection.
+ * For titles that don't match: AniList often has an unreleased film in romaji only, where TMDB
+ * has English.
+ * The next film after the prequel must fit the subject's release date, as far as it is known.
  */
 export const placeAfterPrequel = (
 	subject: MatchSubject,
@@ -1510,19 +1416,9 @@ export const continuesPastLinks = (
 };
 
 /**
- * Re-pairs the specials among `links` with the TMDB specials they already
- * claim, so each AniList episode gets the special whose title matches what
- * AniKoto plays under that number.
- *
- * TMDB orders specials by release, and AniKoto numbers some by production:
- * the Slime OADs' first episode was delayed past the second, so TMDB lists
- * it second while AniKoto plays it first. A special moves only to a TMDB
- * special whose title singles it out, and that singles it out in return; any
- * doubt keeps the order the placement found. Regular episodes keep theirs,
- * since both sides list them in broadcast order and continuations read the
- * last link as the furthest one.
- *
- * @param playbackTitles - AniKoto's episode titles by episode number.
+ * TMDB orders specials by release, and AniKoto numbers some by production.
+ * A special moves only when both titles single each other out. Regular episodes keep their
+ * order.
  */
 export const alignWithPlayback = (
 	links: readonly EpisodeLink[],

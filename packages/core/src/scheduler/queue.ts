@@ -129,18 +129,8 @@ export const storeSeriesTask = "store-series";
 export const storeNowTask = "store-series-now";
 
 /**
- * How soon a series should be stored. graphile-worker runs lower numbers
- * first.
- *
- * - `waiting`: a viewer is waiting on it, such as a title a search found or
- *   a season whose episodes are open. Requests only read the database, so
- *   this runs ahead of everything else, airing checks and catalogue upkeep
- *   included; there are only ever a few such jobs.
- * - `current`: it changed just now, such as a title whose episode just
- *   aired. Airing checks, at {@link airingCheckPriority}, run ahead of it.
- * - `backfill`: warming the catalog, such as related titles, the release
- *   schedule, and new entries found by discovery. It waits for everything
- *   current, so a large backfill never delays new episodes.
+ * `waiting` is for a viewer and goes first. `current` just changed. `backfill` warms the catalog
+ * and waits for everything else.
  */
 export type SeriesStorePriority = "waiting" | "current" | "backfill";
 
@@ -174,16 +164,9 @@ export const seriesStorePriority = (priority: SeriesStorePriority, rank = ranked
 };
 
 /**
- * Queues laying out and storing the series an AniList entry belongs to.
- *
- * A job already waiting for the same entry keeps its place, and keeps its
- * priority when that is higher. A job already running is followed by a new
- * one, so a change made meanwhile is not lost.
- *
- * @param rank - Where a `waiting` entry is among the results the viewer
- *   waits on, from 0. Higher places run first, so a search for one title
- *   lays that title out before the looser matches it also found, which
- *   share AniList's limited requests.
+ * A waiting job keeps its higher priority. A running one is followed by a new job, so no change
+ * is lost.
+ * `rank` is the entry's place in the viewer's results; higher places run first.
  */
 export const scheduleSeriesStore = async (
 	anilistId: number,
@@ -234,14 +217,8 @@ export const lookupEpisodesTask = "look-up-episodes";
 export const lookupNowTask = "look-up-episodes-now";
 
 /**
- * Queues looking AniList entries up on every stream provider and storing
- * their episode lists, so episode listings can be read from the database.
- *
- * A job already waiting for the same entry keeps its place, and keeps its
- * priority when that is higher. Priorities are those of
- * {@link scheduleSeriesStore}: `waiting` when someone is viewing the entry's
- * episodes, `current` when its card is shown, `backfill` when its series was
- * just stored.
+ * A job already waiting keeps its place and its higher priority. Priorities are those of {@link
+ * scheduleSeriesStore}.
  */
 export const scheduleEpisodeLookups = async (
 	anilistIds: readonly number[],
@@ -315,12 +292,9 @@ export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
 };
 
 /**
- * Removes the listening jobs that failed every attempt, as one does when the
- * scheduler is killed during it each time (one it stops ends unrecorded
- * instead; see `refineCues`), and hands back their episodes. A job
- * whose payload names no episode is removed and logged. Left in
- * place until `prune-dead-jobs` runs, such a job keeps its episode's job key,
- * and `requestRefinement` queues nothing for a key that is taken.
+ * A listening job that failed every attempt keeps its episode's job key, which blocks queueing
+ * it again.
+ * Returns the episodes of the removed jobs.
  */
 export const removeDeadRefinements = async () => {
 	const removed = await db.execute<{
@@ -459,16 +433,9 @@ export const isUpscaling = (id: string | SQLWrapper) => sql<boolean>`exists (
   )`;
 
 /**
- * Queues an upscale in the same transaction that locks or creates its row.
- * A pending request keeps its live job, including a running final attempt.
- * An explicit retry after failure queues a new attempt even if the previous
- * job still holds its lock while reporting completion to Graphile Worker.
- *
- * Upscales run one at a time and each takes minutes, so a remake
- * waits behind every upscale a viewer asked for. An upscale records its own
- * failures instead of throwing, so a job only loses an attempt when the
- * scheduler stops in the middle of it, as every deploy and reboot does; it
- * then starts again once the stopped worker's lock is released.
+ * Runs in the transaction that locks or creates the upscale's row.
+ * An upscale records its own failures, so a job only loses an attempt when the scheduler stops
+ * during it.
  */
 export const requestUpscale = async (
 	tx: Parameters<Parameters<typeof db.transaction>[0]>[0],

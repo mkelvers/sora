@@ -110,13 +110,7 @@ export const importOptions = (clients: Clients = config): ImportOptions => ({
 });
 
 /**
- * Where to send a person to connect an account. They come back to
- * `redirectUri` with `code` (and `state`, when the site returns it), which
- * an import then trades for access.
- *
- * MyAnimeList needs a `codeChallenge` and only accepts the plain method, so
- * the challenge is the code verifier itself.
- *
+ * MyAnimeList only accepts the plain method, so the code challenge is the verifier itself.
  * @throws {InvalidInputError} when that account is not set up on this Sora.
  */
 export const authorizationUrl = (

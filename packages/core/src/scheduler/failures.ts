@@ -4,15 +4,7 @@ import { db } from "../database/client";
 import { FailingJobsSchema } from "../models/scheduler";
 import type { FailingJobs } from "../models/scheduler";
 
-/**
- * The scheduler's failing jobs per task, by task name; tasks without any are
- * left out. Read from graphile-worker's public `jobs` view.
- *
- * A job counts as given up once it used every attempt and is not running,
- * the same rule `prune-dead-jobs` deletes by: a final attempt in progress
- * has used its attempt already. Error messages are left out; they can quote
- * upstream URLs.
- */
+/** Error messages are left out, since they can quote upstream URLs. */
 export const getFailingJobs = async (): Promise<FailingJobs[]> => {
 	const rows = await db.execute(sql`
     select task_identifier as task,

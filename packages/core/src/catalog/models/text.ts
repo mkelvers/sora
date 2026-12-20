@@ -68,12 +68,8 @@ export const placeholder =
 	/^(?:the )?(?:(?:(?:first|second|third|fourth|fifth|sixth|final|\d+(?:st|nd|rd|th)) (?:season|part|cour)|(?:season|part|cour) \d+) of|(?:sequel|prequel|continuation|remake|recap|adaptation|spin-?off|side[- ]story|compilation)(?: (?:movie|film|series))? (?:to|of|for))\b[^.!?]*[.!?]?$/iu;
 
 /**
- * A synopsis cut down to its premise: AniList's or TMDB's text as
- * {@link plain}, in one paragraph, with as many of its opening sentences
- * as fit in `length` characters, 320 unless told otherwise. The opening sets up the story; what follows is
- * mostly cast lists and subplots. A first sentence too long on its own is
- * cut at a word. A sentence that only names the release is left out
- * when the text has more to say.
+ * Keeps the opening sentences that fit in `length`: they set up the story, and the rest is
+ * mostly cast and subplots.
  */
 export const synopsis = (value: string, length = 320) => {
 	const all: string[] = [];

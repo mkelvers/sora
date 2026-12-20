@@ -4,7 +4,6 @@ import { MediaSchema } from "@sora/core/models/playback";
 import { envelope } from "../../openapi/envelope";
 import { json, PlaybackMeta, problem, EpisodeParams } from "../../openapi/schemas";
 
-/** Playing an episode: its playback and the stream proxy. */
 export const contract = {
 	getPlayback: createRoute({
 		description:

@@ -165,16 +165,8 @@ const alwaysTried: readonly EpisodeVersion[] = [
 ];
 
 /**
- * How the sub's timeline maps onto the dub's, found by aligning the two
- * encodes' segment boundaries (see {@link align}). `null` when either
- * is not HLS or the encodes do not align.
- *
- * Encodes of the same length that do not align are taken to line up as they
- * are. A dub cut into segments of one fixed length, as That Time I Got
- * Reincarnated as a Slime season 4's is, has no boundaries at scene cuts to
- * align by, and every one of 28 pairs of the same length that did align
- * lined up as they were.
- *
+ * `null` when the encodes can't be aligned. Ones of equal length are then taken to line up, as
+ * fixed-length segments leave no scene cuts to align by.
  * @throws {StreamUpstreamError} when a playlist cannot be read.
  */
 export const timelineShifts = async (
@@ -244,15 +236,9 @@ export const fitToVideo = (segments: SkipSegment[], duration: number | null) => 
 };
 
 /**
- * A version's segments with what looking for its theme songs in its own
- * audio settled (see `findSongs`): a song found replaces the
- * provider's segment of its kind, an opening song that plays only late in the
- * video leaves no opening, and a kind nothing was settled for keeps the
- * provider's segment.
- *
- * An ending song that plays elsewhere than the provider's ending does not
- * replace it: a finale plays its ending songs over the story too, away from
- * the credits. An opening song does, since providers mark story as the opening.
+ * Detected songs replace the provider's segments.
+ * Except an ending found elsewhere than the provider's: finales play ending songs over the story
+ * too.
  */
 export const withDetection = (
 	segments: SkipSegment[],
@@ -1006,12 +992,7 @@ class Resolution {
 }
 
 /**
- * Looks at which subtitle languages an episode's streams have, for a series
- * nobody has played yet, and stores them as playing it would; see
- * `seriesSubtitles`. Nothing is played, so no stream is warmed and no dub is
- * listened to. An episode nobody can stream stores none, so the series is
- * not looked at again until it is played.
- *
+ * Stores an unplayed series' subtitle languages without playing anything.
  * @throws {UnknownSeriesError} when the ID does not identify a series.
  * @throws {UnknownEpisodeError} when the series has no such episode.
  */
@@ -1047,28 +1028,16 @@ export const probeSubtitleLanguages = async (
 
 export const streams = {
 	/**
-	 * Resolves playable streams for one episode in every English version
-	 * providers offer it in, such as dub and sub, at once. Each version comes
-	 * from the first English provider that can stream it; a version none can
-	 * stream right now is left out. A sub keeps every subtitle track its
-	 * provider has, and always has English ones: a provider with English tracks
-	 * is preferred, and otherwise the first whose English subtitles are burned in
-	 * is served, marked `hardsub`. Sub and dub also share missing languages, each
-	 * moved onto the other's timeline where that is known; see
-	 * `Resolution.#placeSubtitles`.
-	 *
-	 * Each version carries the opening and ending its provider's player ships
-	 * with the stream, so they need no requests of their own.
-	 *
-	 * Upstream URLs are never exposed; clients receive proxy URLs so upstream
-	 * headers and hosts stay on the server. They expire with their tokens.
-	 *
+	 * Resolves every English version at once, each from the first provider that can stream it.
+	 * A sub always has English subtitles: tracks if a provider has them, else burned in
+	 * (`hardsub`).
+	 * Clients only get proxy URLs, which expire.
 	 * @throws {InvalidInputError} when the request fails {@link PlaybackRequestSchema}.
 	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 * @throws {UnknownEpisodeError} when the series has no such episode,
-	 *   or no provider lists it.
-	 * @throws {PlaybackUnavailableError} when providers list the episode but
-	 *   none can currently stream any version of it.
+	 * @throws {UnknownEpisodeError} when the series has no such episode, or no provider lists
+	 * it.
+	 * @throws {PlaybackUnavailableError} when providers list the episode but none can currently
+	 * stream any version of it.
 	 */
 	async resolve(
 		request: PlaybackRequest,

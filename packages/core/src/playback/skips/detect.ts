@@ -130,17 +130,9 @@ class Stretches {
 }
 
 /**
- * What the songs found in an episode's video settle (see {@link SkipDetection}):
- *
- * - A song counts only when most of it plays; a snippet is background music.
- * - The opening is the earliest whole opening song before the late part of the
- *   episode; a repeat later on is not. One read whole beats one cut off at the
- *   edge of what was read.
- * - An opening song that plays only late in the episode is no opening to
- *   skip. With no ending song, it is the ending, as first episodes often close
- *   on their opening.
- * - An ending song over in the first half plays over the story, as finales do.
- *   Real credits can roll with a third of the episode to go.
+ * - A snippet of a song is background music.
+ * - An opening that only plays late is the ending, as in many first episodes.
+ * - An ending over in the first half plays over the story, as finales do.
  */
 export const judgeSongs = (found: FoundSong[], length: number): SkipDetection => {
 	const whole = found
@@ -195,21 +187,9 @@ const endingStretch = 330;
 const seamOverlap = 100;
 
 /**
- * Looks for an episode's theme songs in one of its videos.
- *
- * Only the stretches songs usually play in are read: the first six minutes
- * and the last five and a half. Where a kind's song is not found there, the
- * next stretch towards the middle is read too, and an opening found nowhere
- * yet reads the rest of the middle. The video and its audio are never
- * stored; only where the songs were found is returned.
- *
- * A video with an audio playlist per language is read in the one players
- * start with, its original language. Every language plays on the same
- * timeline, and MegaPlay serves sub and dub as one playlist, stored as one
- * detection (see `videoKey`), so one language serves both. The original is
- * what AnimeThemes' songs come from; a dub can talk over them or replace them.
- *
- * @throws {Error} when the video cannot be read.
+ * Reads only the stretches songs usually play in, and the middle when they aren't there.
+ * Uses the original audio, since a dub can talk over the songs. Every language shares one
+ * timeline.
  */
 export const findSongs = async (
 	video: ProviderVideo,

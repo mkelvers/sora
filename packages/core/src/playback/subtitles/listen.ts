@@ -23,14 +23,8 @@ export class SubtitleRefinementError extends Error {
 }
 
 /**
- * The cues of a dialogue track that can be said, in the order they show:
- * those with at least three letters outside their markup. A track converted from styled
- * subtitles can carry an animated sign as thousands of one-letter cues, and
- * its drawings as cues of drawing commands; Solo Leveling's first episode
- * has 3,688 cues, of which 340 are lines. Left among the lines, they keep
- * lines apart that are said one after the other, and nothing matches.
- * Lines this leaves out, such as "Oh!", still move with the rest of the
- * track; see `Refinement.shifts`.
+ * Leaves out cues under three letters. Animated signs can be thousands of those, and keep real
+ * lines apart so nothing matches.
  */
 export const spokenCues = (cues: Cue[]) => {
 	const fewestLetters = 3;
@@ -54,26 +48,15 @@ export interface ListeningDependencies {
 }
 
 /**
- * Finds when each line of the sub's English subtitles is said in an
- * episode's dub, by hearing the dub's audio with whisper.cpp; see
- * {@link retimeCues}. Nothing of the audio is kept.
- *
- * A dub that needs hearing first waits for the battery and memory; see
- * {@link heavyWork}. `keepGoing` is asked after that wait, and now and then
- * while the audio downloads, whether to go on; see {@link readAudio}. `signal` gives up on hearing it.
- *
- * @returns `null` if the dub supplies English dialogue. Otherwise, what identifies the pair of encodes (see {@link refinementKey}),
- *   where their lines go, `null` when the dub's speech does not match the
- *   sub's script or the sub has too few lines to tell, how many bytes of
- *   audio were downloaded, and how many seconds of sound the dub lacks.
- * @throws {SubtitleRefinementError} when the episode cannot be streamed in
- *   both versions right now, or the sub's English subtitles cannot be read.
- * @throws {StreamUpstreamError} when a playlist cannot be read to align the
- *   two encodes' pictures.
+ * Finds when the dub says each line of the sub's English subtitles. Returns `null` if the dub
+ * has its own English dialogue.
+ * The shifts are `null` when the speech doesn't match the script.
+ * @throws {SubtitleRefinementError} when the episode cannot be streamed in both versions right
+ * now, or the sub's English subtitles cannot be read.
+ * @throws {StreamUpstreamError} when a playlist cannot be read to align the two encodes'
+ * pictures.
  * @throws {YieldedError} when `keepGoing` says to stop.
  * @throws {TranscriptionError} when whisper.cpp cannot hear the audio.
- * @throws {Error} when the dub's audio cannot be read, or the signal's
- *   reason once `signal` is aborted.
  */
 export const hearDub = async (
 	request: {

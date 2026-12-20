@@ -1,11 +1,4 @@
-/**
- * What Sora keeps per profile: the titles featured on its home page, its
- * playback preferences, its watchlist, the notifications it gets, and its progress through the
- * episodes it played.
- *
- * Every function takes an opaque `userId` from the caller's identity layer.
- * The core trusts it, so callers must authenticate before calling.
- */
+/** The core trusts every `userId`, so callers must authenticate first. */
 export { featured } from "./featured/featured";
 
 export { type Notifications, notifications } from "./notifications/notifications";

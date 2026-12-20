@@ -64,27 +64,9 @@ export class Search {
 	}
 
 	/**
-	 * Finds the AniKoto series of the anime in the mirrored catalogue.
-	 *
-	 * AniKoto series that record the anime's AniList or MyAnimeList ID are the
-	 * candidates. Those IDs are occasionally wrong or shared, as when a
-	 * compilation film carries its show's IDs, so each candidate is scored on
-	 * how well its format, episode count, year, and titles agree, and the best
-	 * one wins. A candidate of another kind, such as a film for a TV show, is
-	 * rejected outright.
-	 *
-	 * Without an ID match, only a series whose title is exactly one of the
-	 * anime's, with the same format and year, is accepted, and only when it is
-	 * the one such series. Closer-sounding titles are never guessed at: a sequel
-	 * AniKoto does not carry yet would be matched to an earlier season.
-	 *
-	 * When the mirror has no match, as for a series AniKoto added since the last
-	 * sync, AniKoto's search is asked for the anime's titles and the series it
-	 * finds are added to the mirror and matched the same way.
-	 *
-	 * @returns The AniKoto series ID and how it was matched, or `null` when
-	 *   AniKoto has no series for the anime.
-	 * @throws {Error} when the mirror has no match and AniKoto's search fails.
+	 * Scores the series that carry the anime's IDs, since those are sometimes wrong or shared.
+	 * Without an ID match, only a unique exact title is accepted: a guess would match a sequel
+	 * AniKoto doesn't carry yet to an earlier season.
 	 */
 	async find(http: HttpClient): Promise<AniKotoMatch | null> {
 		/** How many prequels back a part may continue its series' AniKoto episodes. */

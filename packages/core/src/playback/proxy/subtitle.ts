@@ -26,29 +26,9 @@ interface CleanBlock {
 }
 
 /**
- * A WebVTT file made easier to read: ASS escapes in cue text cleaned up, cues
- * that only repeat another dropped, and signs moved to the top of the picture.
- *
- * - Providers convert ASS subtitles to WebVTT without translating them, and
- *   players show them as written. Cues left with no text are dropped.
- * - A file a provider decoded with the wrong code page is restored; see
- *   {@link MisreadFile.repair}.
- * - A cue with the same timing, settings, and text as an earlier one is
- *   dropped: ASS draws a sign as stacked layers, such as a shadow under its
- *   text, which become copies of one cue. One shown again while it shows or
- *   right as it ends, as an animated sign is, is joined to it instead of
- *   stacking or flickering.
- * - The letters of a song or sign animated piece by piece are dropped; see
- *   {@link Pieces}.
- * - A sign whose words the dialogue shown with it says is dropped, such as a
- *   skill name on screen while a character announces it.
- * - Every other sign without a position of its own goes to the top, so it
- *   never stacks onto dialogue at the bottom.
- * - Dialogue bold throughout, which marks no signs, loses the bold that
- *   would set every line in it.
- *
- * A sign is a cue bold throughout, in a track whose bold marks signs (see
- * {@link CueText.marksSigns}).
+ * Cleans up what providers leave behind when they convert ASS to WebVTT: escapes, stacked copies
+ * of a cue and animated lettering.
+ * Signs (bold cues, see {@link CueText.marksSigns}) go to the top, so they never cover dialogue.
  */
 export const cleanWebVtt = (content: string) => {
 	/** A cue block's timing line, through its line break, and the text after it. */
@@ -192,21 +172,8 @@ export const cleanWebVtt = (content: string) => {
 };
 
 /**
- * A WebVTT file whose dialogue cues are timed for reading, measured against
- * the track's own pauses:
- *
- * - A cue shown shorter than its text takes to read at 17 characters per
- *   second is held on into the pause after it, up to 1.5 seconds longer and
- *   never into the next line.
- * - A cue still shown when the next line starts ends there, once it has been
- *   up long enough to read, so the two do not stack and jump. Lines spoken at
- *   once, or the next too soon to read this one, keep overlapping.
- *
- * Signs, as {@link cleanWebVtt} tells them, keep their timing, since they
- * belong to what is on screen.
- *
- * Run it on the final timeline, after any retiming, so it measures the pauses
- * the viewer sees.
+ * Holds short cues long enough to read and ends overlapping ones early. Signs keep their timing.
+ * Run it after any retiming, so it measures the pauses the viewer sees.
  */
 export const paceWebVtt = (content: string) => {
 	/**
@@ -278,14 +245,8 @@ export const paceWebVtt = (content: string) => {
 };
 
 /**
- * Moves every cue of a WebVTT file onto another encode's timeline, such as a
- * sub's subtitles onto its dub.
- *
- * A cue with an anchor, which is a cue of the sub's English dialogue that
- * was sorted to what the dub says, goes where the anchor puts it. That
- * covers the same cue in other languages, which providers time alike. Any
- * other cue keeps its length and moves by the shift at its start, and is
- * dropped when that would put it before the video.
+ * A cue with an anchor goes where it says, in every language, since providers time those alike.
+ * Other cues move by the shift at their start.
  */
 export const retimeWebVtt = (
 	content: string,

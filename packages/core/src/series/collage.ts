@@ -5,14 +5,7 @@ const gridWidth = 640;
 const gridHeight = 360;
 
 export const collage = {
-	/**
-	 * Whether a TMDB image is a collage of panels, such as four characters side
-	 * by side, rather than one picture: some column of it is a hard edge for
-	 * nearly its whole height. Measured from the picture, since TMDB's data says
-	 * nothing of it.
-	 *
-	 * @throws {Error} when the image cannot be fetched.
-	 */
+	/** A collage has a column that is a hard edge for nearly its whole height. */
 	async test(url: string): Promise<boolean> {
 		/**
 		 * The share of a column's rows that must be hard edges for the column to be
