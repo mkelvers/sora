@@ -11,6 +11,7 @@ import {
 	uniqueIndex,
 } from "drizzle-orm/pg-core";
 
+import { profile } from "./auth";
 import { jsonb, timestamptz } from "./columns";
 import { series } from "./series";
 
@@ -29,7 +30,11 @@ export const featuredPick = pgTable(
 			.references(() => series.id, {
 				onDelete: "cascade",
 			}),
-		userId: text("user_id").notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => profile.id, {
+				onDelete: "cascade",
+			}),
 	},
 	(table) => [
 		primaryKey({
@@ -65,7 +70,11 @@ export const playbackPreference = pgTable("playback_preference", {
 	 */
 	subtitles: jsonb("subtitles").$type<unknown>().notNull().default({}),
 	updatedAt: timestamptz("updated_at").notNull().defaultNow(),
-	userId: text("user_id").primaryKey(),
+	userId: text("user_id")
+		.primaryKey()
+		.references(() => profile.id, {
+			onDelete: "cascade",
+		}),
 });
 
 /** What one profile chose about how Sora looks and what it tells them, apart from playback. */
@@ -79,7 +88,11 @@ export const profilePreference = pgTable("profile_preference", {
 	/** Whether a season or film premiering for a title the profile follows is a notification. */
 	notifyPremieres: boolean("notify_premieres").notNull().default(true),
 	updatedAt: timestamptz("updated_at").notNull().defaultNow(),
-	userId: text("user_id").primaryKey(),
+	userId: text("user_id")
+		.primaryKey()
+		.references(() => profile.id, {
+			onDelete: "cascade",
+		}),
 });
 
 /**
@@ -107,7 +120,11 @@ export const episodeProgress = pgTable(
 			.references(() => series.id, {
 				onDelete: "cascade",
 			}),
-		userId: text("user_id").notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => profile.id, {
+				onDelete: "cascade",
+			}),
 		/** When the user last played the episode. */
 		watchedAt: timestamptz("watched_at").notNull().defaultNow(),
 	},
@@ -165,7 +182,11 @@ export const seriesState = pgTable(
 		status: watchlistStatus("status"),
 		/** When the status last changed; `null` when it is not on the watchlist. */
 		statusChangedAt: timestamptz("status_changed_at"),
-		userId: text("user_id").notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => profile.id, {
+				onDelete: "cascade",
+			}),
 	},
 	(table) => [
 		primaryKey({
@@ -185,7 +206,11 @@ export const list = pgTable(
 		createdAt: timestamptz("created_at").notNull().defaultNow(),
 		id: text("id").primaryKey(),
 		name: text("name").notNull(),
-		userId: text("user_id").notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => profile.id, {
+				onDelete: "cascade",
+			}),
 	},
 	(table) => [uniqueIndex("list_user_id_name_idx").on(table.userId, sql`lower(${table.name})`)],
 );
@@ -229,7 +254,11 @@ export const seriesRating = pgTable(
 			.references(() => series.id, {
 				onDelete: "cascade",
 			}),
-		userId: text("user_id").notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => profile.id, {
+				onDelete: "cascade",
+			}),
 	},
 	(table) => [
 		primaryKey({
@@ -251,7 +280,11 @@ export const importConnection = pgTable(
 		connectedAt: timestamptz("connected_at").notNull().defaultNow(),
 		/** `anilist_account` or `myanimelist_account`. */
 		source: text("source").notNull(),
-		userId: text("user_id").notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => profile.id, {
+				onDelete: "cascade",
+			}),
 	},
 	(table) => [
 		primaryKey({
@@ -273,7 +306,11 @@ export const importRecord = pgTable("import_record", {
 	ratings: jsonb("ratings").$type<unknown>().notNull().default([]),
 	/** The series the import put on the watchlist. */
 	seriesIds: jsonb("series_ids").$type<unknown>().notNull(),
-	userId: text("user_id").primaryKey(),
+	userId: text("user_id")
+		.primaryKey()
+		.references(() => profile.id, {
+			onDelete: "cascade",
+		}),
 });
 
 /**
@@ -287,7 +324,11 @@ export const notificationRead = pgTable(
 	{
 		notificationId: text("notification_id").notNull(),
 		readAt: timestamptz("read_at").notNull(),
-		userId: text("user_id").notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => profile.id, {
+				onDelete: "cascade",
+			}),
 	},
 	(table) => [
 		primaryKey({
@@ -302,7 +343,11 @@ export const notificationDismissal = pgTable(
 	{
 		dismissedAt: timestamptz("dismissed_at").notNull(),
 		notificationId: text("notification_id").notNull(),
-		userId: text("user_id").notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => profile.id, {
+				onDelete: "cascade",
+			}),
 	},
 	(table) => [
 		primaryKey({

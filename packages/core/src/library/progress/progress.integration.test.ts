@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { and, eq } from "drizzle-orm";
 
+import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
 import { series, titleEpisode } from "../../database/schema/series";
@@ -15,6 +16,7 @@ class Viewing {
 
 	/** Adds a series with an episode for each of `finished`, watched by the user as it says. */
 	async watch(finished: readonly boolean[]) {
+		await addProfiles(this.userId);
 		await db.insert(series).values({
 			anilistId: -Math.floor(Math.random() * 1_000_000_000) - 1,
 			id: this.seriesId,

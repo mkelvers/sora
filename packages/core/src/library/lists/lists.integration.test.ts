@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import { eq } from "drizzle-orm";
 
+import { addProfiles } from "../../../test/fixtures";
 import { profiles } from "../../auth/profiles";
 import { db } from "../../database/client";
-import { user } from "../../database/schema/auth";
 import { list, listTitle, seriesState } from "../../database/schema/library";
 import { series } from "../../database/schema/series";
 import { watchlist } from "../watchlist/watchlist";
@@ -17,6 +17,7 @@ describe("lists", () => {
 	const konosuba = `${profile}-konosuba`;
 
 	beforeEach(async () => {
+		await addProfiles(profile, stranger);
 		await db.insert(series).values(
 			[eightySix, konosuba].map((id, index) => ({
 				anilistId: -Math.floor(Math.random() * 100_000_000) * 2 - index - 1,
@@ -292,17 +293,6 @@ describe("lists", () => {
 	});
 
 	test("goes with its deleted profile", async () => {
-		await db.insert(user).values({
-			displayUsername: profile,
-			email: `${profile}@sora.invalid`,
-			id: profile,
-			name: "Lists test",
-			username: profile,
-		});
-		await profiles.create(profile, {
-			name: "Kept",
-		});
-
 		const removed = await profiles.create(profile, {
 			name: "Removed",
 		});

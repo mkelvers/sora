@@ -631,6 +631,20 @@
       "when": 1797759999874,
       "tag": "0089_keen_miek",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797761836848,
+      "tag": "0090_drop_rows_of_deleted_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1797761837239,
+      "tag": "0091_profile_owns_library",
+      "breakpoints": true
     }
   ]
 }

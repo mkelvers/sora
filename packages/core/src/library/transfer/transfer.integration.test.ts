@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { day } from "@sora/shared";
 import { and, eq } from "drizzle-orm";
 
+import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
 import { anime, animeSearch, animeSearchTag } from "../../database/schema/catalog";
 import { seriesState, seriesRating } from "../../database/schema/library";
@@ -73,6 +74,7 @@ describe("library import and export", () => {
 	}));
 
 	beforeAll(async () => {
+		await addProfiles(profile);
 		await db.insert(anime).values(
 			titles.map((title) => ({
 				anilistId: title.anilistId,
@@ -285,6 +287,7 @@ describe("library import and export", () => {
 
 	test("keeps the dates a list gives instead of the time of the import", async () => {
 		const dated = `transfer-test-${crypto.randomUUID()}`;
+		await addProfiles(dated);
 
 		const [first, second, third] = titles;
 
@@ -323,6 +326,7 @@ describe("library import and export", () => {
 		).toBe(changed.toISOString());
 
 		const other = `transfer-test-${crypto.randomUUID()}`;
+		await addProfiles(other);
 
 		await importLibrary(other, {
 			document: exported,
@@ -348,6 +352,7 @@ describe("library import and export", () => {
 
 	test("undoes the latest import, once", async () => {
 		const other = `${profile}-undo`;
+		await addProfiles(other);
 
 		const report = await importLibrary(other, file(true));
 		expect(report.import_id).not.toBeNull();
@@ -373,6 +378,7 @@ describe("library import and export", () => {
 	test("exports rich context and restores missing ratings without replacing existing ratings", async () => {
 		const source = `transfer-source-${crypto.randomUUID()}`;
 		const target = `transfer-target-${crypto.randomUUID()}`;
+		await addProfiles(source, target);
 		const [first, , third] = titles;
 
 		if (!first || !third) {
@@ -463,6 +469,7 @@ describe("library import and export", () => {
 	test("imports a rating-only file once and keeps a later rating when Undo runs", async () => {
 		const source = `transfer-source-${crypto.randomUUID()}`;
 		const target = `transfer-target-${crypto.randomUUID()}`;
+		await addProfiles(source, target);
 		const [first] = titles;
 
 		if (!first) {
@@ -503,6 +510,7 @@ describe("library import and export", () => {
 	test("Undo preserves a rating reaffirmed after import, even with the same stars", async () => {
 		const source = `transfer-source-${crypto.randomUUID()}`;
 		const target = `transfer-target-${crypto.randomUUID()}`;
+		await addProfiles(source, target);
 		const [first] = titles;
 
 		if (!first) {

@@ -4,16 +4,6 @@ import { and, asc, count, eq } from "drizzle-orm";
 import { db } from "../database/client";
 import type { avatarStyle } from "../database/schema/auth";
 import { profile } from "../database/schema/auth";
-import {
-	episodeProgress,
-	featuredPick,
-	list,
-	notificationDismissal,
-	notificationRead,
-	playbackPreference,
-	profilePreference,
-	seriesState,
-} from "../database/schema/library";
 import { InvalidInputError, LastProfileError, UnknownProfileError } from "../errors";
 import { ids } from "../ids";
 import { ProfileInputSchema } from "../models/account";
@@ -109,14 +99,6 @@ export const profiles = {
 				throw new LastProfileError(id);
 			}
 
-			await tx.delete(episodeProgress).where(eq(episodeProgress.userId, id));
-			await tx.delete(seriesState).where(eq(seriesState.userId, id));
-			await tx.delete(list).where(eq(list.userId, id));
-			await tx.delete(notificationRead).where(eq(notificationRead.userId, id));
-			await tx.delete(notificationDismissal).where(eq(notificationDismissal.userId, id));
-			await tx.delete(playbackPreference).where(eq(playbackPreference.userId, id));
-			await tx.delete(profilePreference).where(eq(profilePreference.userId, id));
-			await tx.delete(featuredPick).where(eq(featuredPick.userId, id));
 			await tx.delete(profile).where(eq(profile.id, id));
 		});
 	},

@@ -1,10 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 
+import { addProfiles } from "../../../test/fixtures";
 import { InvalidInputError } from "../../errors";
 import { preferences } from "./preferences";
 
 describe("profile preferences", () => {
 	const profile = `preferences-test-${crypto.randomUUID()}`;
+
+	beforeAll(async () => {
+		await addProfiles(profile);
+	});
 
 	test("shows spoilers and sends every kind of notification until the profile chooses", async () => {
 		expect(await preferences.profile(profile)).toEqual({

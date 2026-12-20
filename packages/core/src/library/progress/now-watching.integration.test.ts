@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 import { eq, inArray } from "drizzle-orm";
 
+import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
 import { series, titleEpisode } from "../../database/schema/series";
@@ -35,6 +36,7 @@ describe("portfolio titles", () => {
 	};
 
 	beforeAll(async () => {
+		await addProfiles(profile, `${profile}-other`);
 		await Promise.all(
 			names.map(async (title, index) => {
 				const id = idAt(index);
