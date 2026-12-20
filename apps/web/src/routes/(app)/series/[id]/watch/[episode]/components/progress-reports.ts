@@ -1,6 +1,5 @@
 import { attempt } from "@sora/shared";
 
-/** The episode and profile captured when a playback session starts. */
 export interface ProgressAddress {
 	readonly episode: number;
 	readonly profileId: string;
@@ -15,7 +14,6 @@ export interface ProgressSnapshot {
 
 type Report = ProgressSnapshot & { leaving: boolean };
 
-/** Sends one snapshot at a time for a mounted player, including across episode changes. */
 export class ProgressReports {
 	readonly #pending: {
 		address: ProgressAddress;
@@ -37,10 +35,6 @@ export class ProgressReports {
 		this.#settled = settled;
 	}
 
-	/**
-	 * Use the same address object for one playback session. Pending positions follow
-	 * report order, with completion and exit carried until a save succeeds.
-	 */
 	enqueue(address: ProgressAddress, report: Report) {
 		const pending = this.#pending.at(-1);
 

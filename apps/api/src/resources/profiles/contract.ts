@@ -11,7 +11,6 @@ import { FeaturedCardSchema } from "@sora/core/models/series";
 import { CountMetaSchema, envelope } from "../../openapi/envelope";
 import { json, problem, EmptyMeta, signedIn, ProfileParams } from "../../openapi/schemas";
 
-/** The account's profiles, their preferences, and their featured titles. */
 export const contract = {
 	createProfile: createRoute({
 		description: "An account may hold any number of profiles.",

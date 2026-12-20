@@ -6,7 +6,7 @@ import { readPlaylist } from "../proxy/proxy";
 import type { Playlist, PlaylistReader } from "../proxy/proxy";
 import { unwrapDisguised } from "../proxy/segment";
 import { Tag } from "../proxy/tag";
-import { readTarget, mirrorsFor } from "../proxy/upstream";
+import { readTarget, playlistHostMirrors } from "../proxy/upstream";
 
 /** Where a stream's audio segments start and end, in seconds, and the playlist that lists them. */
 export interface AudioSegments {
@@ -20,15 +20,6 @@ export interface AudioSegments {
 	}[];
 }
 
-/**
- * The segments to read a video's audio from: for a master playlist, those of
- * the playlist {@link audioUri} picks, in `language` when one is asked for,
- * followed through a rendition that is a master playlist itself.
- *
- * @throws {MissingAudioError} when the video lists audio languages and none is `language`.
- * @throws {StreamUpstreamError} when a playlist cannot be read.
- * @throws {Error} when the audio is encrypted, or its playlists nest too deep.
- */
 export const audio = async (
 	video: Pick<ProviderVideo, "url" | "headers">,
 	{
@@ -59,7 +50,7 @@ export const audio = async (
 		const url = new URL(uri, playlist.url).toString();
 
 		const next = await read(url, video.headers, {
-			mirrors: mirrorsFor(url, playlist.url),
+			mirrors: playlistHostMirrors(url, playlist.url),
 			signal,
 		});
 
@@ -107,7 +98,6 @@ export const audio = async (
 	};
 };
 
-/** A segment's bytes, unwrapped from any image it is disguised as, tried a few times before failing. */
 export const readWithRetries = async (
 	url: string,
 	playlistUrl: string,
@@ -122,7 +112,7 @@ export const readWithRetries = async (
 			expiresAt: 0,
 			headers,
 			kind: "segment",
-			mirrors: mirrorsFor(url, playlistUrl),
+			mirrors: playlistHostMirrors(url, playlistUrl),
 			url,
 		});
 

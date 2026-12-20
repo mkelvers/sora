@@ -32,7 +32,6 @@ export interface AboutSources {
 	seasonStarts: readonly number[];
 }
 
-/** A title's about section, worded for display, from what is stored of it. */
 export class About {
 	/** The original language of anime from each country AniList files anime under. */
 	static readonly #originalLanguages = new Map<string, string>(
@@ -259,7 +258,6 @@ export class About {
 		this.#sources = sources;
 	}
 
-	/** The section; see `DetailSchema`. */
 	get section() {
 		return {
 			audio_languages: this.#audioLanguages,
@@ -272,7 +270,6 @@ export class About {
 		};
 	}
 
-	/** Where an award sorts among the renowned awards; after them when it is not one. */
 	static #renown(award: TitleAward) {
 		const index = About.#renowned.indexOf(award.name);
 
@@ -283,7 +280,6 @@ export class About {
 		return index;
 	}
 
-	/** An award as a line, such as `2026 Crunchyroll Anime Awards Winner`. */
 	static #line(award: TitleAward) {
 		let year = "";
 
@@ -300,10 +296,6 @@ export class About {
 		return `${year}${award.name} ${outcome}`;
 	}
 
-	/**
-	 * The languages its audio is in: the original's, for a sub or raw, then
-	 * English, for a dub, which providers only carry in English.
-	 */
 	get #audioLanguages() {
 		const { anime, audio } = this.#sources;
 		const original = About.#originalLanguages.get(anime.countryOfOrigin ?? "JP") ?? "ja";
@@ -320,7 +312,6 @@ export class About {
 		return [...new Set(tags.flatMap((tag) => new LanguageTag(tag).name ?? []))];
 	}
 
-	/** English first, then the rest by name; tags that name no language are left out. */
 	get #subtitleLanguages() {
 		const named = this.#sources.subtitles.flatMap((tag) => {
 			const { name } = new LanguageTag(tag);
@@ -345,14 +336,6 @@ export class About {
 		return [...new Set(sorted.map((language) => language.name))];
 	}
 
-	/**
-	 * Whether an award was given for this title rather than another season of
-	 * its show. IMDb files awards per show, and a year's awards honour what
-	 * aired before them, so each year's go to the latest season that started
-	 * in an earlier year; those of the year the show started, and those without
-	 * a year, go to its first. A title that is all of its TMDB title gets every
-	 * award.
-	 */
 	#givenFor(award: TitleAward) {
 		const sources = this.#sources;
 		const start = Number(sources.anime.startDate?.slice(0, 4)) || null;
@@ -361,6 +344,7 @@ export class About {
 			return true;
 		}
 
+		// IMDb files awards per show, and they honour what aired in earlier years.
 		const starts = [...sources.seasonStarts, start];
 		const before = starts.filter((year) => award.year !== null && year < award.year);
 		let latest = Math.min(...starts);
@@ -372,12 +356,6 @@ export class About {
 		return latest === start;
 	}
 
-	/**
-	 * Orders awards the most notable first: a renowned award before others,
-	 * wins before nominations, the more renowned before the less, then those
-	 * given to more stored titles, which puts anime's own awards ahead of a
-	 * film critics' circle that once named an anime film, then the latest.
-	 */
 	#byNotability(left: TitleAward, right: TitleAward) {
 		const reach = this.#sources.awardReach;
 
@@ -390,11 +368,6 @@ export class About {
 		);
 	}
 
-	/**
-	 * The most notable awards given for the title as lines, at most
-	 * {@link About.#shownAwards}, oldest first, as Crunchyroll lists them: a
-	 * year's nominations before its wins. Those without a year come last.
-	 */
 	get #awardLines() {
 		return this.#sources.awards
 			.filter((award) => this.#givenFor(award))
@@ -409,10 +382,6 @@ export class About {
 			.map((award) => About.#line(award));
 	}
 
-	/**
-	 * The most notable award given for the title this year as a line; `null`
-	 * when this year has none.
-	 */
 	get #currentAward() {
 		const year = new Date().getUTCFullYear();
 
@@ -427,12 +396,6 @@ export class About {
 		return null;
 	}
 
-	/**
-	 * The age a title is for and what it warns of: MyAnimeList's rating, else
-	 * TMDB's US certification, and the warnings the rating stands for, plus
-	 * those of any country's rating on TMDB, of TMDB's keywords, of the AniList
-	 * tags that apply strongly, and of its genres. `null` when nothing is known.
-	 */
 	get #contentRating() {
 		const sources = this.#sources;
 		const descriptorParts = /\s*\/\s*/u;
@@ -520,17 +483,6 @@ export class About {
 		return null;
 	}
 
-	/**
-	 * A copyright line in the pattern anime carry, such as `© Mizuho Kusanagi,
-	 * Hakusensha/“Yona of the Dawn” Production Committee`: who created the
-	 * original work, its publisher when it sits on the production committee
-	 * (see the publishers listed), then the committee, which is named after the
-	 * title. An anime not from Japan has no committee and names its studios
-	 * instead, and one adapting nothing names its studios as the creator.
-	 *
-	 * Assembled from AniList's credits: no provider carries the rights holders'
-	 * own notice, so the committee's name is the usual one, not a quoted one.
-	 */
 	get #creditLine() {
 		const { anime } = this.#sources;
 		/** Roles AniList credits a title's creator with. */
@@ -561,6 +513,7 @@ export class About {
 		let maker = studios;
 
 		if (japanese) {
+			// No provider carries the real notice, so this is the usual form of the name.
 			maker = `“${anime.title.display}” Production Committee`;
 		}
 
@@ -579,11 +532,6 @@ export class About {
 		return null;
 	}
 
-	/**
-	 * The synopsis that says more: AniList's, cut to one paragraph of about 90
-	 * words, or the stored one, which stands in for AniList's when that only
-	 * names the release.
-	 */
 	get #synopsis() {
 		const { overview } = this.#sources;
 		const { blurb } = this.#sources.anime;

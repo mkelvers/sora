@@ -1,10 +1,6 @@
 /** Samples per second the audio is read at. */
 export const sampleRate = 8000;
 
-/**
- * The band energies of 2048-sample frames of mono 16-bit audio at
- * {@link sampleRate}, from 17 bands between 300 and 3000 Hz.
- */
 export class Spectrum {
 	/** Samples per frame. */
 	static readonly size = 2048;
@@ -80,10 +76,6 @@ export class Spectrum {
 	readonly #real = new Float64Array(Spectrum.size);
 	readonly #imaginary = new Float64Array(Spectrum.size);
 
-	/**
-	 * Fills `bands` with the log energy of each band in the frame at `offset`,
-	 * and returns the log energy of the whole frame.
-	 */
 	energy(samples: Int16Array, offset: number, bands: Float64Array) {
 		const real = this.#real;
 		const imaginary = this.#imaginary;
@@ -115,7 +107,6 @@ export class Spectrum {
 		return Math.log(total + 1e-10);
 	}
 
-	/** In-place radix-2 FFT of the frame's real and imaginary parts. */
 	#fft() {
 		const real = this.#real;
 		const imaginary = this.#imaginary;

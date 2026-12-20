@@ -34,13 +34,6 @@ const palette = [
 ];
 
 export const profiles = {
-	/**
-	 * Adds a profile to an account; there is no limit. Without a color, the
-	 * next one from the palette is used; without an avatar, a sprout seeded
-	 * with the profile's ID.
-	 *
-	 * @throws {InvalidInputError} when the input fails {@link ProfileInputSchema}.
-	 */
 	async create(userId: string, input: ProfileInput): Promise<Profile> {
 		const parsed = ProfileInputSchema.safeParse(input);
 
@@ -75,11 +68,6 @@ export const profiles = {
 		return new ProfileRow(defined(row)).profile;
 	},
 
-	/**
-	 * Loads one of an account's profiles.
-	 *
-	 * @throws {UnknownProfileError} when the account has no such profile.
-	 */
 	async get(userId: string, id: string): Promise<Profile> {
 		const [row] = await db
 			.select()
@@ -94,7 +82,6 @@ export const profiles = {
 		return new ProfileRow(row).profile;
 	},
 
-	/** Lists an account's profiles, oldest first. */
 	async list(userId: string): Promise<Profile[]> {
 		const rows = await db
 			.select()
@@ -105,13 +92,6 @@ export const profiles = {
 		return rows.map((row) => new ProfileRow(row).profile);
 	},
 
-	/**
-	 * Deletes a profile with its watchlist, progress, rewatches, preferences,
-	 * and featured titles.
-	 *
-	 * @throws {UnknownProfileError} when the account has no such profile.
-	 * @throws {LastProfileError} when it is the account's only profile.
-	 */
 	async remove(userId: string, id: string) {
 		await profiles.get(userId, id);
 		await db.transaction(async (tx) => {
@@ -139,12 +119,6 @@ export const profiles = {
 		});
 	},
 
-	/**
-	 * Renames a profile, or changes its color or avatar.
-	 *
-	 * @throws {InvalidInputError} when the input is invalid.
-	 * @throws {UnknownProfileError} when the account has no such profile.
-	 */
 	async update(userId: string, id: string, input: Partial<ProfileInput>): Promise<Profile> {
 		const parsed = ProfileInputSchema.partial().safeParse(input);
 

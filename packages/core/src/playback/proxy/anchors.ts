@@ -2,7 +2,6 @@ import { defined } from "@sora/shared";
 
 import type { CueAnchor } from "../subtitles/refine";
 
-/** Anchors of a subtitle's cues, in ascending order of their start. */
 export class Anchors {
 	readonly #anchors: CueAnchor[];
 
@@ -10,7 +9,6 @@ export class Anchors {
 		this.#anchors = anchors;
 	}
 
-	/** The anchor whose cue is the one from `start` to `end`, if any. */
 	match(start: number, end: number) {
 		/** How much of a cue an anchor's cue must overlap for them to be the same line. */
 		const sameCueOverlap = 0.6;

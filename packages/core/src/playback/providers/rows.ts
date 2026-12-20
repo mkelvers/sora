@@ -3,7 +3,6 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "../../database/client";
 import { anikotoSeries, providerMapping } from "../../database/schema/playback";
 
-/** Series of AniKoto's catalogue, as the mirror stores them. */
 export class Rows {
 	/** The ID AniKoto's mappings are stored under in `provider_mapping`. */
 	static readonly provider = "anikoto";
@@ -14,7 +13,6 @@ export class Rows {
 		this.#rows = rows;
 	}
 
-	/** Stores the series in the mirror; returns how many were stored. */
 	async store() {
 		const rows = this.#rows;
 
@@ -44,16 +42,6 @@ export class Rows {
 		return rows.length;
 	}
 
-	/**
-	 * Drops the stored mappings that the series now contradict: an AniList
-	 * entry mapped to one series while another names it, and the mapped one
-	 * names a different entry. A mapped series that names none is kept, since
-	 * AniKoto may have split one title across several series. AniKoto files a
-	 * split-cour or later stage under a series of its own after the first
-	 * mapping was made (Steel Ball Run 2nd - 3rd STAGE stayed on its 1-episode
-	 * first stage for a month), and a stored match is otherwise trusted for 30
-	 * days. The next look finds the entry again.
-	 */
 	async #dropContradicted() {
 		const named = this.#rows.flatMap((row) => {
 			if (row.anilistId === null || row.anilistId === undefined) {
@@ -67,6 +55,7 @@ export class Rows {
 			return;
 		}
 
+		// AniKoto can file a later part as its own series after the first mapping was made.
 		await db.delete(providerMapping).where(
 			and(
 				eq(providerMapping.provider, Rows.provider),

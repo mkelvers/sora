@@ -2,7 +2,6 @@ import { createRoute, z } from "@hono/zod-openapi";
 
 import { json, problem } from "../../openapi/schemas";
 
-/** What the portfolio shows the profile is watching. */
 export const contract = {
 	getNowWatching: createRoute({
 		description:

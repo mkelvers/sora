@@ -1,4 +1,3 @@
-/** A `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` date, or none. Only full dates are compared day by day. */
 export class AirDate {
 	readonly #date: string | null;
 
@@ -6,7 +5,6 @@ export class AirDate {
 		this.#date = date;
 	}
 
-	/** Days since the Unix epoch for a full date; partial dates yield `null`. */
 	get day(): number | null {
 		if (!this.#date) {
 			return null;
@@ -35,7 +33,6 @@ export class AirDate {
 		return null;
 	}
 
-	/** How many days apart this and `other` are, or `null` unless both are full dates. */
 	offset(other: string | null): number | null {
 		const { day } = this;
 		const otherDay = new AirDate(other).day;
@@ -47,7 +44,6 @@ export class AirDate {
 		return null;
 	}
 
-	/** Whether this is before `other`; an unknown day on either side never is. */
 	before(other: string | null): boolean {
 		const { day } = this;
 		const otherDay = new AirDate(other).day;
@@ -55,18 +51,12 @@ export class AirDate {
 		return day !== null && otherDay !== null && day < otherDay;
 	}
 
-	/** Whether this and `other` are both known days at most `days` apart. */
 	within(other: number | null, days: number): boolean {
 		const { day } = this;
 
 		return day !== null && other !== null && Math.abs(day - other) <= days;
 	}
 
-	/**
-	 * Whether this and `other` agree: within `windowDays` when both are full
-	 * dates, else in the same year when both years are known. A date with no
-	 * year agrees with anything.
-	 */
 	agrees(other: string | null, windowDays: number): boolean {
 		const offset = this.offset(other);
 

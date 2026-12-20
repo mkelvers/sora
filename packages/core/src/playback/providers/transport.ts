@@ -5,14 +5,9 @@ import type { HttpTransport } from "anime-sdk";
 const maximumWaitSeconds = 10;
 
 /**
- * Plain `fetch` for provider requests, with `Retry-After` capped.
- *
- * `anime-sdk`'s default transport falls back to a `curl` shell command built
- * from the request URL, which runs whatever a provider's response put in an
- * ID, such as `$(...)`. This one never starts a process. `anime-sdk` also
- * sleeps for as long as `Retry-After` says, so a provider answering 429 with
- * an hour would hold playback for an hour; the header is cut to
- * {@link maximumWaitSeconds}.
+ * Security: `anime-sdk`'s default transport builds a `curl` shell command from provider data, so
+ * never use it.
+ * This one also caps `Retry-After`, which the SDK would otherwise sleep through in full.
  */
 export const transport: HttpTransport = {
 	async fetch(url, init) {

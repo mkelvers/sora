@@ -6,7 +6,7 @@ import type { JobHelpers, Task } from "graphile-worker";
 import { z } from "zod";
 
 import { lookUp } from "./jobs/episodes";
-import { InvalidPayloadError, failInvalid, parseInput } from "./payload";
+import { InvalidPayloadError, failWithoutRetry, parseInput } from "./payload";
 
 const task = "test-task";
 
@@ -58,7 +58,7 @@ class RunningJob {
 
 	/** Runs `run` as {@link task} the way the scheduler does. */
 	async run(run: Task, payload: Parameters<Task>[0]) {
-		const wrapped = failInvalid({
+		const wrapped = failWithoutRetry({
 			[task]: run,
 		})[task];
 
@@ -99,7 +99,7 @@ describe("parseInput", () => {
 	});
 });
 
-describe("failInvalid", () => {
+describe("failWithoutRetry", () => {
 	test("fails a job with an invalid payload for good on its first attempt", async () => {
 		const job = new RunningJob();
 		const { query } = job;

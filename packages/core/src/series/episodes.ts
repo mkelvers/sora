@@ -23,12 +23,6 @@ export interface LocatedEpisode {
 	anilistId: number;
 }
 
-/**
- * Finds the AniList entry an episode of a series belongs to.
- *
- * @throws {UnknownSeriesError} when the ID does not identify a series.
- * @throws {UnknownEpisodeError} when the series has no such episode.
- */
 export const locate = async (id: string, number: number): Promise<LocatedEpisode> => {
 	const [row] = await db
 		.select({
@@ -64,7 +58,6 @@ export const locate = async (id: string, number: number): Promise<LocatedEpisode
  */
 export const aniKotoCarries = sql`(exists (select 1 from ${anikotoSeries} where ${anikotoSeries.anilistId} = ${animeSearch.anilistId}) or exists (select 1 from ${providerMapping} where ${providerMapping.provider} = ${aniKoto.id} and ${providerMapping.providerMediaId} is not null and ${providerMapping.anilistId} = ${animeSearch.anilistId}))`;
 
-/** The key an AniList episode is filed under, such as in {@link AniKotoEpisodes}. */
 export const anilistKey = (anilistId: number, episode: number) => `${anilistId}:${episode}`;
 
 /** What {@link isReleased} needs to know about a series. */
@@ -89,15 +82,10 @@ export interface EpisodeListingRow {
  */
 export const releaseTime = sql<Date>`coalesce(${titleEpisode.airedAt}, (${titleEpisode.airDate} || 'T00:00:00Z')::timestamptz)`;
 
-/**
- * Whether an episode came out from `since` to `until`, in a query.
- *
- * Narrows by `aired_at` and `air_date` first, which their indexes answer, and
- * then applies {@link releaseTime} exactly: asking for the latter alone
- * computes it for every episode stored.
- */
 export const releasedBetween = (since: Date, until: Date) =>
 	and(
+		// The indexed columns narrow it first, since `releaseTime` alone is computed for every
+		// row.
 		or(
 			and(gte(titleEpisode.airedAt, since), lte(titleEpisode.airedAt, until)),
 			and(
@@ -110,10 +98,6 @@ export const releasedBetween = (since: Date, until: Date) =>
 		lte(releaseTime, until),
 	);
 
-/**
- * When an episode came out, as {@link releaseTime} says, or `null`
- * when it has neither an airing time nor an air date.
- */
 export const releasedAtOf = (episode: Pick<EpisodeListingRow, "airDate" | "airedAt">) => {
 	if (episode.airedAt !== null) {
 		return episode.airedAt;
@@ -126,11 +110,6 @@ export const releasedAtOf = (episode: Pick<EpisodeListingRow, "airDate" | "aired
 	return new Date(`${episode.airDate}T00:00:00Z`);
 };
 
-/**
- * Whether an episode has been released: it is not at or past the series'
- * announced next episode, and has aired (see {@link releasedAtOf}); one with
- * no date at all counts as aired.
- */
 export const isReleased = (
 	title: ReleaseSchedule,
 	episode: Pick<EpisodeListingRow, "number" | "airDate" | "airedAt">,
@@ -155,13 +134,6 @@ export interface AniKotoEpisodes {
 	lookedUp: ReadonlySet<number>;
 }
 
-/**
- * Reads which episodes of the given AniList entries AniKoto carries, from
- * its stored episode lists, without asking AniKoto.
- *
- * The database picks the episode numbers out of each list, so the lists are
- * not loaded and parsed whole.
- */
 export const loadCarried = async (anilistIds: readonly number[]): Promise<AniKotoEpisodes> => {
 	if (anilistIds.length === 0) {
 		return {
@@ -213,10 +185,6 @@ export const loadCarried = async (anilistIds: readonly number[]): Promise<AniKot
 	};
 };
 
-/**
- * AniKoto's highest playable episode number, or null until it carries numbered
- * episodes. Matching and stored layouts use this before AniList's broadcast count.
- */
 export const playableCount = async (anilistId: number): Promise<number | null> => {
 	const stored = await getStoredUnits([anilistId], [aniKoto.id]);
 
@@ -231,25 +199,12 @@ export const playableCount = async (anilistId: number): Promise<number | null> =
 	return null;
 };
 
-/**
- * AniKoto's titles of an entry's episodes, by episode number; empty until it
- * carries the entry. Matching pairs specials by them (see `alignWithPlayback`).
- */
 export const playableTitles = async (anilistId: number): Promise<Map<number, string>> => {
 	const stored = await getStoredUnits([anilistId], [aniKoto.id]);
 
 	return new Map(stored.flatMap((entry) => entry.units.map((unit) => [unit.number, unit.title])));
 };
 
-/**
- * Whether a series lists an episode: AniKoto, the source of truth for which
- * episodes exist, carries it. An episode TMDB has no details for yet is
- * listed with what AniList knows, and gains its title, overview and still
- * once TMDB writes them (see `refreshEpisodeDetails`).
- *
- * Until AniKoto has been looked up for the series' entry, the episode counts
- * as available once {@link isReleased} says it has been released.
- */
 export const isAvailable = (
 	title: ReleaseSchedule & {
 		anilistId: number;
@@ -265,16 +220,6 @@ export const isAvailable = (
 	return isReleased(title, episode, now);
 };
 
-/**
- * Whether an episode has aired but is still to come out: AniList says it
- * aired, the series does not list it yet (see {@link isAvailable}), and
- * it is the one AniKoto gets next, being the first or following an episode
- * AniKoto carries.
- *
- * That last part leaves out an episode AniKoto skipped while carrying later
- * ones, and the episodes of an entry it has never carried any of. How long
- * the episode stays awaited is up to {@link expectedRelease}.
- */
 export const isAwaited = (
 	title: ReleaseSchedule & {
 		anilistId: number;
@@ -293,18 +238,6 @@ export const isAwaited = (
 	return episode.airedAt <= now && isNext && !isAvailable(title, episode, onAniKoto, now);
 };
 
-/**
- * When an awaited episode (see {@link isAwaited}) is expected to
- * come out: the later of AniList's broadcast time and AnimeSchedule's time
- * for it, which is its subbed stream where there is one and its broadcast
- * otherwise. AnimeSchedule's is later for a stream that follows the
- * broadcast, and for an episode that was put off.
- *
- * @param scheduledAt - AnimeSchedule's time, or `null` when its timetable
- *   does not have the episode.
- * @returns `null` once that time is more than 12 hours ago: the episode did
- *   not come out around when it was expected, and no longer counts as coming.
- */
 export const expectedRelease = (airedAt: Date, scheduledAt: Date | null, now = new Date()) => {
 	/**
 	 * How long after an episode is expected it is still waited for. AniKoto has

@@ -7,7 +7,6 @@ import { UpstreamUnavailableError } from "../errors";
 import { getEpisodeStills, imageUrl } from "../tmdb/resources";
 import { hasBlackBars, bestFirst, showsText } from "../tmdb/stills";
 
-/** A still TMDB lists for an episode. */
 class Still {
 	readonly #path: string;
 
@@ -15,7 +14,6 @@ class Still {
 		this.#path = path;
 	}
 
-	/** The still's image, 780 pixels wide. */
 	async load(): Promise<Buffer> {
 		const url = defined(imageUrl(this.#path, "w780"));
 
@@ -32,23 +30,6 @@ class Still {
 }
 
 export const stills = {
-	/**
-	 * Chooses the still of a TMDB episode: the best ranked (see `bestFirst`)
-	 * of those TMDB lists for it that has no language, no black bars, and no
-	 * title card or text a model can read on it. A still with a language has a
-	 * logo or title over it more often than not, so it is not taken while
-	 * another exists.
-	 *
-	 * When none is fit, the best ranked is taken all the same: an episode with
-	 * a title card for a still, as Bleach's are, looks better than one with the
-	 * series' backdrop for it.
-	 *
-	 * @param defaultPath - TMDB's own pick for the episode, which wins ties and
-	 *   stands when TMDB lists no stills.
-	 * @returns The still's path, or `null` when TMDB has none for the episode.
-	 * @throws {UpstreamUnavailableError} when stills are listed but none
-	 *   could be loaded.
-	 */
 	async choose(
 		showId: number,
 		seasonNumber: number,
@@ -97,14 +78,10 @@ export const stills = {
 			});
 		}
 
+		// Even a title card looks better than the series' backdrop.
 		return ranked[0]?.file_path ?? defaultPath;
 	},
 
-	/**
-	 * Stores the chosen still of a TMDB episode, `null` for none, and puts it on
-	 * the stored episodes of every series laid out from that show, so readers
-	 * see it before the series is laid out again.
-	 */
 	async store(
 		showId: number,
 		seasonNumber: number,

@@ -1,12 +1,3 @@
-/**
- * Audio fingerprints, for finding where a theme song plays in an episode.
- *
- * Each 50 ms frame of mono 8 kHz audio gets a 16-bit code from how the
- * energy of 17 bands between 300 and 3000 Hz changes from the frame before
- * (Haitsma and Kalker's sub-fingerprints). The same recording keeps most bits
- * through re-encoding and mixing; unrelated audio flips about half.
- */
-
 import { sampleRate, Spectrum } from "./spectrum";
 
 /** Seconds between frames. */
@@ -21,7 +12,6 @@ export interface Fingerprint {
 	loud: Uint8Array;
 }
 
-/** The fingerprint of mono 16-bit audio at {@link sampleRate}. */
 export const fingerprint = (samples: Int16Array): Fingerprint => {
 	let frames = 0;
 
@@ -81,7 +71,6 @@ interface SharedRun {
 	errorRate: number;
 }
 
-/** Two recordings' fingerprints, compared for the audio they share. */
 class Pair {
 	static readonly #bitCounts = Uint8Array.from(
 		{
@@ -114,7 +103,6 @@ class Pair {
 		this.#b = b;
 	}
 
-	/** Every stretch of at least `shortestSeconds` that the two share. */
 	runs(shortestSeconds: number) {
 		const fewestVotes = 12;
 
@@ -163,10 +151,6 @@ class Pair {
 		return found.toSorted((left, right) => left.aStart - right.aStart);
 	}
 
-	/**
-	 * Where each loud frame of `a` sits, by its code: `positions` from
-	 * `firsts[code]` up to `firsts[code + 1]`.
-	 */
 	#index() {
 		const counts = new Uint32Array(1 << 16);
 
@@ -200,7 +184,6 @@ class Pair {
 		};
 	}
 
-	/** How many equal codes put `b` at each offset from `a`, smoothed over neighbouring offsets. */
 	#votes() {
 		/** Codes this common in `a` are skipped, since they vote for every offset. */
 		const commonCode = 40;
@@ -238,7 +221,6 @@ class Pair {
 		};
 	}
 
-	/** The stretches of at least `shortestFrames` where `b`, `offset` frames after `a`, plays the same audio. */
 	#runsAt(offset: number, shortestFrames: number) {
 		/** Mean share of differing bits below which two stretches are the same audio. */
 		const sameAudio = 0.32;
@@ -325,7 +307,6 @@ class Pair {
 	}
 }
 
-/** Every stretch of at least `shortestSeconds` that `a` and `b` share. */
 export const sharedRuns = (a: Fingerprint, b: Fingerprint, shortestSeconds: number) =>
 	new Pair(a, b).runs(shortestSeconds);
 
@@ -337,11 +318,6 @@ export interface SongMatch {
 	coverage: number;
 }
 
-/**
- * Where `song` plays in `recording`: the stretches it shares at one offset,
- * so a line of dialogue or a sound effect over the song does not split it.
- * `null` when no stretch of 10 seconds matches.
- */
 export const locateSong = (song: Fingerprint, recording: Fingerprint): SongMatch | null => {
 	const runs = sharedRuns(song, recording, 10);
 	const tolerance = Math.round(1 / frameSeconds);

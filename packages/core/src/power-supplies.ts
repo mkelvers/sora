@@ -17,7 +17,6 @@ export interface PowerReading {
 	rechargeBelow: number;
 }
 
-/** The power supplies Linux lists in a folder such as `/sys/class/power_supply`. */
 export class PowerSupplies {
 	readonly #folder: string;
 
@@ -25,15 +24,6 @@ export class PowerSupplies {
 		this.#folder = folder;
 	}
 
-	/**
-	 * The machine's battery: the first supply, by name, of type `Battery`
-	 * that powers the system rather than a device such as a mouse. `null`
-	 * when the folder is missing, as off Linux, or lists no such battery. The
-	 * charger counts as connected when a `Mains` or `USB` supply is online or,
-	 * where none is listed, when the battery is not discharging.
-	 *
-	 * @throws {Error} when the battery reports no capacity or a file cannot be read.
-	 */
 	async read(): Promise<PowerReading | null> {
 		const { data: names, error } = await attempt(readdir(this.#folder));
 
@@ -109,7 +99,6 @@ export class PowerSupplies {
 		};
 	}
 
-	/** A supply's attribute, trimmed, or `null` when the supply does not report it. */
 	static async #value(supply: string, attribute: string) {
 		const { data, error } = await attempt(readFile(path.join(supply, attribute), "utf-8"));
 

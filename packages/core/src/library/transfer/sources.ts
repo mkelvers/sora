@@ -38,12 +38,6 @@ interface ListDates {
 	updated?: Date | null;
 }
 
-/**
- * Which dates a list gives for a title, as Sora keeps them. The title was
- * added when the list created the entry, else when it was started or finished,
- * else when it was last updated. It last changed at the latest of them.
- * `null` for both when the list has no date at all.
- */
 export const listDates = (dates: ListDates): KeptDates => {
 	const known = [dates.created, dates.started, dates.finished, dates.updated].filter(
 		(date): date is Date => date instanceof Date && !Number.isNaN(date.getTime()),
@@ -73,7 +67,6 @@ export const fromDayText = (text: string | null | undefined): Date | null => {
 	return new CalendarDay(Number(parts?.year), Number(parts?.month), Number(parts?.day)).date;
 };
 
-/** A time MyAnimeList sends as an ISO 8601 string. */
 export const fromTimestamp = (text: string | null | undefined): Date | null => {
 	let time = Number.NaN;
 
@@ -88,7 +81,6 @@ export const fromTimestamp = (text: string | null | undefined): Date | null => {
 	return new Date(time);
 };
 
-/** The entries of an AniList list collection, leaving out any with a status Sora has no equivalent for. */
 export const aniListEntries = (
 	collection: UserAnimeListQuery["MediaListCollection"],
 ): ListEntry[] => {
@@ -134,13 +126,6 @@ export const aniListEntries = (
 	return entries;
 };
 
-/**
- * Reads an AniList user's anime list. Works for a public list, as anyone
- * can see it on AniList.
- *
- * @throws {InvalidInputError} when the user does not exist or the list is private.
- * @throws {UpstreamUnavailableError} when AniList cannot be reached.
- */
 export const readAnilist = async (username: string): Promise<ListEntry[]> => {
 	const { MediaListCollection } = await anilist(
 		UserAnimeListDocument,
@@ -179,10 +164,6 @@ export interface MalEntry {
 	changedAt: Date | null;
 }
 
-/**
- * A MyAnimeList list entry as Sora keeps it; `null` for a status Sora has no
- * equivalent for. `watched` is how many episodes MyAnimeList says were watched.
- */
 export const toMalEntry = (entry: {
 	malId: number;
 	title: string | null;
@@ -219,11 +200,6 @@ export const toMalEntry = (entry: {
 	return null;
 };
 
-/**
- * Reads the anime of a MyAnimeList `animelist` XML export, the file MyAnimeList
- * makes under Profile, Export. A title with a status Sora does not know is
- * left out.
- */
 export const parseMalExport = (xml: string): MalEntry[] => {
 	const animeBlock = /<anime>(?<body>[\s\S]*?)<\/anime>/gu;
 
@@ -256,11 +232,6 @@ export const parseMalExport = (xml: string): MalEntry[] => {
 	return entries;
 };
 
-/**
- * Sora's entries for MyAnimeList ones, by the MyAnimeList ID AniList keeps
- * with each title Sora already holds. `unmatched` are the titles Sora holds
- * no MyAnimeList ID for, which it cannot import until it has them.
- */
 export const fromMal = async (
 	entries: readonly MalEntry[],
 ): Promise<{

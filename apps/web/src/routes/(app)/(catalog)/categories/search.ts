@@ -1,4 +1,3 @@
-/** Matches category names and values using case-insensitive, ordered characters. */
 export class CategorySearch {
 	readonly #words: string[];
 

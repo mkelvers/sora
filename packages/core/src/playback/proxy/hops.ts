@@ -27,13 +27,6 @@ export interface UpstreamBytes {
 	url: string;
 }
 
-/**
- * Reads a response's whole body, giving up as soon as it passes `maximumBytes`.
- * `received` is called each time bytes arrive. `withoutDrawings` leaves out a
- * subtitle file's drawings; see {@link WithoutDrawings}.
- *
- * @throws {StreamUpstreamError} when the body is larger than `maximumBytes`.
- */
 export const readBounded = async (
 	response: Response,
 	maximumBytes: number,
@@ -86,10 +79,6 @@ export const readBounded = async (
 	return bytes;
 };
 
-/**
- * Requests to upstream hosts with the same headers, time limit, and signal,
- * following redirects and connecting only to public hosts.
- */
 export class Hops {
 	readonly #headers: Headers;
 	readonly #timeoutMs: number;
@@ -101,18 +90,6 @@ export class Hops {
 		this.#signal = signal;
 	}
 
-	/**
-	 * Fetches `url`, following its redirects. Each hop is checked first: URLs
-	 * the proxy must never fetch are non-HTTP schemes, loopback, and private or
-	 * link-local IP literals. Hostnames are vetted when the connection is made;
-	 * see {@link Host.lookup}.
-	 *
-	 * Tokens are signed, but playlist URIs come from third-party servers, so a
-	 * hostile playlist could otherwise point the proxy at internal services.
-	 *
-	 * @throws {StreamTokenError} for a URL that is not public.
-	 * @throws {StreamUpstreamError} when the host fails or answers with an error.
-	 */
 	async follow(url: string, redirects = 0): Promise<Upstream> {
 		const maximumRedirects = 5;
 
@@ -128,6 +105,7 @@ export class Hops {
 
 		const host = new Host(parsed.hostname.replaceAll(/^\[|\]$/gu, "").toLowerCase());
 
+		// Playlists come from third parties, so one could point at internal services.
 		if (host.internal) {
 			throw new StreamTokenError("Stream target is not a public host");
 		}
@@ -164,16 +142,6 @@ export class Hops {
 		};
 	}
 
-	/**
-	 * Fetches `url` and reads its whole body, calling `answered` when the host
-	 * answers and each time bytes arrive.
-	 *
-	 * @param maximumBytes - The most the body may hold, where that is not what
-	 *   its kind usually does. A subtitle file allowed more is read without its
-	 *   drawings; see {@link WithoutDrawings}.
-	 * @throws {StreamUpstreamError} when the host fails, stops sending, sends
-	 *   too much or nothing, or sends an image in place of a segment.
-	 */
 	async read(
 		url: string,
 		kind: StreamTargetKind,
@@ -235,14 +203,6 @@ export class Hops {
 		};
 	}
 
-	/**
-	 * Makes one request, and when the host answers 429, asks again once its
-	 * `Retry-After` has passed. A host that throttles a burst is up, and taking it
-	 * for down sent playback to a provider without skip segments, or to none.
-	 *
-	 * The 429 is returned as it is when the wait would be longer than
-	 * `maximumWaitMs`, or would outlast `endsAt` or `deadline`.
-	 */
 	async #request(url: string, endsAt: number, deadline: AbortSignal): Promise<Response> {
 		/** The shortest wait before asking a host that answered 429 again, so `Retry-After: 0` is not a busy loop. */
 		const minimumWaitMs = 0.5 * second;
@@ -266,6 +226,7 @@ export class Hops {
 			return data;
 		}
 
+		// A throttled host is still up, so a short wait is worth it.
 		const wait = Math.max(parseRetryAfter(data.headers.get("Retry-After")) ?? 0, minimumWaitMs);
 
 		if (wait > maximumWaitMs || Date.now() + wait >= endsAt) {
@@ -287,10 +248,6 @@ export class Hops {
 		return await this.#request(url, endsAt, deadline);
 	}
 
-	/**
-	 * Makes one request without following redirects, like `fetch(url, { redirect:
-	 * "manual" })`, but connecting only to public addresses.
-	 */
 	#connect(url: string, signal: AbortSignal): Promise<Response> {
 		const { promise, resolve, reject } = Promise.withResolvers<Response>();
 		const target = new URL(url);

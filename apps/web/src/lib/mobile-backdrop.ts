@@ -1,11 +1,6 @@
 import { attempt } from "@sora/shared";
 import { on } from "svelte/events";
 
-/**
- * Centers the mobile crop on visual detail in the upper part of a backdrop,
- * where subjects remain visible above the hero's logo and bottom fade.
- * This estimates composition from contrast; it does not detect faces.
- */
 export const mobileBackdrop = (image: HTMLImageElement) => {
 	const mobile = matchMedia("(width < 40rem)");
 	let focus = 0.5;

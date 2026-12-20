@@ -31,7 +31,6 @@ const subtitleStyle: SubtitleStyle = {
 	text_color: "white",
 };
 
-/** A user's stored playback preferences. */
 class Stored {
 	/** A stored subtitle style: each part it lacks, or no longer offers, has its default. */
 	static readonly #style = z
@@ -86,7 +85,6 @@ class Stored {
 }
 
 export const preferences = {
-	/** A user's playback preferences; the defaults until they pick anything. */
 	async playback(userId: string): Promise<PlaybackPreferences> {
 		const defaults: PlaybackPreferences = {
 			audio: null,
@@ -111,7 +109,6 @@ export const preferences = {
 		return defaults;
 	},
 
-	/** A profile's display and notification preferences; the defaults until they pick anything. */
 	async profile(userId: string): Promise<ProfilePreferences> {
 		const defaults: ProfilePreferences = {
 			hide_spoilers: false,
@@ -135,12 +132,6 @@ export const preferences = {
 		return defaults;
 	},
 
-	/**
-	 * Changes a user's playback preferences and returns them as they now stand.
-	 *
-	 * @throws {InvalidInputError} when the update fails
-	 *   {@link PlaybackChangesSchema}.
-	 */
 	async updatePlayback(
 		userId: string,
 		update: PlaybackPreferencesUpdate,
@@ -205,13 +196,6 @@ export const preferences = {
 		return new Stored(defined(row)).preferences;
 	},
 
-	/**
-	 * Changes a profile's display and notification preferences and returns them
-	 * as they now stand.
-	 *
-	 * @throws {InvalidInputError} when the update fails
-	 *   {@link ProfileChangesSchema}.
-	 */
 	async updateProfile(
 		userId: string,
 		update: ProfilePreferencesUpdate,

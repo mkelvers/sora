@@ -9,15 +9,7 @@ import { config } from "../config";
 import { heavyWork } from "../heavy-work";
 import { UpscaleError } from "./upscale-error";
 
-/**
- * Checks that `upscaled`, brought back to the size of `original`, still
- * shows it everywhere. A piece the graphics card was reset in comes back
- * black or scrambled while the upscaler reports success, so the pictures are
- * compared in blocks, and one block far off is enough to refuse it.
- *
- * @throws {UpscaleError} when a block differs more than an upscale ever does.
- */
-export const compare = async (original: Uint8Array, upscaled: Uint8Array) => {
+export const assertUndamaged = async (original: Uint8Array, upscaled: Uint8Array) => {
 	/** The side of the square blocks compared, in the original's pixels: half an upscaled piece. */
 	const blockSize = 32;
 
@@ -69,18 +61,6 @@ export const compare = async (original: Uint8Array, upscaled: Uint8Array) => {
 	}
 };
 
-/**
- * `realesrgan-ncnn-vulkan` with `realesrgan-x4plus-anime`, Real-ESRGAN's model
- * trained on anime art, which redraws the lines and edges a soft or
- * compressed picture lost and clears JPEG blocks and noise, but paints fine
- * texture, such as hatching, a little flatter. The lighter
- * `realesr-animevideov3` sharpened the blocks and noise along with the
- * picture.
- *
- * It runs only on a graphics card: the image carries no software Vulkan
- * driver, so on a machine without one it fails rather than holding every
- * processor for an hour.
- */
 class Upscaler {
 	/** The executable, next to its `models` folder; `null` where it is not set up. */
 	readonly #binary: string | null;
@@ -89,12 +69,6 @@ class Upscaler {
 		this.#binary = binary;
 	}
 
-	/**
-	 * Upscales a picture to a PNG four times larger. Waits, and pauses, while
-	 * the machine's battery cannot carry it; see {@link heavyWork}.
-	 *
-	 * @throws {UpscaleError} when the upscaler is not set up, fails, or returns a broken picture.
-	 */
 	async upscale(picture: Uint8Array): Promise<Uint8Array> {
 		/**
 		 * A 1080p picture takes about two and a half minutes on the homelab's
@@ -108,15 +82,6 @@ class Upscaler {
 		});
 	}
 
-	/**
-	 * Upscales a small test picture to tell whether this machine can upscale
-	 * at all: whether the upscaler is set up and a graphics card runs it
-	 * correctly. It takes about a second, once its turn comes and the battery
-	 * allows it; see {@link heavyWork}. `signal` gives up on it.
-	 *
-	 * @throws {UpscaleError} saying why it cannot.
-	 * @throws {Error} the signal's reason, once `signal` is aborted.
-	 */
 	async test(signal?: AbortSignal) {
 		/** The test picture's side, in pixels: four of the upscaler's pieces. */
 		const side = 128;
@@ -150,14 +115,6 @@ class Upscaler {
 		});
 	}
 
-	/**
-	 * Runs the upscaler on `picture` through {@link heavyWork} with `options`,
-	 * and returns the PNG four times larger once
-	 * {@link compare} finds nothing broken in it.
-	 *
-	 * @throws {UpscaleError} when `REALESRGAN_BINARY` is not set, the upscaler
-	 *   fails or runs too long, or its picture is broken.
-	 */
 	async #run(
 		picture: Uint8Array,
 		options: {
@@ -166,12 +123,9 @@ class Upscaler {
 		},
 	): Promise<Uint8Array> {
 		/**
-		 * The size of the square pieces the picture is upscaled in, in its own
-		 * pixels. The graphics card upscales one piece per job, and the kernel
-		 * resets it when a job runs longer than a few seconds; the upscaler then
-		 * still exits 0 with that piece broken. On the homelab's Radeon Vega 8,
-		 * 192 and larger are reset, 128 is not, and 64 leaves four times that
-		 * margin for a card slowed by heat, at 140 s rather than 124 s for 1080p.
+		 * Pixels. The kernel resets the card when a piece takes too long: on the homelab's Vega
+		 * 8, 192 fails and 128 works.
+		 * 64 leaves margin for a card slowed by heat.
 		 */
 		const tileSize = 64;
 
@@ -216,7 +170,7 @@ class Upscaler {
 			}
 
 			const upscaled = await readFile(output);
-			await compare(picture, upscaled);
+			await assertUndamaged(picture, upscaled);
 
 			return upscaled;
 		} finally {

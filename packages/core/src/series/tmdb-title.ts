@@ -11,7 +11,6 @@ export interface TmdbFacts {
 	imdbId: string | null;
 }
 
-/** A TMDB show or film, by its series key. */
 export class TmdbTitle {
 	static readonly #externalIds = z
 		.object({
@@ -79,14 +78,12 @@ export class TmdbTitle {
 	readonly #kind: "tv" | "movie" | "anilist";
 	readonly #id: number;
 
-	/** @throws {ZodError} when `key` is not a series key; see `parseKey`. */
 	constructor(key: string) {
 		const [kind, id] = parseKey(key);
 		this.#kind = kind;
 		this.#id = id;
 	}
 
-	/** Each name once, trimmed, in the order first given. */
 	static #distinct(names: readonly string[]) {
 		return [
 			...new Set(
@@ -101,11 +98,6 @@ export class TmdbTitle {
 		];
 	}
 
-	/**
-	 * The title's US certification, every country's rating descriptors, its
-	 * keywords, and its IMDb ID from TMDB, in one request, or `null` when
-	 * TMDB does not know the title.
-	 */
 	facts() {
 		if (this.#kind === "tv") {
 			return this.#showFacts();

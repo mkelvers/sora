@@ -5,11 +5,6 @@ type Details = Pick<
 	"airDate" | "overview" | "runtimeMinutes" | "stillUrl" | "title"
 >;
 
-/**
- * Applies available metadata for the same episode. An undefined still means
- * no image was supplied. A null still means an image was explicitly rejected.
- * With no fallback, missing fields are omitted from the database update.
- */
 export const episodeDetails = (
 	incoming: Omit<Details, "stillUrl"> & { stillUrl: string | null | undefined },
 	fallback?: Details,

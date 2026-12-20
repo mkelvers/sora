@@ -1,10 +1,3 @@
-/**
- * Stream resolution with skip segments, and the stream proxy. Episodes are addressed
- * by Sora season ID and episode number.
- *
- * Streams come from third-party scrapers via `anime-sdk`. Providers are tried
- * in priority order, and clients only ever receive signed proxy URLs.
- */
 export { isWebKey } from "./proxy/client-key";
 
 export { serveStream } from "./proxy/proxy";

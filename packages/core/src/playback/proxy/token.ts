@@ -7,15 +7,7 @@ import { StreamTokenError } from "../../errors";
 import type { TimelineShift } from "../streams/align";
 import { Secret } from "./secret";
 
-/**
- * What the proxy should expect behind a token.
- *
- * - `playlist`: an HLS playlist whose URIs are rewritten to new tokens.
- * - `segment`: a media segment or initialization section, streamed through.
- * - `subtitle`: a subtitle file, streamed through, or retimed by `shifts`.
- * - `key`: an HLS decryption key, streamed through.
- * - `file`: a progressive (non-HLS) video file, streamed with range support.
- */
+/** `file` is a progressive video. `subtitle` may be retimed by `shifts`. */
 export type StreamTargetKind = "playlist" | "segment" | "subtitle" | "key" | "file";
 
 /** An upstream resource the proxy is authorized to fetch. */
@@ -38,7 +30,6 @@ export interface StreamTarget {
 	audio?: string;
 }
 
-/** Seals stream targets into the opaque tokens clients see, and opens them again, with one secret. */
 export class StreamToken {
 	static readonly #schema = z.object({
 		a: z.string().min(1),
@@ -71,15 +62,6 @@ export class StreamToken {
 		this.#secret = new Secret(secret);
 	}
 
-	/**
-	 * Encodes a target as an opaque, URL-safe token, encrypted and authenticated
-	 * with a key made from the secret.
-	 *
-	 * The token is what clients see in place of the upstream URL, so it hides
-	 * it, along with the headers and mirrors, and cannot be changed without
-	 * being rejected. That is also what prevents the proxy from being used to
-	 * fetch arbitrary URLs.
-	 */
 	sign(target: StreamTarget): string {
 		const initializationVector = randomBytes(12);
 		const cipher = createCipheriv("aes-256-gcm", this.#secret.key, initializationVector);
@@ -106,12 +88,6 @@ export class StreamToken {
 		return `${initializationVector.toString("base64url")}.${sealed.toString("base64url")}`;
 	}
 
-	/**
-	 * Decrypts and authenticates a token produced by {@link StreamToken.sign}.
-	 *
-	 * @throws {StreamTokenError} when the token is malformed, was
-	 *   not made with this secret, or has expired.
-	 */
 	verify(token: string, now = new Date()): StreamTarget {
 		const [encodedVector, encodedSealed, ...rest] = token.split(".");
 

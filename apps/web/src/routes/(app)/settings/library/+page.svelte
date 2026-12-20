@@ -19,7 +19,6 @@
 	import { begin, handoverKey, returnedFrom } from "./connection";
 	import type { AccountSource } from "./connection";
 
-	/** The sites a list can be connected from, with their marks. */
 	const catalogue = [
 		{
 			icon: anilist,
@@ -187,10 +186,6 @@
 		}
 	};
 
-	/**
-	 * Signs in on the site in a small window, so this page never reloads. A
-	 * browser that blocks the window gets the whole page sent there instead.
-	 */
 	const connect = async (selected: (typeof catalogue)[number]) => {
 		busy = "connect";
 		connecting = selected.id;
@@ -288,7 +283,6 @@
 		return await chosen.text();
 	};
 
-	/** Imports a file whatever it is: a MyAnimeList export is XML, one downloaded from Export is JSON. */
 	const chooseFile = async () => {
 		const chosen = fileInput?.files?.[0];
 

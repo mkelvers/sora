@@ -48,22 +48,6 @@ export type NotificationGroup = Omit<Notification, "series" | "message"> & {
 	seriesId: string;
 };
 
-/**
- * Groups released episodes into notifications, newest first: the episodes
- * of one series that came out at the same moment make one, and so do those
- * dubbed at the same moment.
- *
- * A group is a `premiere` when it starts with the series' first episode,
- * `episodes` otherwise. One the profile played any episode of is acted on
- * and left out, as is one it deleted. A `dub` stays when its episodes are
- * played, since a dub is news of episodes that were out already.
- *
- * A notification's ID is its series and first episode, so it stays the same
- * when the time the episode came out is corrected; a dub's ends in `:dub`.
- *
- * @param dismissed - The IDs of the notifications the profile deleted.
- * @param read - The IDs of the notifications the profile marked read.
- */
 export const groupReleases = (
 	episodes: readonly ReleasedEpisode[],
 	dismissed: ReadonlySet<string> = new Set(),
@@ -97,6 +81,7 @@ export const groupReleases = (
 				kind = "premiere";
 			}
 
+			// A dub is news of episodes already out, so playing them doesn't settle it.
 			const settled =
 				dismissed.has(id) || (!first.dubbed && group.some((episode) => episode.watched));
 
@@ -137,14 +122,6 @@ export interface AnnouncedSeries {
 	storedAt: Date;
 }
 
-/**
- * Makes an `announced` notification of each announced season.
- * Its ID is its series and `announced`, so its premiere is a notification of
- * its own. One the profile deleted is left out.
- *
- * @param dismissed - The IDs of the notifications the profile deleted.
- * @param read - The IDs of the notifications the profile marked read.
- */
 export const announcements = (
 	announced: readonly AnnouncedSeries[],
 	dismissed: ReadonlySet<string> = new Set(),
@@ -173,12 +150,6 @@ export const announcements = (
 	});
 
 export const notifications = {
-	/**
-	 * Deletes one of a profile's notifications, so it is never listed again.
-	 * Deleting one that is not listed, or already deleted, changes nothing.
-	 *
-	 * @param id - A `Notification.id`.
-	 */
 	async dismiss(userId: string, id: string) {
 		const now = new Date();
 		await db.transaction(async (tx) => {
@@ -201,33 +172,6 @@ export const notifications = {
 		});
 	},
 
-	/**
-	 * Lists what came out in the last 30 days for a profile's saved or played
-	 * series and their connected seasons,
-	 * newest first: one notification per series per moment (see
-	 * {@link groupReleases}).
-	 *
-	 * Nothing is recorded as episodes come out: an episode counts from when it
-	 * aired (see {@link releaseTime}) and once its series lists it, so one
-	 * AniKoto does not carry yet waits. A dub counts from when AniKoto was first
-	 * seen to carry it (see `episodeDub`). Saving or playing a series follows
-	 * its connected seasons without adding them to the watchlist:
-	 *
-	 * - A saved or played series notifies of episodes and dubs released after
-	 *   the earliest watchlist or recorded playback time in its connected seasons.
-	 * - Sequels and prequels notify of all releases, not only their premieres.
-	 * - A sequel or prequel that has not started and is not on the watchlist
-	 *   notifies that it was announced, counted from when it was first stored
-	 *   (see {@link announcements}). AniList adds an entry once a
-	 *   season is announced, and the daily discovery stores it. The notification
-	 *   goes once the season starts, when its premiere takes over.
-	 * - A dropped series neither starts following nor receives notifications,
-	 *   even if it has playback progress. Other connected seasons can still be followed.
-	 * - A notification goes once the profile plays one of its episodes or
-	 *   deletes it, and is `unread` until the profile marks it read.
-	 *
-	 * Reads only the database.
-	 */
 	async list(
 		userId: string,
 		options: {
@@ -480,15 +424,6 @@ export const notifications = {
 		};
 	},
 
-	/**
-	 * Marks some of a profile's notifications read. One that is not listed, or
-	 * already read, changes nothing.
-	 *
-	 * Pass the IDs the profile was shown rather than marking everything, so a
-	 * notification that came out meanwhile stays unread.
-	 *
-	 * @param ids - Each a `Notification.id`.
-	 */
 	async markRead(userId: string, ids: readonly string[]) {
 		if (ids.length === 0) {
 			return;

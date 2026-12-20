@@ -14,27 +14,9 @@ import { edges } from "./edges";
 import { upscaler } from "./realesrgan";
 import { upscaledBackdropUrl } from "./upscaled-backdrop";
 
-/**
- * The version of the upscaling {@link upscales.run} makes, kept as
- * `titleBackdropUpscale.method`. Raise it when the upscaling changes, and
- * the scheduler makes every older upscale again; see
- * {@link upscales.remakeOutdated}.
- *
- * 3 shrinks every picture to the size its detail was drawn at (see
- * {@link trueWidth}), at most 1080p, and redraws it four times larger with
- * `realesrgan-x4plus-anime`; see {@link upscaler}. 2 did the same for
- * pictures with up to 1080p of detail, and gave the rest the 2×
- * `realesr-animevideov3` pass of 1, which sharpened their compression noise
- * along with them.
- */
+/** Raise this when the upscaling changes. The scheduler then makes every older upscale again. */
 const currentMethod = 3;
 
-/**
- * Where each upscale stands, by the original's URL. A pending row is
- * `upscaling` while its job runs and `queued` while the job waits; with no
- * live job it is shown as failed so the viewer can retry it. Reading status
- * leaves the row alone and sees the row and queue in the same SQL snapshot.
- */
 export const statusesOf = async (key: string) => {
 	const rows = await db
 		.select({
@@ -55,7 +37,6 @@ export const statusesOf = async (key: string) => {
 	return new Map(rows.map((row) => [row.sourceUrl, row]));
 };
 
-/** One upscale of a title's backdrop, by its ID, the title's key, and the original's URL. */
 class Upscale {
 	readonly #id: string;
 	readonly #key: string;
@@ -67,13 +48,6 @@ class Upscale {
 		this.#sourceUrl = sourceUrl;
 	}
 
-	/**
-	 * Keeps a finished picture under a new ID, and so a new URL, since a URL's
-	 * picture is cached as never changing: a remade upscale must not reach
-	 * viewers under the old one. Chooses it for its title where the original
-	 * or the picture made before is still the chosen backdrop. Returns whether
-	 * it was kept: the title may have been deleted meanwhile.
-	 */
 	async keep(picture: { image: Buffer; width: number; height: number }) {
 		const before = upscaledBackdropUrl(this.#id);
 
@@ -83,6 +57,7 @@ class Upscale {
 				.set({
 					failure: null,
 					height: picture.height,
+					// A URL's picture is cached forever, so a new picture needs a new ID.
 					id: sql`gen_random_uuid()`,
 					image: picture.image,
 					method: currentMethod,
@@ -128,10 +103,6 @@ class Upscale {
 		return kept !== null;
 	}
 
-	/**
-	 * Marks the picture made before as made by the current upscaling, for one
-	 * that would come out the same. Its URL stays, since the picture does.
-	 */
 	async markCurrent() {
 		await db
 			.update(titleBackdropUpscale)
@@ -141,7 +112,6 @@ class Upscale {
 			.where(eq(titleBackdropUpscale.id, this.#id));
 	}
 
-	/** Chooses the upscaled backdrop for its title, unless another backdrop has been chosen since. */
 	async choose() {
 		const url = upscaledBackdropUrl(this.#id);
 
@@ -162,10 +132,6 @@ class Upscale {
 		}
 	}
 
-	/**
-	 * Records that the upscale failed, and why. A remake that fails keeps the
-	 * picture made before and stays done, so its title keeps its backdrop.
-	 */
 	async fail(failure: string) {
 		await db
 			.update(titleBackdropUpscale)
@@ -176,12 +142,6 @@ class Upscale {
 			.where(eq(titleBackdropUpscale.id, this.#id));
 	}
 
-	/**
-	 * Tells whether the original is a collage, if that was not looked at yet:
-	 * the home page looks only at originals already 4K, but an upscale may
-	 * reach 4K from a smaller one, and it is a collage if its original is.
-	 * Never throws; the home page then leaves the title out until it is known.
-	 */
 	async lookAtOriginal() {
 		const key = this.#key;
 		const sourceUrl = this.#sourceUrl;
@@ -204,6 +164,8 @@ class Upscale {
 			return;
 		}
 
+		// An upscale can reach 4K from a smaller original, which the home page never looked
+		// at.
 		const { data, error } = await attempt(collage.test(sourceUrl));
 
 		if (error) {
@@ -228,13 +190,6 @@ class Upscale {
 }
 
 export const upscales = {
-	/**
-	 * Queues every upscale an older version of the upscaling made (see
-	 * {@link currentMethod}) to be made again, one at a time like every
-	 * upscale and behind every upscale a viewer asked for. Each keeps its
-	 * picture until the new one is ready.
-	 * Runs when the scheduler starts; an upscale already queued is left alone.
-	 */
 	async remakeOutdated() {
 		const outdated = await db
 			.select({
@@ -264,16 +219,6 @@ export const upscales = {
 		);
 	},
 
-	/**
-	 * Asks for one of a series' title's backdrops to be upscaled. The scheduler
-	 * makes it (see {@link upscales.run}) and, when it is ready and the
-	 * original is still the title's chosen backdrop, chooses it in its place.
-	 * Asking again keeps a live job, chooses a ready upscale, or queues a new
-	 * attempt after a failure or a lost job.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 * @throws {InvalidInputError} when the URL is not one of the title's backdrops.
-	 */
 	async request(id: string, url: string) {
 		const [row] = await db
 			.select({
@@ -367,13 +312,6 @@ export const upscales = {
 		}
 	},
 
-	/**
-	 * Makes one requested upscale, or makes again one an older version of the
-	 * upscaling made (see {@link currentMethod}): fetches the original from
-	 * TMDB, upscales it, and keeps it as a JPEG under a new ID (see
-	 * `Upscale.keep`). Records a failure on the upscale rather than throwing,
-	 * so whoever asked sees it.
-	 */
 	async run(id: string) {
 		/** JPEG quality an upscaled backdrop is stored at. */
 		const storedQuality = 92;

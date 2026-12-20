@@ -1,8 +1,3 @@
-/**
- * The API's models as clients receive them, in snake_case: what `results`
- * holds in each response. The core defines them, once, as the schemas its
- * functions return and the OpenAPI document describes.
- */
 import type { z } from "@hono/zod-openapi";
 
 import type { PlaybackMeta as Meta } from "./openapi/schemas";

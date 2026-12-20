@@ -89,21 +89,11 @@ export interface SeriesLayout {
 	mayGainEpisodes: boolean;
 }
 
-/** Parses a persisted series key, rejecting unknown kinds and invalid IDs. */
 export const parseKey = (key: string) =>
 	z
 		.tuple([z.enum(["tv", "movie", "anilist"]), z.coerce.number().int().positive()])
 		.parse(key.split(":"));
 
-/**
- * The entry's episodes, numbered as AniList numbers them, each with the
- * details of the TMDB episode it was matched to. A film TMDB lists on its
- * own has no episodes there; its details stand in for its only episode. A
- * special of several episodes that TMDB lists as a film keeps them bare.
- *
- * AniKoto's playable count takes precedence. Without it, use AniList's total,
- * or the episodes aired so far, and never fewer than the TMDB links or one.
- */
 export const layoutEpisodes = (
 	card: Pick<AnimeCard, "episodes" | "nextEpisode" | "durationMinutes"> & {
 		playbackEpisodes?: number | null;
@@ -158,25 +148,6 @@ export const layoutEpisodes = (
 	);
 };
 
-/**
- * Lays out one AniList entry as a series.
- *
- * AniList lists each season, cour, film, and special of a franchise as its
- * own entry, and so does Sora: an entry is a series, with the episodes
- * AniList counts for it. The entry is matched to TMDB (see
- * `Mapper.resolve`) only for what TMDB knows better: the backdrop and logo
- * of the show or film, and each episode's title, synopsis, air date, and
- * still. An entry TMDB does not list keeps AniList's artwork and bare
- * episodes.
- *
- * Reads AniList and TMDB, so only the series store calls it; readers use
- * the stored layout. Matches are stored, so laying out a known entry again
- * mostly reuses them.
- *
- * @throws {UnknownAnimeError} when the ID is unknown to AniList or
- *   belongs to adult media.
- * @throws {UpstreamUnavailableError} when AniList or TMDB fail.
- */
 export const layOut = async (anilistId: number): Promise<SeriesLayout> => {
 	const loaded = await loadByIds([anilistId]);
 	const entry = loaded.get(anilistId);

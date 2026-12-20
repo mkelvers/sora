@@ -3,11 +3,6 @@ const pngEnd = Uint8Array.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82])
 const tsPacketSize = 188;
 const tsSyncByte = 0x47;
 
-/**
- * Whether a segment begins with an image header, which some hosts (AniKoto's
- * CDNs among them) prepend to MPEG-TS segments to disguise them as images.
- * Only the first bytes are needed.
- */
 export const isDisguised = (head: Uint8Array) => {
 	const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -17,15 +12,6 @@ export const isDisguised = (head: Uint8Array) => {
 	return png || jpeg;
 };
 
-/**
- * Removes a prepended image from a disguised MPEG-TS segment.
- *
- * A PNG is cut at its `IEND` chunk. Anything else is cut at the first
- * position where TS sync bytes repeat at packet intervals, since JPEG end
- * markers can also occur inside the image data.
- *
- * @returns the segment unchanged when no transport stream is found.
- */
 export const unwrapDisguised = <Backing extends ArrayBufferLike>(bytes: Uint8Array<Backing>) => {
 	const end = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).indexOf(pngEnd);
 
@@ -33,6 +19,7 @@ export const unwrapDisguised = <Backing extends ArrayBufferLike>(bytes: Uint8Arr
 		return bytes.subarray(end + pngEnd.length);
 	}
 
+	// JPEG end markers can occur inside the image, so look for repeating sync bytes instead.
 	for (let offset = 0; offset + 2 * tsPacketSize < bytes.length; offset += 1) {
 		const synced =
 			bytes[offset] === tsSyncByte &&
@@ -47,11 +34,6 @@ export const unwrapDisguised = <Backing extends ArrayBufferLike>(bytes: Uint8Arr
 	return bytes;
 };
 
-/**
- * Whether a segment is an image and nothing else: what blocked hosts send
- * in its place, in the format its extension names, as opposed to a
- * disguised transport stream.
- */
 export const isBareImage = <Backing extends ArrayBufferLike>(bytes: Uint8Array<Backing>) => {
 	if (isDisguised(bytes)) {
 		return unwrapDisguised(bytes)[0] !== tsSyncByte;

@@ -1,4 +1,3 @@
-/** A value as `JSON.parse` returns it. */
 export type Json =
 	| string
 	| number
@@ -9,7 +8,6 @@ export type Json =
 			[key: string]: Json;
 	  };
 
-/** An error class, such as `RangeError` or `UnknownAnimeError`. */
 type ErrorClass = abstract new (...args: never[]) => Error;
 
 /** The errors `attempt` hands back: the expected classes, or any `Error` when none are named. */
@@ -17,12 +15,7 @@ type Caught<TExpected extends ErrorClass[]> = TExpected extends []
 	? Error
 	: InstanceType<TExpected[number]>;
 
-/**
- * The outcome of work that may fail, as a value.
- *
- * Exactly one of `data` and `error` is set, so checking `error` narrows
- * `data`, also after destructuring.
- */
+/** Exactly one of `data` and `error` is set, so checking `error` narrows `data`. */
 export type Attempt<TData, TError extends Error = Error> =
 	| {
 			data: TData;
@@ -33,30 +26,10 @@ export type Attempt<TData, TError extends Error = Error> =
 			error: TError;
 	  };
 
-/**
- * Settles a promise into an {@link Attempt} instead of rejecting.
- *
- * Name the error classes the caller handles and `error` is typed as them;
- * any other error still rejects. Name none and every error is handed back,
- * a thrown non-`Error` wrapped in one with the value as its `cause`.
- *
- * @example
- * ```ts
- * const { data, error } = await attempt(catalog.anime(id), UnknownAnimeError);
- * if (error) {
- *   return null;
- * }
- * ```
- */
 export function attempt<TData, TExpected extends ErrorClass[] = []>(
 	work: PromiseLike<TData>,
 	...expected: TExpected
 ): Promise<Attempt<TData, Caught<TExpected>>>;
-/**
- * Calls synchronous `work`, such as `JSON.parse`, and returns its result as an
- * {@link Attempt} instead of throwing, as the promise form does. Asynchronous
- * work is passed as its promise instead.
- */
 export function attempt<TData, TExpected extends ErrorClass[] = []>(
 	work: () => TData extends PromiseLike<unknown> ? never : TData,
 	...expected: TExpected
@@ -101,11 +74,6 @@ export function attempt<TData>(
 	}
 }
 
-/**
- * The value, narrowed to exclude `null` and `undefined`, or an error when it
- * is absent. For a value the surrounding code guarantees, such as an array
- * item at an index already checked against its length.
- */
 export const defined = <TValue>(value: TValue | null | undefined): TValue => {
 	if (value === null || value === undefined) {
 		throw new TypeError("Expected a value, found none");

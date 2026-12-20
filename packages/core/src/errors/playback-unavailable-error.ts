@@ -6,12 +6,6 @@ export interface ProviderAttempt {
 	reason: string;
 }
 
-/**
- * Every configured provider failed to produce a playable stream.
- *
- * `attempts` records each provider's failure so operators can tell a missing
- * mapping apart from a broken scraper.
- */
 export class PlaybackUnavailableError extends CoreError {
 	readonly attempts: readonly ProviderAttempt[];
 

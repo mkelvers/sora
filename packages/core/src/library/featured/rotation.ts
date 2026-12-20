@@ -100,14 +100,9 @@ export const popularDaily = 300;
 /** How long a rising title rests after it was featured, while it has nothing else new. */
 export const risingRestFor = 7 * day;
 
-/** A date `ms` before `now`, as `YYYY-MM-DD`, to compare with the search index's start dates. */
 export const dateBefore = (now: Date, ms: number) =>
 	new Date(now.getTime() - ms).toISOString().slice(0, 10);
 
-/**
- * Whether an entry is current: well liked and popular, and either still
- * airing or started within {@link currentFor}.
- */
 export const isCurrent = (entry: FeaturedEntry, now: Date) => {
 	if (entry.score < currentThresholds.score) {
 		return false;
@@ -124,10 +119,8 @@ export const isCurrent = (entry: FeaturedEntry, now: Date) => {
 	);
 };
 
-/** The number of the rotation `now` falls in, counted in {@link period}s since the first. */
 export const numberOf = (now: Date) => Math.floor((now.getTime() - changeAt) / period);
 
-/** When `rotation` starts. */
 export const startOf = (rotation: number) => new Date(rotation * period + changeAt);
 
 /** One day of AniList activity of an entry. */
@@ -143,7 +136,6 @@ export interface Activity {
 	recent: number | null;
 }
 
-/** The average daily activity of `days` in each of {@link activityWindows} before `now`. */
 export const activityOf = (days: readonly ActivityDay[], now: Date): Activity => {
 	/** Days of activity each window needs before it is trusted. */
 	const minimumDays = 3;
@@ -166,20 +158,12 @@ export const activityOf = (days: readonly ActivityDay[], now: Date): Activity =>
 	};
 };
 
-/** Whether people talk about a title noticeably more now than a month ago. */
 export const isRising = ({ past, recent }: Activity) =>
 	past !== null &&
 	recent !== null &&
 	recent >= rising.minimumDaily &&
 	recent >= past * rising.ratio;
 
-/**
- * How well a title suits a profile's taste, as a factor on how often it is
- * drawn: the share of the profile's genre weights (see `Taste.weights`) its
- * genres cover. 1 for a profile that has watched nothing yet, or a title
- * sharing nothing with it; more for one it likes; less, down to a
- * quarter, for one in genres it dropped or rated low.
- */
 export const affinityOf = (genres: readonly string[], weights: ReadonlyMap<string, number>) => {
 	/**
 	 * How strongly a profile's taste steers which titles it is shown: a title
@@ -223,14 +207,6 @@ export interface Candidate {
 /** Why a title is worth featuring now. */
 export type Reason = "airing" | "fresh" | "popular" | "rising";
 
-/**
- * Why a title is worth featuring now: it is airing, it finished or came out
- * within {@link freshFor}, many people watch it right now (see
- * {@link popularDaily}), or people are coming back to it (see
- * {@link isRising}). A title with none of these, such as a season that ended
- * months ago and is past its moment, is featured only when too few others
- * can be; see {@link order}.
- */
 export const reasonsOf = (candidate: Candidate, now: Date): Reason[] => {
 	const reasons: Reason[] = [];
 
@@ -261,11 +237,6 @@ export const reasonsOf = (candidate: Candidate, now: Date): Reason[] => {
 	return reasons;
 };
 
-/**
- * Whether a title has something new since it was last featured: an episode
- * aired after that, or it is rising and was last featured over a week ago.
- * A title never featured lately always has.
- */
 export const hasNews = (candidate: Candidate, now: Date) => {
 	const { lastPickedAt, lastAiredAt } = candidate;
 
@@ -280,12 +251,6 @@ export const hasNews = (candidate: Candidate, now: Date) => {
 	return isRising(candidate.activity) && now.getTime() - lastPickedAt.getTime() >= risingRestFor;
 };
 
-/**
- * Shuffles candidates anew for each `seed` and rotation, each profile in its
- * own order, the more talked-about ones and those that suit the profile's
- * taste more likely first: an Efraimidis–Spirakis draw with a seeded number
- * in place of a random one.
- */
 export const shuffle = (
 	candidates: readonly Candidate[],
 	seed: string,
@@ -303,6 +268,7 @@ export const shuffle = (
 			// More talked about, more often, without drowning out the rest.
 			const weight = Math.sqrt((candidate.activity.recent ?? 0) + 25) * candidate.affinity;
 
+			// Efraimidis–Spirakis sampling: a weighted draw without replacement.
 			return {
 				candidate,
 				rank: -Math.log(draw) / weight,
@@ -311,14 +277,6 @@ export const shuffle = (
 		.toSorted((a, b) => a.rank - b.rank || a.candidate.id.localeCompare(b.candidate.id))
 		.map(({ candidate }) => candidate);
 
-/**
- * The order titles are tried in for a rotation, each group shuffled by
- * {@link shuffle}: those with a reason to be featured and something new
- * since they last were; then, in case too few of them can be shown, those
- * with a reason but nothing new, airing ones first, since a profile is
- * shown what airs ahead of what has finished; and last those without a
- * reason.
- */
 export const order = (
 	candidates: readonly Candidate[],
 	seed: string,
@@ -339,11 +297,6 @@ export const order = (
 	};
 };
 
-/**
- * Titles `isUsable` accepts, as many as fill {@link slideCount} beside the
- * `shown` already featured this rotation: from `news` first, then from
- * `repeats`, then from `rest`.
- */
 export const arrange = (
 	{
 		news,

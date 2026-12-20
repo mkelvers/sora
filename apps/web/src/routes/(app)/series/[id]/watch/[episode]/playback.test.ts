@@ -14,7 +14,6 @@ class Fixture {
 	readonly #playback: (() => Response)[] = [];
 	#episodes: () => Response;
 
-	/** How often playback was asked for. */
 	requests = 0;
 	exclusions: (string | null)[] = [];
 
@@ -73,7 +72,6 @@ class Fixture {
 			});
 	}
 
-	/** Queues a playback that fails with a problem. */
 	fail(status: number, code: string) {
 		this.#playback.push(() =>
 			Response.json(
@@ -98,7 +96,6 @@ class Fixture {
 		return this;
 	}
 
-	/** Has the episode list fail with a problem. */
 	failEpisodes(status: number, code: string) {
 		this.#episodes = () =>
 			Response.json(
@@ -114,7 +111,6 @@ class Fixture {
 		return this;
 	}
 
-	/** Queues a playback that resolves to `results`. */
 	resolve(results: unknown[]) {
 		this.#playback.push(() =>
 			Response.json({

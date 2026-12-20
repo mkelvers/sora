@@ -2,28 +2,6 @@ import { defined } from "@sora/shared";
 
 import { CodePage } from "./code-page";
 
-/**
- * A file with one layer of misreading undone, or as it is when it shows
- * none.
- *
- * A file counts as misread when:
- *
- * - Every letter the code page reads from outside ASCII belongs to a sequence
- *   that decodes as UTF-8, or to one cut off at the end of a line. Text truly
- *   written in the code page's languages, such as Russian, has letters
- *   outside any such sequence, and is left as it is, even where a few of its
- *   characters happen to look like one. Punctuation does not count, since a
- *   misread file can also hold some written correctly.
- * - One damaged Latin accent or another layer of misreading provides enough
- *   evidence on its own. A bare Cyrillic word such as "Её" does not.
- * - Latin text such as "É…" must not become an unrelated phonetic letter.
- * - A file's only evidence must not be accented Latin letters turning into
- *   foreign letters inside words.
- *   Czech "spíš…" happens to contain valid UTF-8 bytes in Windows-1252,
- *   but decoding them would turn the end of the word into a Hangul letter.
- *
- * Cut-off sequences cannot be restored and are left as they are.
- */
 export class MisreadFile {
 	static readonly #latin = /\p{Script=Latin}/u;
 	static readonly #foreign = /[^\p{Script=Latin}\P{L}]/u;
@@ -54,12 +32,6 @@ export class MisreadFile {
 		this.#codePage = codePage;
 	}
 
-	/**
-	 * A subtitle file with its text restored when a provider decoded the UTF-8
-	 * file with a legacy code page, as on some of MegaPlay's tracks. A file
-	 * misread more than once is restored one layer at a time, each layer judged
-	 * on its own, until none is left.
-	 */
 	static repair(content: string) {
 		let repaired = content;
 		let layer = MisreadFile.#unwrap(repaired);

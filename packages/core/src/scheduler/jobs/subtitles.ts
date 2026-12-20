@@ -13,21 +13,6 @@ import { Causes } from "../causes";
 import { parseInput } from "../payload";
 import { isRefining, removeDeadRefinements, requestRefinement } from "../queue";
 
-/**
- * Times the sub's subtitles to when the dub's actors say them, by hearing
- * the dub with whisper.cpp, and stores where each line goes; see `hearDub`.
- * Playback uses it from then on. How it went is recorded for the episode, so
- * the backlog moves on (see `backlog.next`); a failure is recorded rather
- * than thrown, and tried again later. A job that the scheduler stops, or that
- * takes too long, while it waits for the battery or memory, downloads or
- * listens, ends without recording anything, and `backlog.next` picks the
- * episode again. Only a scheduler killed outright leaves a job for
- * graphile-worker to run again.
- *
- * An episode that is not `played` is left
- * for later, unrecorded, when someone is streaming, before or while its audio
- * downloads.
- */
 export const refineCues = async (
 	payload: Parameters<Task>[0],
 	{ abortSignal, logger }: Pick<Parameters<Task>[1], "abortSignal" | "logger">,
@@ -120,18 +105,10 @@ export const refineCues = async (
 	);
 };
 
-/**
- * Queues the next dub to listen to from the backlog (see `backlog.next`),
- * when none is being listened to or queued. Runs every couple of minutes, so
- * the backlog is fed one episode at a time, and never more than one is queued.
- *
- * A job that failed every attempt is removed first and its episode recorded
- * as failed, so it waits like any failure, and the backlog moves on rather
- * than picking it again for a job that cannot be queued.
- */
 export const feedRefinements = async () => {
 	const dead = await removeDeadRefinements();
 
+	// Recorded as failed, or it would block the backlog.
 	await Promise.all(dead.map((episode) => backlog.record(episode, "failed")));
 
 	if (await isRefining()) {
@@ -145,11 +122,6 @@ export const feedRefinements = async () => {
 	}
 };
 
-/**
- * Looks at which subtitle languages a series' first episode streams with,
- * for a series nobody has played yet; see `probeSubtitleLanguages`. A series
- * without a first episode stores none, so it is not asked about again.
- */
 export const probeLanguages: Task = async (payload, helpers) => {
 	const { seriesId } = parseInput(
 		z.object({

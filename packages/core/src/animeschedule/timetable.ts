@@ -29,18 +29,6 @@ export interface TimetableRelease {
 	lengthMinutes: number | null;
 }
 
-/**
- * Reads every episode AnimeSchedule's timetable lists for one ISO week,
- * Monday to Sunday, raw, subbed, and dubbed: one request, about 130 KB.
- * Times are in UTC. An entry for several episodes at once, such as a
- * double-episode premiere, is listed as each of them.
- *
- * A delayed episode is left out until the week it airs; see
- * {@link Entry.heldBack}. An entry that does not match {@link Entry.schema}
- * is left out rather than failing the rest.
- *
- * @throws {Error} when AnimeSchedule cannot be read.
- */
 export const fetchWeek = async (
 	http: HttpClient,
 	week: {
@@ -84,7 +72,6 @@ export const fetchWeek = async (
 		});
 };
 
-/** The ISO week `date` falls in, in UTC: weeks start on Monday, and week 1 holds the year's first Thursday. */
 export const isoWeek = (date: Date) => {
 	const thursday = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 	thursday.setUTCDate(thursday.getUTCDate() + 3 - ((thursday.getUTCDay() + 6) % 7));
@@ -96,7 +83,6 @@ export const isoWeek = (date: Date) => {
 	};
 };
 
-/** AnimeSchedule shows, by their routes. */
 class Shows {
 	readonly #http: HttpClient;
 	readonly #routes: string[];
@@ -106,15 +92,6 @@ class Shows {
 		this.#routes = [...new Set(routes)];
 	}
 
-	/**
-	 * The AniList entry of each show, as the show links it, or `null` when it
-	 * links none.
-	 *
-	 * Stored links are reused; a show not stored yet is looked up once, a
-	 * request each, since the API matches several AniList IDs only when one
-	 * show has them all. One linking nothing is looked up again after a week,
-	 * and one that cannot be looked up is left out.
-	 */
 	async links(): Promise<Map<string, number | null>> {
 		/** How long a show that links no AniList entry waits before it is looked up again. */
 		const unlinkedLifetimeMs = 7 * day;
@@ -152,6 +129,8 @@ class Shows {
 			}),
 		);
 
+		// One request per show: the API only matches several AniList IDs when one show has
+		// them all.
 		await sequence.all(
 			unique.filter((candidate) => !resolved.has(candidate)),
 			async (route) => {
@@ -210,17 +189,6 @@ class Shows {
 }
 
 export const timetables = {
-	/**
-	 * Stores AnimeSchedule's timetable from last week to next week in
-	 * {@link animeScheduleRelease}, replacing what each week held, and links
-	 * shows it has not seen before to their AniList entries; see
-	 * {@link Shows.links}.
-	 *
-	 * Asks AnimeSchedule's API three times, plus once for each new show.
-	 *
-	 * @returns The AniList entries of the stored episodes.
-	 * @throws {Error} when AnimeSchedule cannot be read; weeks read before then stay stored.
-	 */
 	async sync(http: HttpClient, now = new Date()): Promise<number[]> {
 		/** The weeks {@link timetables.sync} keeps, counted from this week. */
 		const syncedWeeks = [-1, 0, 1];

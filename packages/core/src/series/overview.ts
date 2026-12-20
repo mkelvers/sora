@@ -9,18 +9,12 @@ import { loadByIds } from "./entries";
 import type { FranchiseEntry } from "./entries";
 import type { EpisodeLink } from "./matching";
 
-/** The synopsis of an AniList entry laid out as a series. */
 export class Overview {
 	readonly #entry: FranchiseEntry;
 	readonly #links: readonly EpisodeLink[];
 	readonly #show: TmdbShow | null;
 	readonly #film: TmdbMovie | null;
 
-	/**
-	 * @param movie - The TMDB film the entry is matched to, if any.
-	 * @param episodeCount - How many episodes the entry is laid out with. A
-	 *   film's synopsis describes the film, not a special of several episodes.
-	 */
 	constructor(
 		entry: FranchiseEntry,
 		links: readonly EpisodeLink[],
@@ -38,17 +32,10 @@ export class Overview {
 		}
 	}
 
-	/** TMDB's synopsis where it describes the entry, else AniList's. */
 	async text() {
 		return this.#tmdb ?? (await this.#anilist());
 	}
 
-	/**
-	 * TMDB's synopsis where it describes the entry: a film's own, and a show's
-	 * for the entry that opens the show. A later season, or a special, has only
-	 * AniList's, since TMDB's synopsis of a show describes how it begins.
-	 * Either is cut down to its premise (see {@link synopsis}).
-	 */
 	get #tmdb() {
 		const opensShow = this.#links.some(
 			(link) => link.seasonNumber === 1 && link.episodeNumber === 1,
@@ -67,13 +54,6 @@ export class Overview {
 		return (overview && synopsis(overview)) || null;
 	}
 
-	/**
-	 * AniList's synopsis of the entry. One that only names the release, such as
-	 * `Part 3 of Tensei Shitara Slime Datta Ken 4th Season.`, is swapped for
-	 * TMDB's synopsis of the entry's season, else for the synopsis of how the
-	 * story begins: TMDB's of the show, else that of the franchise's first
-	 * release, found by AniList's prequels.
-	 */
 	async #anilist() {
 		const entry = this.#entry;
 		const show = this.#show;
@@ -119,7 +99,6 @@ export class Overview {
 		return own;
 	}
 
-	/** Where an entry falls among its franchise's releases, by its start date; unknown dates last. */
 	static #order(entry: FranchiseEntry) {
 		const date = entry.startDate;
 
@@ -130,7 +109,6 @@ export class Overview {
 		return Number.MAX_SAFE_INTEGER;
 	}
 
-	/** The release the franchise starts with: the earliest prequel of the earliest prequel, and so on. */
 	async #firstRelease() {
 		const visited = new Set([this.#entry.id]);
 

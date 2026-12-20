@@ -1,6 +1,5 @@
 import type { RichLibraryExport } from "../../models/transfer";
 
-/** Counts explicit ratings without treating viewing activity as approval. */
 export const summarizeTaste = ({
 	titles,
 	ratings,

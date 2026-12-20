@@ -31,22 +31,12 @@ const firstJobs: [task: string, payload: Record<string, Json> | null][] = [
 	[syncScheduleTask, null],
 ];
 
-/**
- * Queues the catalogue upkeep a fresh database needs, once, instead of
- * leaving home, browse, and search empty until each job's minute comes round
- * in the crontab: graphile-worker never fills in runs of a crontab line it
- * has not seen before. The search index's full sync then queues
- * `backfill-series` itself.
- *
- * Does nothing once the search index has finished a full sync, the signal
- * that the catalogue was filled. Until then each start queues them again,
- * but a job still queued or running keeps its key, so none runs twice.
- */
 export const fillEmptyCatalog = async (runner: Runner) => {
 	if (await animeIndex.complete()) {
 		return;
 	}
 
+	// graphile-worker doesn't run a new crontab line until its time comes.
 	await sequence.all(firstJobs, async ([task, payload]) => {
 		await runner.addJob(task, payload, {
 			jobKey: `first-start:${task}`,

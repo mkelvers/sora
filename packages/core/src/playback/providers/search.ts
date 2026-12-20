@@ -38,11 +38,6 @@ export interface AniKotoMatch {
 
 type StoredSeries = typeof anikotoSeries.$inferSelect;
 
-/**
- * A title reduced to lowercase letters and digits, keeping every word:
- * unlike `anime-sdk`'s `normalizeTitle`, "Season 2" stays, so a sequel never
- * equals its first season.
- */
 export const strictTitle = (title: string) =>
 	title
 		.normalize("NFKD")
@@ -51,7 +46,6 @@ export const strictTitle = (title: string) =>
 		.replaceAll(/[^\p{L}\p{N}]+/gu, " ")
 		.trim();
 
-/** Looking for an anime's series in AniKoto's catalogue. */
 export class Search {
 	/** Formats one site may list as another: a TV short as TV, a web series as TV or OVA. */
 	static readonly #episodicFormats = new Set<string>(["TV", "TV_SHORT", "ONA"]);
@@ -63,29 +57,6 @@ export class Search {
 		this.#anime = anime;
 	}
 
-	/**
-	 * Finds the AniKoto series of the anime in the mirrored catalogue.
-	 *
-	 * AniKoto series that record the anime's AniList or MyAnimeList ID are the
-	 * candidates. Those IDs are occasionally wrong or shared, as when a
-	 * compilation film carries its show's IDs, so each candidate is scored on
-	 * how well its format, episode count, year, and titles agree, and the best
-	 * one wins. A candidate of another kind, such as a film for a TV show, is
-	 * rejected outright.
-	 *
-	 * Without an ID match, only a series whose title is exactly one of the
-	 * anime's, with the same format and year, is accepted, and only when it is
-	 * the one such series. Closer-sounding titles are never guessed at: a sequel
-	 * AniKoto does not carry yet would be matched to an earlier season.
-	 *
-	 * When the mirror has no match, as for a series AniKoto added since the last
-	 * sync, AniKoto's search is asked for the anime's titles and the series it
-	 * finds are added to the mirror and matched the same way.
-	 *
-	 * @returns The AniKoto series ID and how it was matched, or `null` when
-	 *   AniKoto has no series for the anime.
-	 * @throws {Error} when the mirror has no match and AniKoto's search fails.
-	 */
 	async find(http: HttpClient): Promise<AniKotoMatch | null> {
 		/** How many prequels back a part may continue its series' AniKoto episodes. */
 		const continuationDepth = 3;
@@ -96,15 +67,13 @@ export class Search {
 			return stored;
 		}
 
+		// Never guesses at a similar title: a sequel AniKoto lacks would match an earlier
+		// season.
 		await this.#lookUp(http);
 
 		return (await this.#stored()) ?? this.#continued(continuationDepth);
 	}
 
-	/**
-	 * The candidate sharing an ID with the anime that agrees with it best, or
-	 * `null` when every one is another kind of entry.
-	 */
 	best<TCandidate extends StoredSeries>(candidates: readonly TCandidate[]): TCandidate | null {
 		let best: {
 			candidate: TCandidate;
@@ -127,7 +96,6 @@ export class Search {
 		return best?.candidate ?? null;
 	}
 
-	/** The anime's titles that it has. */
 	get #titles() {
 		const anime = this.#anime;
 
@@ -142,7 +110,6 @@ export class Search {
 		);
 	}
 
-	/** The year the anime aired in, if known. */
 	get #year() {
 		const anime = this.#anime;
 
@@ -157,11 +124,6 @@ export class Search {
 		return null;
 	}
 
-	/**
-	 * Scores how well the anime's format agrees with `candidate`: `3` when
-	 * equal, `1` when one site files the other's kind of entry that way, `0`
-	 * when either is unknown, and `null` when a film faces anything but a film.
-	 */
 	#agreement(candidate: string | null): number | null {
 		const format: AnimeFormat | null = this.#anime.format;
 
@@ -188,10 +150,6 @@ export class Search {
 		return -2;
 	}
 
-	/**
-	 * How well a candidate that shares an ID with the anime agrees with it, or
-	 * `null` when it is plainly another kind of entry.
-	 */
 	#score(candidate: StoredSeries): number | null {
 		const anime = this.#anime;
 		const formatScore = this.#agreement(candidate.format);
@@ -233,7 +191,6 @@ export class Search {
 		);
 	}
 
-	/** Matches the anime against the mirrored catalogue only; see {@link Search.find}. */
 	async #stored(): Promise<AniKotoMatch | null> {
 		const anime = this.#anime;
 		let byId: SQL | undefined = eq(anikotoSeries.anilistId, anime.id);
@@ -292,10 +249,6 @@ export class Search {
 		return null;
 	}
 
-	/**
-	 * Searches AniKoto for the anime's English and romaji titles and adds the
-	 * series it finds, most viewed first, to the mirror.
-	 */
 	async #lookUp(http: HttpClient) {
 		/** Search results fetched per title when the mirror has no match. */
 		const lookupCandidateLimit = 6;
@@ -376,13 +329,6 @@ export class Search {
 		await new Rows(rows).store();
 	}
 
-	/**
-	 * The AniKoto series a later part continues, when AniKoto files it under its
-	 * prequel instead of listing it on its own: Attack on Titan Season 3 Part 2
-	 * is episodes 13–22 of AniKoto's Season 3. The part must have aired and
-	 * follow a prequel of known length, and AniKoto's series must hold every
-	 * episode of both.
-	 */
 	async #continued(depth: number): Promise<AniKotoMatch | null> {
 		const anime = this.#anime;
 		const prequel = anime.relations.find((relation) => relation.type === "PREQUEL")?.anime;

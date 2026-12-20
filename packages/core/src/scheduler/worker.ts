@@ -35,7 +35,7 @@ import { feedRefinements, probeLanguages, refineCues } from "./jobs/subtitles";
 import { syncWeeks, syncWeeksTask } from "./jobs/timetables";
 import { storeActivity, storeActivityTask } from "./jobs/trends";
 import { enlargeBackdrop } from "./jobs/upscale";
-import { failInvalid } from "./payload";
+import { failWithoutRetry } from "./payload";
 import { pools } from "./pools";
 import {
 	detectSegmentsTask,
@@ -70,24 +70,6 @@ const waitedOnTasks = {
 } satisfies Record<string, Task>;
 
 export const scheduler = {
-	/**
-	 * Starts the background scheduler, which follows every airing anime, stores
-	 * each new episode once a provider carries it, watches AniKoto for new
-	 * episodes as they air, for dubs as AnimeSchedule expects them, and for the
-	 * rest every half hour, looks stored titles up on providers,
-	 * keeps stored series current as seasons air and new ones are announced,
-	 * mirrors the provider catalogues titles are matched against, keeps the
-	 * search index current while storing the most popular titles, and this
-	 * season's and the next's, ahead of any search or browse, keeps the hints that match titles to TMDB current, and warns
-	 * about providers that stop working, and drops jobs that failed every attempt.
-	 *
-	 * On a fresh database it first queues what fills the catalogue; see
-	 * {@link fillEmptyCatalog}.
-	 *
-	 * Several schedulers may run at once; graphile-worker hands each job to one
-	 * of them. Stop it with `stop()`; by default it also stops on SIGINT and
-	 * SIGTERM.
-	 */
 	async start(): Promise<Scheduler> {
 		// Pools that stop without shutting down keep their jobs locked, and a pool
 		// can stop taking jobs; see pools.watch.
@@ -130,7 +112,7 @@ export const scheduler = {
 				`50 * * * * ${storeFactsTask} ?priority=5`,
 				`*/10 * * * * ${rematchOutdatedTask} ?priority=5`,
 			].join("\n"),
-			taskList: failInvalid(
+			taskList: failWithoutRetry(
 				JobPriority.applyTo({
 					[trackAiringTask]: track,
 					[reviveChecksTask]: reviveChecks,
@@ -171,27 +153,19 @@ export const scheduler = {
 			connectionString: config.databaseUrl,
 			// graphile-worker opens connections as jobs need them, up to this.
 			maxPoolSize: 24,
-			taskList: failInvalid(JobPriority.applyTo(waitedOnTasks)),
+			taskList: failWithoutRetry(JobPriority.applyTo(waitedOnTasks)),
 		});
 
-		// Episode lookups ask stream providers, not AniList, so they have workers
-		// of their own rather than queueing behind layouts waiting on AniList,
-		// which can number in the thousands. Episodes and their languages are
-		// unknown until an entry is looked up. A lookup costs AniKoto's API a
-		// request or two and spends most of its time waiting on the other sites,
-		// so twelve at a time stay within AniKoto's 24 a minute, and the
-		// release watchers wait behind at most a dozen of them.
-		//
-		// A lookup whose anime is not stored yet loads it from AniList, and those
-		// loads share requests, a couple of hundred to each. So they are asked
-		// for no later than current layouts, rather than at a backfill lookup's
-		// own priority, where they waited behind every layout queued and held up
-		// the pool while costing AniList next to nothing.
+		// Lookups ask providers, not AniList, so they get their own workers instead of waiting
+		// behind layouts.
+		// Twelve at a time stay within AniKoto's 24 requests a minute.
+		// They load from AniList at a current layout's priority: at a backfill one they held up
+		// the whole pool.
 		const lookups = await watched.run("lookups", {
 			concurrency: 12,
 			connectionString: config.databaseUrl,
 			maxPoolSize: 12,
-			taskList: failInvalid({
+			taskList: failWithoutRetry({
 				[lookupEpisodesTask]: (payload, helpers) =>
 					aniListPriority.run(
 						Math.min(helpers.job.priority, seriesStorePriority("current")),
@@ -214,7 +188,7 @@ export const scheduler = {
 				`0 0 * * * ${syncScheduleTask} ?id=dub-schedule&fill=1d&priority=-1`,
 			].join("\n"),
 			maxPoolSize: 4,
-			taskList: failInvalid(
+			taskList: failWithoutRetry(
 				JobPriority.applyTo({
 					[watchAnikotoTask]: watchAnikoto,
 					[pollAnikotoTask]: pollAniKoto,
@@ -241,7 +215,7 @@ export const scheduler = {
 					connectionString: config.databaseUrl,
 					crontab: `*/2 * * * * ${feedRefinementsTask} ?jobKey=${feedRefinementsTask}&jobKeyMode=preserve_run_at`,
 					maxPoolSize: 2,
-					taskList: failInvalid({
+					taskList: failWithoutRetry({
 						[feedRefinementsTask]: feedRefinements,
 						[refineSubtitlesTask]: refineCues,
 					}),
@@ -256,7 +230,7 @@ export const scheduler = {
 			concurrency: 1,
 			connectionString: config.databaseUrl,
 			maxPoolSize: 2,
-			taskList: failInvalid({
+			taskList: failWithoutRetry({
 				[detectSegmentsTask]: detectSegments,
 			}),
 		});
@@ -275,7 +249,7 @@ export const scheduler = {
 					concurrency: 1,
 					connectionString: config.databaseUrl,
 					maxPoolSize: 2,
-					taskList: failInvalid({
+					taskList: failWithoutRetry({
 						[upscaleBackdropTask]: enlargeBackdrop,
 					}),
 				}),

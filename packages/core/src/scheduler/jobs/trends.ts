@@ -13,23 +13,17 @@ import { activityKeptFor, dateBefore } from "../../library/featured/rotation";
 /** The graphile-worker task that stores AniList's daily activity of the titles the home page may feature. */
 export const storeActivityTask = "store-anime-trends";
 
-/** The whole days AniList recorded for some entries after a moment and before now. */
 class Trends {
 	readonly #ids: readonly number[];
 	readonly #after: number;
 	readonly #now: number;
 
-	/**
-	 * @param after - A Unix timestamp, in seconds.
-	 * @param now - In milliseconds.
-	 */
 	constructor(ids: readonly number[], after: number, now: number) {
 		this.#ids = ids;
 		this.#after = after;
 		this.#now = now;
 	}
 
-	/** Reads the days, page by page. */
 	async fetch() {
 		const rows: (typeof animeTrend.$inferInsert)[] = [];
 		await this.#read(1, rows);
@@ -69,15 +63,6 @@ class Trends {
 	}
 }
 
-/**
- * Stores AniList's daily activity of every entry the home page may feature
- * (see `worthFeaturing`), so it can tell a title people are coming back to
- * from one past its moment, and drops days older than it reads.
- *
- * Runs daily at 05:30 UTC, before the featured titles change. An entry
- * already stored is asked only for the days since its newest; a new one for
- * the whole month, once. About a hundred entries a day are a few requests.
- */
 export const storeActivity: Task = async (_payload, helpers) => {
 	/** Entries asked for in one request, so each request's pages stay few. */
 	const entriesPerRequest = 100;

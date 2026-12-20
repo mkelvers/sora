@@ -29,14 +29,6 @@ export const franchiseRelations = new Set<MediaRelation>([
 	"OTHER",
 ]);
 
-/**
- * Entries loaded recently by this process, by AniList ID.
- *
- * Walking a franchise and resolving each entry's prequels request the same
- * entries again and again. AniList responses by ID are not stored, so
- * without this each would cost an AniList request against a limit of 30–90
- * per minute.
- */
 class Recent {
 	/** Bounds the entries kept; the oldest are evicted first. */
 	static readonly #limit = 5000;
@@ -69,12 +61,10 @@ class Recent {
 		}),
 	});
 
-	/** The entry as last loaded, `null` when it is unknown or not served; `undefined` when it was never loaded. */
 	get(id: number) {
 		return this.#entries.get(id);
 	}
 
-	/** Fetches entries with `load` and remembers them and their neighbours. */
 	async fetchAndRemember(ids: readonly number[], load: Recent["fetch"]) {
 		const loaded = await load(ids);
 		const asked = new Set(ids);
@@ -103,7 +93,6 @@ class Recent {
 		}
 	}
 
-	/** Remembers an entry, as `null` unless it is served at all: adult media and music videos never are. */
 	#remember(id: number, entry: FranchiseEntry | null) {
 		const served = entry !== null && !entry.isAdult && entry.format !== "MUSIC";
 		let kept: FranchiseEntry | null = null;
@@ -129,20 +118,6 @@ class Recent {
 
 const recent = new Recent();
 
-/**
- * Loads franchise entries by AniList ID. Each also brings the entries
- * related to it, which are kept for later calls, so walking a franchise
- * costs one request for every two steps.
- *
- * IDs asked for while a request waits its turn share it, up to 250, so the
- * layouts of many titles at once, as a search starts, cost a request or two
- * rather than one each; see {@link loadMedia}.
- *
- * Unknown, adult, and music-video IDs are left out: music videos are not
- * watchable series, and adult media is never served.
- *
- * @param load - Fetches entries from AniList; tests pass their own.
- */
 export const loadByIds = async (
 	ids: Iterable<number>,
 	load: Recent["fetch"] = recent.fetch,
@@ -175,7 +150,6 @@ export const loadByIds = async (
 	return entries;
 };
 
-/** IDs of the anime the entry is related to by one of `relations`. */
 export const idsRelatedBy = (entry: FranchiseEntry, relations: ReadonlySet<MediaRelation>) =>
 	(entry.relations?.edges ?? []).flatMap((edge) => {
 		const node = edge?.node;
@@ -191,7 +165,6 @@ export const idsRelatedBy = (entry: FranchiseEntry, relations: ReadonlySet<Media
 		return [];
 	});
 
-/** The entry's distinct English, romaji, and native titles, in that order. */
 export const primaryTitlesOf = (entry: FranchiseEntry) => {
 	const titles = [entry.title?.english, entry.title?.romaji, entry.title?.native].filter(
 		(title): title is string => Boolean(title),
@@ -200,11 +173,6 @@ export const primaryTitlesOf = (entry: FranchiseEntry) => {
 	return [...new Set(titles)];
 };
 
-/**
- * Describes an entry in the shape the matching rules compare.
- *
- * @param now - When matching runs, which an entry that has not aired yet cannot have aired before.
- */
 export const toMatchSubject = (entry: FranchiseEntry, now: Date): MatchSubject => {
 	const primaryTitles = primaryTitlesOf(entry);
 

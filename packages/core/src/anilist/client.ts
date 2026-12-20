@@ -38,13 +38,8 @@ interface QueuedRequest {
 }
 
 /**
- * The priority AniList requests made within `aniListPriority.run(priority,
- * work)` are queued at, lower numbers first, as graphile-worker orders jobs.
- *
- * Requests made outside any priority go first of all: they are made while
- * serving someone, whereas the scheduler runs each job under the job's own
- * priority. A job a viewer is waiting on then gets AniList's limited
- * requests ahead of a catalogue sync that makes hundreds.
+ * Priority of the requests made inside `run()`, lower first. Requests outside it go first of
+ * all, since someone is waiting on them.
  */
 export const aniListPriority = new AsyncLocalStorage<number>();
 
@@ -140,18 +135,6 @@ export interface LimiterState {
 	budget: Budget | null;
 }
 
-/**
- * How long a request at `priority` must wait before it may be sent at `now`,
- * in milliseconds: until a pause after a 429 ends, its spacing has passed,
- * and the part of the budget it may use has a request left. Background
- * requests leave the {@link viewerReserve} alone; requests a viewer waits on
- * may use all of it, {@link viewerSpacingMs} apart.
- *
- * AniList allows `limit` requests in any 60 s, however they fall into the
- * minutes its `X-RateLimit-Remaining` counts, so the requests this process
- * sent in the last 60 s bound the budget as well as that header, which also
- * counts other processes on the same IP.
- */
 export const waitToSend = (priority: number, now: number, state: LimiterState) => {
 	/**
 	 * Requests of each minute's budget kept for requests a viewer is waiting
@@ -178,6 +161,7 @@ export const waitToSend = (priority: number, now: number, state: LimiterState) =
 		floor = viewerReserve;
 	}
 
+	// AniList's limit is a sliding window, shared by every process on this IP.
 	const recent = state.recentSends.filter((sentAt) => sentAt > now - minuteMs);
 	const lastSentAt = recent.at(-1) ?? Number.NEGATIVE_INFINITY;
 
@@ -201,13 +185,8 @@ export const waitToSend = (priority: number, now: number, state: LimiterState) =
 	return Math.max(0, state.pausedUntil - now, lastSentAt + spacing - now, windowWait, reportedWait);
 };
 
-/**
- * The budget after AniList reports `remaining` at `now`. A count higher
- * than expected means a new window started, at the latest now, so it ends
- * a minute from now at the latest; that bound is kept, since resetting
- * early would send into a spent budget.
- */
-export const followBudget = (previous: Budget | null, remaining: number, now: number): Budget => {
+export const nextBudget = (previous: Budget | null, remaining: number, now: number): Budget => {
+	// A higher count than expected means a new window started.
 	const isNewWindow = !previous || now >= previous.resetAt || remaining > previous.remaining;
 
 	if (isNewWindow) {
@@ -223,11 +202,6 @@ export const followBudget = (previous: Budget | null, remaining: number, now: nu
 	};
 };
 
-/**
- * Creates an AniList client with its own rate limiter, queue, and request
- * coalescing. The process shares one, {@link anilist}, since the limit AniList
- * applies is per IP.
- */
 export const connect = ({ fetch, store }: AniListDependencies) => {
 	/** The transport envelope; result fields are checked with each operation's schema. */
 	const EnvelopeSchema = z.object({
@@ -278,7 +252,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 	/** Ends the drain loop's current wait early; set while it waits. */
 	let wake: (() => void) | null = null;
 
-	/** Queues a request behind every one at least as urgent. */
 	const enqueue = (request: QueuedRequest) => {
 		let later = waiting.findIndex((other) => other.priority > request.priority);
 
@@ -291,11 +264,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		wake?.();
 	};
 
-	/**
-	 * Moves a queued request up to `priority` when that is more urgent, as when
-	 * a more urgent caller asks for the same thing. A request already sent is
-	 * left alone.
-	 */
 	const raisePriority = (key: string, priority: number) => {
 		const index = waiting.findIndex((request) => request.key === key);
 		const request = waiting[index];
@@ -371,10 +339,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		isDraining = false;
 	};
 
-	/**
-	 * Serializes upstream calls, sending the most urgent waiting one next; see
-	 * {@link aniListPriority}, as soon as {@link waitToSend} allows.
-	 */
 	const rateLimited = <T>(key: string, task: () => Promise<T>): Promise<T> => {
 		const { promise, resolve, reject } = Promise.withResolvers<T>();
 		enqueue({
@@ -397,14 +361,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		return promise;
 	};
 
-	/**
-	 * Follows the per-minute limit and remaining budget AniList reports in its
-	 * `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers.
-	 *
-	 * The limit is per IP, so an API and a scheduler on one host share it; the
-	 * budget each reads back includes the other's requests, and the 429
-	 * handling in `execute` covers the rest.
-	 */
 	const followRateLimit = (response: Response) => {
 		const limit = Number(response.headers.get("x-ratelimit-limit"));
 
@@ -420,7 +376,7 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 			remaining >= 0;
 
 		if (reported) {
-			budget = followBudget(budget, remaining, Date.now());
+			budget = nextBudget(budget, remaining, Date.now());
 		}
 	};
 
@@ -548,21 +504,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		return data;
 	};
 
-	/**
-	 * Executes a generated AniList operation with request coalescing and rate
-	 * limiting, storing the response (see `anilistResponse`).
-	 *
-	 * A stored response younger than `maxAgeMs` is returned without a network
-	 * call. Identical concurrent requests share one upstream call. When AniList
-	 * is unavailable, an older stored response is served rather than failing.
-	 *
-	 * @throws {UpstreamUnavailableError} when AniList fails and no response is stored.
-	 *
-	 * @example
-	 * ```ts
-	 * const { Page } = await anilist(AnimeCardsDocument, { ids: [21, 20], perPage: 2 }, zAnimeCardsQuery, { maxAgeMs: HOUR });
-	 * ```
-	 */
 	const anilist = async <TResult, TVariables>(
 		document: TypedDocumentString<TResult, TVariables>,
 		variables: NoInfer<TVariables>,
@@ -602,27 +543,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		return schema.parse(data);
 	};
 
-	/**
-	 * Creates a loader of AniList media by ID that shares requests between
-	 * callers.
-	 *
-	 * IDs are gathered into a request queued like any other, and every ID asked
-	 * for while it waits for its turn under the rate limit joins it, up to
-	 * `operation.pages` pages of 50. Callers that start at about the same time,
-	 * as the layouts of the titles one search found do, then share requests
-	 * rather than spend AniList's small budget each on their own. The request
-	 * is sent at the most urgent priority among its callers', so a viewer's IDs
-	 * never wait for a background job's; the background IDs simply come along.
-	 *
-	 * Responses are not stored; an ID already queued or being fetched shares
-	 * that request. A request AniList answers with a 429 is queued again, to
-	 * go once the pause that follows ends, rather than failing its callers.
-	 *
-	 * @returns A function resolving to the media AniList has among `ids`, by
-	 *   ID; unknown IDs are left out.
-	 * @throws {UpstreamUnavailableError} from the returned function when
-	 *   AniList fails, or keeps answering with 429s.
-	 */
 	const loadMedia = <
 		TResult,
 		TVariables,

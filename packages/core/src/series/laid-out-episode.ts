@@ -2,7 +2,6 @@ import type { TmdbMovie, TmdbShow } from "../tmdb/resources";
 import { imageUrl } from "../tmdb/resources";
 import type { SeriesEpisode } from "./series";
 
-/** An episode laid out from what TMDB lists for it, or from the film it is. */
 export class LaidOutEpisode {
 	readonly #number: number;
 	readonly #tmdb: TmdbShow["episodes"][number] | null;
@@ -12,10 +11,6 @@ export class LaidOutEpisode {
 	> | null;
 	readonly #durationMinutes: number | null;
 
-	/**
-	 * @param film - The film the episode is the only episode of, which gives what TMDB's episode does not.
-	 * @param durationMinutes - AniList's length of an episode, when TMDB gives none.
-	 */
 	constructor(
 		number: number,
 		tmdb: TmdbShow["episodes"][number] | null,
@@ -50,7 +45,6 @@ export class LaidOutEpisode {
 		};
 	}
 
-	/** What the episode takes from the TMDB episode it matched. */
 	get #own() {
 		const tmdb = this.#tmdb;
 
@@ -63,7 +57,6 @@ export class LaidOutEpisode {
 		};
 	}
 
-	/** What the only episode of a film takes from the film. */
 	get #filmic() {
 		const film = this.#film;
 

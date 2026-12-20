@@ -26,19 +26,6 @@ export interface AniKotoChange {
 }
 
 export const aniKotoCatalog = {
-	/**
-	 * Reads the series AniKoto changed since `since`, newest first, from the
-	 * start of its catalogue listing: page after page until one reaches back
-	 * past `since`, up to five pages. AniKoto changes about 50
-	 * series a day, so one page usually covers hours, but it adds new series
-	 * in bursts of dozens. Adding an episode or a dub changes its series,
-	 * though the series' timestamp may trail the episode's by a few minutes.
-	 *
-	 * The series are stored in the mirror too, so a series that just premiered
-	 * can be matched without waiting for the hourly sync.
-	 *
-	 * @throws {Error} when AniKoto's API fails.
-	 */
 	async recentChanges(http: HttpClient, since: Date): Promise<AniKotoChange[]> {
 		/** Catalogue pages {@link aniKotoCatalog.recentChanges} reads at most, 20 series each. */
 		const recentPageLimit = 5;
@@ -74,18 +61,6 @@ export const aniKotoCatalog = {
 		return changes;
 	},
 
-	/**
-	 * Mirrors AniKoto's catalogue into `anikoto_series`.
-	 *
-	 * AniKoto lists its catalogue newest change first. An incremental sync stops
-	 * at the first page older than what is stored; a full sync reads every page
-	 * and then drops series AniKoto no longer lists. A series that fails to parse
-	 * is skipped rather than failing its page, and then nothing is dropped.
-	 *
-	 * @param options.full - Read the whole catalogue, as when it was never synced.
-	 * @returns How many pages were read and how many series were stored.
-	 * @throws {Error} when AniKoto's API fails; series stored before the failure are kept.
-	 */
 	async sync(
 		http: HttpClient,
 		options: {

@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { catalog } from "../../catalog/queries/anime";
 import { UnknownEpisodeError, PlaybackUnavailableError, UnknownSeriesError } from "../../errors";
-import { findSongs, listenToSong } from "../../playback/skips/detect";
+import { findSongs, fingerprintSong } from "../../playback/skips/detect";
 import type { ListenedSong } from "../../playback/skips/detect";
 import {
 	episodeDetectionKey,
@@ -23,20 +23,6 @@ const unsettled = {
 	opening: null,
 };
 
-/**
- * Finds where an episode's opening and ending songs play in each of its
- * videos that is due (see `isDue`), by looking for the songs
- * AnimeThemes has for the anime in the videos' audio, and stores the spans;
- * playback puts them in place of the provider's skip segments (see
- * `withDetection`).
- *
- * The songs are fetched once for all the episode's videos, and nothing but
- * the spans is kept. A video due only because something was left unsettled
- * is read again only when AnimeThemes has more songs for it than last time.
- * A song that cannot be read is passed over. A video that cannot be read is
- * stored as looked for no songs, so it is read again in two weeks rather than
- * every day, whether or not AnimeThemes has more songs by then.
- */
 export const detectSegments: Task = async (payload, helpers) => {
 	const { ahead, ...request } = parseInput(
 		z.object({
@@ -107,7 +93,7 @@ export const detectSegments: Task = async (payload, helpers) => {
 	}
 
 	const listened = await sequence.all(songs, async (song) => {
-		const { data, error } = await attempt(listenToSong(song));
+		const { data, error } = await attempt(fingerprintSong(song));
 
 		if (error) {
 			helpers.logger.info(`Could not read ${song.slug} of ${request.seriesId}: ${error.message}`);

@@ -32,20 +32,6 @@ export type Transcript = z.infer<typeof TranscriptSchema>;
 /** The samples per second whisper.cpp hears audio at; audio handed to it must have this rate. */
 export const sampleRate = 16_000;
 
-/**
- * The words of a transcript, each from where it starts to where the next one
- * does. A token that begins with a space begins a word, and every other
- * token adds to the word before it; special tokens, such as `[_BEG_]`, and
- * tokens without a time are left out, and so are words without a letter or
- * digit, such as a lone `♪`.
- *
- * Dynamic time warping puts a word where its sound peaks, not where it
- * starts: in eight dubs it landed a steady 0.12 to 0.26 seconds after the
- * voice began, the median of each episode, measured against the audio at
- * 541 phrase starts. So each word starts {@link lag} earlier than it says.
- * It times only where words start, so a word ends where the next starts, and
- * lasts no longer than a long word takes to say, as a pause follows it.
- */
 export const spokenWords = (transcript: Transcript): SpokenWord[] => {
 	/** How long after the voice begins dynamic time warping puts a word, in seconds. */
 	const lag = 0.2;
@@ -94,17 +80,6 @@ export const spokenWords = (transcript: Transcript): SpokenWord[] => {
 		.toArray();
 };
 
-/**
- * whisper.cpp's `whisper-cli` with the English-only small model, which
- * hears a dub's English speech and times each word by dynamic time warping.
- * It reads the audio from its standard input and writes the transcript to
- * its standard output, so nothing of either is written to disk.
- *
- * It runs only on a graphics card: the image carries no software Vulkan
- * driver, and a machine where whisper.cpp finds no card does not listen to
- * dubs at all, rather than holding both processors for many minutes an
- * episode.
- */
 class Whisper {
 	/** The executable, next to the model; `null` where it is not set up. */
 	readonly #binary: string | null;
@@ -113,17 +88,6 @@ class Whisper {
 		this.#binary = binary;
 	}
 
-	/**
-	 * The words said in `wav`, a WAV file at {@link sampleRate}, in order and
-	 * timed on its timeline; see {@link spokenWords}. Waits, and pauses, while
-	 * the machine's battery cannot carry it; see {@link heavyWork}.
-	 *
-	 * `signal` gives up on it, waiting or running.
-	 *
-	 * @throws {TranscriptionError} when whisper.cpp is not set up, fails, runs
-	 *   too long, or writes something other than a transcript.
-	 * @throws {Error} the signal's reason, once `signal` is aborted.
-	 */
 	async transcribe(wav: Uint8Array, signal?: AbortSignal): Promise<SpokenWord[]> {
 		/**
 		 * A 24-minute episode takes about three and a half minutes on the
@@ -159,16 +123,6 @@ class Whisper {
 		return spokenWords(transcript.data);
 	}
 
-	/**
-	 * Transcribes a second of silence to tell whether this machine can listen
-	 * to dubs at all: whether whisper.cpp is set up and runs on a graphics
-	 * card. It loads the model, which takes a few seconds, once its turn comes
-	 * and the battery allows it; see {@link heavyWork}. `signal` gives up on it.
-	 *
-	 * @throws {TranscriptionError} when it is not set up, finds no graphics
-	 *   card, or fails.
-	 * @throws {Error} the signal's reason, once `signal` is aborted.
-	 */
 	async test(signal?: AbortSignal) {
 		const timeoutMs = 2 * minute;
 
@@ -214,16 +168,6 @@ class Whisper {
 		}
 	}
 
-	/**
-	 * `whisper-cli` reading WAV from its standard input and writing the
-	 * full JSON transcript to its standard output, with `extra` options.
-	 *
-	 * Dynamic time warping needs flash attention off, or whisper.cpp quietly
-	 * leaves it out. Voice activity detection stays off: with it, times count
-	 * from the audio it kept, and more words are misheard.
-	 *
-	 * @throws {TranscriptionError} when `WHISPER_BINARY` is not set.
-	 */
 	#command(extra: string[]) {
 		/** The processors the scheduler may use; the graphics card does the rest. */
 		const threads = 2;
@@ -232,6 +176,7 @@ class Whisper {
 			throw new TranscriptionError("WHISPER_BINARY is not set");
 		}
 
+		// Voice detection is left off, because it shifts the times.
 		return [
 			this.#binary,
 			"--model",
@@ -242,6 +187,7 @@ class Whisper {
 			String(threads),
 			"--dtw",
 			"small.en",
+			// Time warping is silently skipped unless flash attention is off.
 			"--no-flash-attn",
 			"--output-json-full",
 			"--output-file",
@@ -252,11 +198,6 @@ class Whisper {
 		];
 	}
 
-	/**
-	 * What whisper.cpp wrote to its standard output, once it exited well.
-	 *
-	 * @throws {TranscriptionError} when it ran too long or failed.
-	 */
 	static #output(finished: Finished) {
 		if (finished.timedOut) {
 			throw new TranscriptionError("whisper.cpp ran too long");

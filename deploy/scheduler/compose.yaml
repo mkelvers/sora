@@ -1,11 +1,3 @@
-# The production scheduler. Dokploy deploys it as a Docker Compose service,
-# not a Swarm one like the API and web: it upscales backdrops on the graphics
-# card, and Swarm services cannot be given devices. Dokploy writes the
-# environment set in its UI to .env beside this file.
-#
-# The amd64 image sets WHISPER_BINARY and REALESRGAN_BINARY, so dubs are listened to
-# and backdrops upscaled once the graphics card runs them. On a machine whose
-# card cannot, set either empty in .env (WHISPER_BINARY=) to turn that work off.
 services:
   scheduler:
     build:
@@ -17,14 +9,11 @@ services:
     devices:
       - /dev/dri:/dev/dri
     group_add:
-      # The host's `render` group (`getent group render`), which owns
-      # /dev/dri/renderD128; the scheduler runs as `bun`, outside it otherwise.
+      # Gives access to the graphics card. Find the ID with `getent group render`.
       - "${RENDER_GROUP_ID:?set RENDER_GROUP_ID to the host's render group ID}"
-    # Leaves the API and websites processors to answer with while the scheduler is busy.
+    # Leaves processor time for the API and web.
     cpus: 2
-    # The scheduler idles at about 700 MB and whisper.cpp adds about 1 GB.
-    # Past this, Linux swaps out or kills the scheduler's own work, such as a
-    # whisper.cpp run, rather than the database or the API.
+    # Idles at about 700 MB; whisper.cpp adds about 1 GB.
     mem_limit: 2.5g
     networks:
       - dokploy-network

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { HeavyWork, mustWait } from "./heavy-work";
+import { HeavyWork, waitsForPower } from "./heavy-work";
 import { Memory } from "./memory";
 import { PowerSupplies } from "./power-supplies";
 import { WatchedSupplies } from "./power-supplies.fixture";
@@ -84,9 +84,9 @@ afterEach(async () => {
 	await supplies.close();
 });
 
-describe("mustWait", () => {
+describe("waitsForPower", () => {
 	test("never waits without a battery", () => {
-		expect(mustWait(null, true)).toBe(false);
+		expect(waitsForPower(null, true)).toBe(false);
 	});
 
 	test("waits without a charger, whatever the charge", () => {
@@ -96,7 +96,7 @@ describe("mustWait", () => {
 			rechargeBelow: 75,
 		};
 
-		expect(mustWait(reading, false)).toBe(true);
+		expect(waitsForPower(reading, false)).toBe(true);
 	});
 
 	// Running, it stops ten points below the recharge point; waiting, it goes on back there.
@@ -112,7 +112,7 @@ describe("mustWait", () => {
 			rechargeBelow: 75,
 		};
 
-		expect(mustWait(reading, waiting)).toBe(expected);
+		expect(waitsForPower(reading, waiting)).toBe(expected);
 	});
 });
 

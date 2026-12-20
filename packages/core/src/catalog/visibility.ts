@@ -12,7 +12,6 @@ export const excludedFormats = ["TV_SHORT"] as const;
 export const isVisibleFormat = (format: string | null | undefined) =>
 	!excludedFormats.some((excluded) => excluded === format);
 
-/** Applies the catalog policy before ranking, pagination, or notification counts. */
 export const formatAllowed = (format: SQLWrapper) =>
 	sql`(${format} is null or ${format} not in (${sql.join(
 		excludedFormats.map((excluded) => sql`${excluded}`),

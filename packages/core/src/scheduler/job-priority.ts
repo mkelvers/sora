@@ -4,7 +4,6 @@ import type { Task } from "graphile-worker";
 
 import { aniListPriority, viewerWaitingPriority } from "../anilist/client";
 
-/** The graphile-worker priority a job is queued at, in SQL. */
 export class JobPriority {
 	readonly #priority: SQL;
 
@@ -12,8 +11,8 @@ export class JobPriority {
 		this.#priority = priority;
 	}
 
-	/** The higher of `priority` and that of a job already waiting under `jobKey`, since replacing a job resets its priority. */
 	static kept(jobKey: string | SQL, priority: number): JobPriority {
+		// Replacing a job resets its priority.
 		return new JobPriority(sql`least(
     ${priority}::int,
     coalesce(
@@ -23,7 +22,6 @@ export class JobPriority {
   )`);
 	}
 
-	/** Runs each task with its AniList requests queued at its job's priority; see {@link aniListPriority}. */
 	static applyTo(tasks: Record<string, Task>): Record<string, Task> {
 		return Object.fromEntries(
 			Object.entries(tasks).map(([name, task]): [string, Task] => [
@@ -38,13 +36,8 @@ export class JobPriority {
 		return this.#priority;
 	}
 
-	/**
-	 * The task a job runs as at this priority: `waitedOn` when a viewer is
-	 * waiting on it, so a job raised to `waiting` moves to the workers kept
-	 * free for such jobs, and one already there stays when it is queued again
-	 * at a lower priority, since it keeps its priority too.
-	 */
 	task(task: string, waitedOn: string): SQL {
+		// A job raised for a viewer moves to the workers kept free for them.
 		return sql`case when ${this.#priority} <= ${viewerWaitingPriority}::int then ${waitedOn} else ${task} end`;
 	}
 }

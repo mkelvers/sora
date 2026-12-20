@@ -11,10 +11,6 @@ import { refinementKey } from "./store";
 import type { Cue } from "./vtt";
 import { whisper } from "./whisper";
 
-/**
- * The episode's sub and dub could not both be streamed, or the sub's English
- * subtitles could not be read, so its dub was not listened to.
- */
 export class SubtitleRefinementError extends Error {
 	constructor(message: string, options?: ErrorOptions) {
 		super(message, options);
@@ -22,19 +18,10 @@ export class SubtitleRefinementError extends Error {
 	}
 }
 
-/**
- * The cues of a dialogue track that can be said, in the order they show:
- * those with at least three letters outside their markup. A track converted from styled
- * subtitles can carry an animated sign as thousands of one-letter cues, and
- * its drawings as cues of drawing commands; Solo Leveling's first episode
- * has 3,688 cues, of which 340 are lines. Left among the lines, they keep
- * lines apart that are said one after the other, and nothing matches.
- * Lines this leaves out, such as "Oh!", still move with the rest of the
- * track; see `Refinement.shifts`.
- */
 export const spokenCues = (cues: Cue[]) => {
 	const fewestLetters = 3;
 
+	// Animated signs can be thousands of one-letter cues, which keep real lines apart.
 	return cues
 		.filter(
 			(cue) =>
@@ -53,28 +40,6 @@ export interface ListeningDependencies {
 	whisper: Pick<typeof whisper, "transcribe">;
 }
 
-/**
- * Finds when each line of the sub's English subtitles is said in an
- * episode's dub, by hearing the dub's audio with whisper.cpp; see
- * {@link retimeCues}. Nothing of the audio is kept.
- *
- * A dub that needs hearing first waits for the battery and memory; see
- * {@link heavyWork}. `keepGoing` is asked after that wait, and now and then
- * while the audio downloads, whether to go on; see {@link readAudio}. `signal` gives up on hearing it.
- *
- * @returns `null` if the dub supplies English dialogue. Otherwise, what identifies the pair of encodes (see {@link refinementKey}),
- *   where their lines go, `null` when the dub's speech does not match the
- *   sub's script or the sub has too few lines to tell, how many bytes of
- *   audio were downloaded, and how many seconds of sound the dub lacks.
- * @throws {SubtitleRefinementError} when the episode cannot be streamed in
- *   both versions right now, or the sub's English subtitles cannot be read.
- * @throws {StreamUpstreamError} when a playlist cannot be read to align the
- *   two encodes' pictures.
- * @throws {YieldedError} when `keepGoing` says to stop.
- * @throws {TranscriptionError} when whisper.cpp cannot hear the audio.
- * @throws {Error} when the dub's audio cannot be read, or the signal's
- *   reason once `signal` is aborted.
- */
 export const hearDub = async (
 	request: {
 		seriesId: string;
@@ -128,7 +93,6 @@ export const hearDub = async (
 
 	const key = refinementKey(subVideo.url, dubVideo.url);
 
-	/** The sub's videos with only the English tracks a person wrote. */
 	const written = sub.map((video) => ({
 		...video,
 		subtitles: video.subtitles.filter(

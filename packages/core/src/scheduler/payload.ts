@@ -4,16 +4,10 @@ import type { z } from "zod";
 
 import { Causes } from "./causes";
 
-/**
- * A job's payload does not match what its task expects. It fails the same
- * way on every attempt, so {@link failInvalid} fails the job for
- * good rather than letting graphile-worker retry it.
- */
 export class InvalidPayloadError extends Error {
 	override name = "InvalidPayloadError";
 }
 
-/** Reads a job's payload with `schema`, throwing {@link InvalidPayloadError} when it does not match. */
 export const parseInput = <TSchema extends z.ZodType>(
 	schema: TSchema,
 	payload: Parameters<Task>[0],
@@ -33,23 +27,7 @@ export const parseInput = <TSchema extends z.ZodType>(
 	return result.data;
 };
 
-/**
- * Has each task fail its job for good when it throws
- * {@link InvalidPayloadError}, on the first attempt, so a payload that can
- * never be read is not retried 25 times. The job stays in the queue as
- * failed, with the error as its `last_error`, until `pruneDead`
- * logs and drops it. Every other error rethrows with its causes in its
- * message (see {@link Causes.described}), so graphile-worker retries it with
- * backoff as before.
- *
- * graphile-worker 0.18 has no way to fail a running job for good:
- * `permanently_fail_jobs` skips locked jobs, and every thrown error is
- * retried until `attempts` reaches `max_attempts`. So the job's
- * `max_attempts` is lowered to the attempts it has made before rethrowing,
- * and graphile-worker's own failure handling then records the error and
- * unlocks it, never to be picked up again.
- */
-export const failInvalid = (tasks: Record<string, Task>): TaskList =>
+export const failWithoutRetry = (tasks: Record<string, Task>): TaskList =>
 	Object.fromEntries(
 		Object.entries(tasks).map(([name, task]): [string, Task] => [
 			name,
@@ -68,6 +46,8 @@ export const failInvalid = (tasks: Record<string, Task>): TaskList =>
 					helpers.logger.warn(
 						`Job ${helpers.job.id} (${name}) has a payload it can never run with, so it is not retried: ${JSON.stringify(payload)}`,
 					);
+					// graphile-worker can't fail a running job for good, so its attempts are
+					// used up instead.
 					await helpers.query(
 						`update graphile_worker._private_jobs
               set max_attempts = attempts

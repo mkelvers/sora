@@ -26,7 +26,6 @@ export const ProviderUnitsSchema = z.array(
 	}),
 );
 
-/** One provider's stored episode list of one anime. */
 export class Listing {
 	readonly #anilistId: number;
 	readonly #provider: string;
@@ -36,7 +35,6 @@ export class Listing {
 		this.#provider = provider;
 	}
 
-	/** The stored list; `null` when none is stored or it is outdated. */
 	async stored() {
 		const [stored] = await db
 			.select({
@@ -64,15 +62,6 @@ export class Listing {
 		return null;
 	}
 
-	/**
-	 * Records the dubs in AniKoto's episode list of an anime that are not
-	 * recorded yet, before the list replaces `previous`, the stored one.
-	 *
-	 * A dub that appeared on an episode the stored list already had came out
-	 * now. One nobody saw come out has no time: the list is the first stored
-	 * for the anime, or the dub arrived together with its episode, which the
-	 * episode coming out already tells.
-	 */
 	async recordDubs(
 		units: readonly ProviderEpisode[],
 		previous: readonly ProviderEpisode[] | null,
@@ -105,6 +94,8 @@ export class Listing {
 					fresh.map((unit) => {
 						let releasedAt: Date | null = null;
 
+						// Only a dub added to an episode already listed has a time: nobody saw
+						// the others come out.
 						if (carried.has(unit.number)) {
 							releasedAt = now;
 						}

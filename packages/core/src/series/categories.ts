@@ -20,12 +20,6 @@ const browsable = and(
 	aniKotoCarries,
 );
 
-/**
- * Every tag a client can browse by, such as Isekai or Seinen, grouped as
- * {@link Tag} describes. Tags AniList keeps for adult media, technical tags
- * such as CGI, and tags no title Sora can play carries strongly are left
- * out. Ordered by group, then section, then name.
- */
 export const listTags = async (): Promise<Tag[]> => {
 	const [{ MediaTagCollection }, carried] = await Promise.all([
 		anilist(TagsDocument, {}, zTagsQuery, {
@@ -77,10 +71,6 @@ export const listTags = async (): Promise<Tag[]> => {
 		);
 };
 
-/**
- * The main studios of titles Sora can play, those with the most titles
- * first, by name; narrowed to names containing `query` when given.
- */
 export const listStudios = async (query?: string): Promise<string[]> => {
 	/** Studios {@link listStudios} lists at most. */
 	const studioLimit = 30;

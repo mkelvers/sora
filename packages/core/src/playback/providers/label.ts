@@ -1,7 +1,3 @@
-/**
- * The label a provider gives a subtitle track, such as `Portuguese (- Português (Brasil))`
- * or `Spanish (Spanish - [ToonsHub] (Latin America))`.
- */
 export class Label {
 	/** Language subtags by their English name, such as `swedish` → `sv`, lowercased without accents. */
 	static readonly #languages = Label.#names("language", [
@@ -57,13 +53,9 @@ export class Label {
 	);
 
 	/**
-	 * The two regions a language's tracks come in. A list that gives one of
-	 * them by name and leaves its other track of that language plain means the
-	 * other region with it: Crunchyroll pairs `Spanish` with
-	 * `Spanish (Latin America)` for Spain's, Netflix pairs `Spanish` with
-	 * `Spanish (European)` for Latin America's, and both pair `Portuguese` with
-	 * a Brazilian one for Portugal's. French is left out: lists mix French
-	 * from several sources, where a plain one is not the other region's.
+	 * When a list names one region, its plain track means the other: `Spanish` beside `Spanish
+	 * (Latin America)` is Spain's.
+	 * French is left out, because lists mix it from several sources.
 	 */
 	static readonly #variants = new Map(
 		Object.entries({
@@ -95,7 +87,6 @@ export class Label {
 	/** The region codes Intl knows, such as `BR`, which some labels give in brackets. */
 	static readonly #regionCodes = new Set(Label.#places.values());
 
-	/** Lowercased, without accents, with every run of other characters than letters as one space. */
 	static #fold(text: string) {
 		return text
 			.normalize("NFD")
@@ -105,12 +96,6 @@ export class Label {
 			.trim();
 	}
 
-	/**
-	 * Each code's English name, folded, mapped to the code. Retired region codes
-	 * share names with current ones: those Intl replaces, such as `DD` with
-	 * `DE`, are left out, and of the others, such as `SU` and `RU`, the first in
-	 * alphabetical order is kept, which in every such pair is the current one.
-	 */
 	static #names(type: "language" | "region", codes: string[]) {
 		const names = new Intl.DisplayNames(["en"], {
 			fallback: "none",
@@ -122,6 +107,7 @@ export class Label {
 		for (const code of codes.toSorted()) {
 			const name = names.of(code);
 
+			// Retired codes share names with current ones, such as `DD` with `DE`.
 			const retired =
 				type === "region" && Intl.getCanonicalLocales(`und-${code}`)[0] !== `und-${code}`;
 
@@ -139,19 +125,6 @@ export class Label {
 		return codesByName;
 	}
 
-	/**
-	 * The track's BCP 47 tag, such as `pt-BR`, or `und` when its language is
-	 * not named.
-	 *
-	 * The label starts with the language's English name, or, where a provider
-	 * cut its start off, names it among its notes, as in
-	 * `CR ASS) Filipino – Filipino (PH) fil`. What follows the name, in whatever
-	 * form, can name a region or script: `(- Português (Brasil))`,
-	 * `(Spanish - [ToonsHub] (Latin America))`, `(- Español (LA))`,
-	 * `(- Simplified)`, `– 简体中文`, or, after a native name, the code of a
-	 * country the language is spoken in, as in `– Português (BR)`. The first one named is added as its subtag. Other
-	 * notes, such as `(Forced)`, `[CR]` or a number, are not part of the tag.
-	 */
 	get language() {
 		const text = this.#text.trim();
 
@@ -209,13 +182,6 @@ export class Label {
 		return language;
 	}
 
-	/**
-	 * Each label's {@link Label.language}, read with the others a provider
-	 * lists for the same video. A track left plain next to one of its
-	 * language's two regions is the other region's; see {@link Label.#variants}.
-	 * Only one plain track is read so: two plain ones, such as from different
-	 * sources, may be either.
-	 */
 	static languages(labels: readonly string[]) {
 		const tags = labels.map((label) => new Label(label).language);
 
@@ -225,7 +191,8 @@ export class Label {
 			const [region] = [...named].map((tag) => tag.slice(language.length + 1));
 			const other = regions.find((candidate) => candidate !== region);
 
-			/** One plain track beside tracks that all name the same one of the two regions. */
+			// Two plain tracks can come from different sources, so neither is taken for the
+			// other region.
 			const paired =
 				plain.length === 1 && named.size === 1 && region !== undefined && regions.includes(region);
 

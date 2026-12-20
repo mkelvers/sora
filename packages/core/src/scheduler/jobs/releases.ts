@@ -15,20 +15,6 @@ import { aniKoto, http } from "../../playback/providers/registry";
 import { parseInput } from "../payload";
 import { schedulePoll, scheduleRefresh } from "../queue";
 
-/**
- * Fetches again the AniKoto episode lists of stored entries whose AniKoto
- * series changed since their list was last fetched, or, for an entry
- * AniKoto did not carry, since it was last looked for.
- *
- * AniKoto's changes (see {@link aniKotoCatalog.recentChanges}) cost one
- * request, or a few after a burst, however many series changed. A new
- * episode changes its series, and so does a new dub, though not its
- * episode: Daemons of the Shadow Realm, finished a week earlier, changed 20
- * minutes after its episode 23 dub was out.
- *
- * Looks within a minute of one another, such as those for several episodes
- * that aired together, share one.
- */
 class Looks {
 	/** The look on AniKoto in flight or made last, which looks made meanwhile share. */
 	#last: {
@@ -50,18 +36,6 @@ class Looks {
 		return await done;
 	}
 
-	/**
-	 * Fetches AniKoto's episode list of one stored AniList entry again, and
-	 * queues its series to be laid out again when AniKoto gained an episode.
-	 *
-	 * A series lists the episodes AniKoto carries, so the list is what makes a
-	 * new episode show up; laying the series out again brings in what AniList
-	 * and TMDB know of it.
-	 *
-	 * @returns The episodes AniKoto carries, or `null` when AniList no longer
-	 *   has the entry.
-	 * @throws {Error} when AniKoto fails.
-	 */
 	static async refresh(anilistId: number): Promise<ProviderUnit[] | null> {
 		const { data, error } = await attempt(catalog.anime(anilistId), UnknownAnimeError);
 
@@ -207,37 +181,15 @@ const looks = new Looks();
 /** The graphile-worker task that picks up what AniKoto changed. */
 export const watchAnikotoTask = "watch-anikoto-releases";
 
-/**
- * Picks up what AniKoto changed (see {@link Looks.pickUp}) every
- * half hour. Episodes AniList schedules are looked for as they air (see
- * {@link pollAniKoto}), so this catches the rest: dubs, which AniList does
- * not schedule, and episodes of entries it has no schedule for.
- */
 export const watchAnikoto: Task = async (_payload, helpers) => {
+	// Catches dubs, and entries AniList has no schedule for.
 	await looks.pickUp(helpers.logger);
 };
 
-/**
- * Looks on AniKoto for an episode AniList says has aired, or for its dub
- * once AnimeSchedule says it is out, and looks again after the next of
- * its delays until AniKoto carries it. Queued by the
- * airing tracker when an episode airs, and by `syncSchedule` for
- * a dub.
- *
- * A look reads what AniKoto changed (see {@link Looks.pickUp}),
- * shared with every other look at the time, and costs no AniList request.
- * An entry AniKoto does not carry yet is searched for on AniKoto instead,
- * since a series AniKoto just added may not be matched to it. A look
- * AniKoto fails counts as not finding the episode.
- */
 export const pollAniKoto: Task = async (rawPayload, helpers) => {
 	/**
-	 * How long to wait before each further look on AniKoto for an aired
-	 * episode; the first is five minutes after it airs. Subs of a season
-	 * reached AniKoto 3 to 70 minutes after AniList's broadcast time, mostly
-	 * about an hour, and long-running shows' hours later, so looks are close
-	 * for the first hour and a half, then spread out over the rest of a day.
-	 * The airing tracker and the half-hourly look catch any later.
+	 * Subs reached AniKoto 3 to 70 minutes after broadcast, and hours later for long-running
+	 * shows.
 	 */
 	const delaysMs = [10, 15, 15, 15, 10, 10, 10, 30, 30, 30, 60, 120, 360, 720].map(
 		(minutes) => minutes * minute,

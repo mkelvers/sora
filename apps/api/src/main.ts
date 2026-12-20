@@ -1,19 +1,3 @@
-/**
- * The HTTP API that `@sora/sdk` and generated clients talk to, served on
- * `PORT` (default 3000).
- *
- * Every route is versioned under `/v1`, whose OpenAPI document is served at
- * `/v1/openapi.json` for signed-in accounts; `/health` is for load balancers
- * and tells signed-in accounts how each stream provider has been doing and
- * which scheduler tasks have failing jobs. The container uses `/live` to check
- * HTTP. Errors are RFC 9457 problems.
- *
- * It listens on `HOST` (default `127.0.0.1`, so only this machine reaches
- * it); set `HOST=0.0.0.0` to serve other machines, such as in a container.
- *
- * Run the core's migrations first (`bun run db:migrate` in `packages/core`).
- * Several instances may run at once. It stops cleanly on SIGINT and SIGTERM.
- */
 import { auth } from "@sora/core/auth";
 import { db } from "@sora/core/database";
 import { Hono } from "hono";
@@ -54,10 +38,9 @@ const server = Bun.serve({
 		)
 		.onError(onFailure).fetch,
 	hostname: process.env.HOST ?? "127.0.0.1",
-	// Resolving playback and laying out a new title can take several seconds
-	// before the first byte, well past Bun's default of 10.
+	// Resolving playback can take seconds before the first byte, past Bun's default of 10.
 	idleTimeout: 120,
-	// Every request body here is a small JSON document; Bun's default allows 128 MiB.
+	// Bun's default allows 128 MiB.
 	maxRequestBodySize: 1024 * 1024,
 	port: Number(process.env.PORT ?? 3000),
 });

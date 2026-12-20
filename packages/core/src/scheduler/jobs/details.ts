@@ -6,10 +6,6 @@ import { facts } from "../../series/facts";
 /** The graphile-worker task that fetches stored anime again that lack fields; see `catalog.refreshStale`. */
 export const refreshStaleTask = "refresh-stale-anime";
 
-/**
- * Fetches again stored anime whose copy lacks fields the details fragment
- * asks for now. Once every copy has them, a run only reads the database.
- */
 export const refreshStale: Task = async (_payload, helpers) => {
 	const { refreshed, skipped } = await catalog.refreshStale();
 
@@ -21,7 +17,6 @@ export const refreshStale: Task = async (_payload, helpers) => {
 /** The graphile-worker task that keeps titles' ratings and awards; see `facts.store`. */
 export const storeFactsTask = "store-title-facts";
 
-/** Fetches TMDB's certification and IMDb's awards for titles that have none, or old ones. */
 export const storeFacts: Task = async (_payload, helpers) => {
 	const { stored, awarded } = await facts.store();
 

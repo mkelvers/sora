@@ -6,7 +6,6 @@ import { onInvalidRequest } from "../../errors";
 import type { V1Env } from "../../errors";
 import { contract } from "./contract";
 
-/** The handlers for {@link contract}. */
 export const handlers = new OpenAPIHono<V1Env>({
 	defaultHook: onInvalidRequest,
 })

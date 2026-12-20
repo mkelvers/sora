@@ -13,7 +13,6 @@ import type { TmdbMapping } from "./mapping";
 import { Placer } from "./placer";
 import type { Predecessor } from "./placer";
 
-/** Resolves where an AniList entry lives on TMDB. */
 export class Mapper {
 	/** The resolutions running, by AniList ID, which concurrent calls for an entry share. */
 	static readonly #inFlight = new InFlight<number, TmdbMapping>();
@@ -24,20 +23,6 @@ export class Mapper {
 		this.#entry = entry;
 	}
 
-	/**
-	 * Resolves where the entry lives on TMDB, using the stored mapping while
-	 * it is still valid.
-	 *
-	 * The entry's prequel and parent are resolved first, because a sequel is
-	 * usually a later season of the show its prequel maps to, and an OVA is
-	 * usually a special of its parent's show. Candidate shows and movies come
-	 * from those mappings, from the entry's TMDB hint (see `hints.ts`), and from
-	 * TMDB title searches; `placeInShow` and `placeAsMovie` decide between
-	 * them, so a wrong hint is no more trusted than a search result.
-	 * Concurrent calls for the same entry share one resolution.
-	 *
-	 * @throws {UpstreamUnavailableError} when AniList or TMDB fail.
-	 */
 	async resolve(): Promise<TmdbMapping> {
 		const stored = await this.#fresh();
 
@@ -48,7 +33,6 @@ export class Mapper {
 		return Mapper.#inFlight.run(this.#entry.id, () => this.#match(new Set([this.#entry.id])));
 	}
 
-	/** The stored mapping, while it is still valid and the current matching made it. */
 	async #fresh() {
 		/**
 		 * Airing entries gain episodes, and unmatched entries may appear on TMDB
@@ -138,15 +122,6 @@ export class Mapper {
 		return row;
 	}
 
-	/**
-	 * Resolves the entry's prequels and parents. Entries already being resolved
-	 * further up the chain are skipped, which breaks relation cycles.
-	 *
-	 * Unlike {@link Mapper.resolve}, this never waits on a resolution already in
-	 * flight. Two concurrent resolutions whose relations form a cycle (an OVA's
-	 * parent listing the OVA as its prequel) would otherwise wait on each other
-	 * forever; `resolving` stops the recursion instead.
-	 */
 	async #predecessors(resolving: ReadonlySet<number>): Promise<Predecessor[]> {
 		const edges = (this.#entry.relations?.edges ?? []).flatMap((edge) => {
 			const relation = edge?.relationType;
@@ -181,6 +156,8 @@ export class Mapper {
 				return [];
 			}
 
+			// Never waits on one in flight: two whose relations form a cycle would wait
+			// forever.
 			const mapper = new Mapper(predecessor);
 
 			return [

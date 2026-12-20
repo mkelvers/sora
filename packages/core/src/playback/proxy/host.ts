@@ -6,7 +6,6 @@ import { attempt, defined } from "@sora/shared";
 
 import { StreamTokenError } from "../../errors";
 
-/** A hostname or IP address the proxy may be asked to connect to. */
 export class Host {
 	readonly #name: string;
 
@@ -14,7 +13,6 @@ export class Host {
 		this.#name = name;
 	}
 
-	/** Whether it is an IP address that is loopback, private, link-local, reserved, or multicast. */
 	get private() {
 		const version = isIP(this.#name);
 
@@ -27,7 +25,6 @@ export class Host {
 		return version === 6 && /^(?:::1?$|f[cd]|fe[89ab]|ff|::ffff:)/iu.test(this.#name);
 	}
 
-	/** Whether it names this machine or an internal network, by name or as a private IP literal. */
 	get internal() {
 		const local =
 			this.#name === "localhost" ||
@@ -37,12 +34,6 @@ export class Host {
 		return local || this.private;
 	}
 
-	/**
-	 * Resolves the hostname for a connection, refusing when any of its addresses
-	 * is not public. The connection uses these very addresses, so a server that
-	 * answers a name with a public address first and a private one next (DNS
-	 * rebinding) cannot steer it.
-	 */
 	async lookup(
 		options: { all?: boolean },
 		respond: Parameters<NonNullable<http.RequestOptions["lookup"]>>[2],
@@ -60,6 +51,7 @@ export class Host {
 			return;
 		}
 
+		// The connection uses these very addresses, so DNS rebinding can't steer it.
 		if (addresses.some(({ address }) => new Host(address).private)) {
 			respond(new StreamTokenError("Stream target is not a public host"), []);
 

@@ -14,12 +14,6 @@ export interface ThemeSong {
 	audioUrl: string;
 }
 
-/**
- * Every opening and ending AnimeThemes has for an AniList anime, one per
- * version of a song. Empty when AnimeThemes does not have the anime.
- *
- * @throws {Error} when AnimeThemes cannot be reached or answers unexpectedly.
- */
 export const fetchSongs = async (anilistId: number): Promise<ThemeSong[]> => {
 	const requestTimeoutMs = 20 * second;
 
@@ -133,11 +127,6 @@ export const fetchSongs = async (anilistId: number): Promise<ThemeSong[]> => {
 	return songs;
 };
 
-/**
- * Whether `episode` is among `episodes` as AnimeThemes writes them: ranges
- * like `1-12`, open ranges like `1206-`, and single numbers, separated by
- * commas. A song without episodes plays in all of them.
- */
 export const playsIn = (episodes: string | null, episode: number) => {
 	if (!episodes?.trim()) {
 		return true;
@@ -154,12 +143,6 @@ export const playsIn = (episodes: string | null, episode: number) => {
 	});
 };
 
-/**
- * The songs to look for in an episode: the ones AnimeThemes lists for it, and
- * of a kind none is listed for, every song of that kind, since AnimeThemes'
- * episode lists are often unfinished. A long-running anime with many songs
- * and none listed for the episode gets none of that kind, rather than dozens.
- */
 export const songsForEpisode = (songs: ThemeSong[], episode: number) => {
 	/** The most songs of a kind tried when none is listed for the episode. */
 	const unlistedLimit = 8;
@@ -172,6 +155,8 @@ export const songsForEpisode = (songs: ThemeSong[], episode: number) => {
 			return listed;
 		}
 
+		// AnimeThemes' episode lists are often unfinished, so every song is tried when there
+		// are few.
 		if (ofKind.length <= unlistedLimit) {
 			return ofKind;
 		}
@@ -180,13 +165,6 @@ export const songsForEpisode = (songs: ThemeSong[], episode: number) => {
 	});
 };
 
-/**
- * The songs to look for in an anime's episode. A provider can file a sequel's
- * episodes under the anime, numbered on from its last, so an episode past
- * the anime's count is looked up in its sequel.
- *
- * @throws {Error} when AnimeThemes cannot be reached.
- */
 export const songsFor = async (anime: Anime, episode: number) => {
 	const sequels = anime.relations.filter((relation) => relation.type === "SEQUEL");
 
@@ -197,6 +175,7 @@ export const songsFor = async (anime: Anime, episode: number) => {
 	// An unknown episode count never ends the season early.
 	const lastEpisode = anime.episodes || Number.POSITIVE_INFINITY;
 
+	// A provider can number a sequel's episodes on from this anime's last.
 	if (sequel && episode > lastEpisode) {
 		return songsForEpisode(await fetchSongs(sequel.anime.id), episode - lastEpisode);
 	}

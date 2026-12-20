@@ -5,27 +5,6 @@ interface Stoppable {
 	stop: () => Promise<void>;
 }
 
-/**
- * Starts a worker whose work runs only on a graphics card, once `test` says
- * this machine can do it, while the scheduler's other workers run.
- *
- * A failed test, or a worker that could not start, is tried again after
- * `retryMs`, twice as long after each failure in a row up to an hour. A card
- * whose driver was not ready when the machine started, such as whisper.cpp
- * falling back to the processors before amdgpu loads, is used once it works.
- * Nothing turns the worker off for good: a machine without a usable graphics
- * card keeps testing hourly, loading its model for a few seconds each time,
- * unless its binary is
- * left unset (an empty `WHISPER_BINARY` or `REALESRGAN_BINARY`), which is
- * how such a machine turns the work off.
- *
- * Gives up, testing or waiting, once `signal` is aborted, and stops a worker
- * that started as it was. `pause` is how it waits between tries; tests
- * pass their own.
- *
- * @returns The worker, or `null` when `binary` is not set or `signal` was
- *   aborted first. It never rejects.
- */
 export const startTested = async <Worker extends Stoppable>(options: {
 	name: string;
 	binary: string | null;
@@ -79,6 +58,7 @@ export const startTested = async <Worker extends Stoppable>(options: {
 		);
 	}
 
+	// The graphics driver may not be ready at boot.
 	const waited = await attempt(pause(retryMs, signal));
 
 	if (signal.aborted) {

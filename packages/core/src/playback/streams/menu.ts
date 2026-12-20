@@ -2,7 +2,6 @@ import type { PlaybackSubtitle } from "../../models/playback";
 import { isServedSubtitle } from "../providers/registry";
 import type { SubtitleKind } from "./subtitle-kind";
 
-/** A version's subtitle tracks, as a player lists them. */
 export class Menu {
 	readonly #subtitles: PlaybackSubtitle[];
 
@@ -10,10 +9,6 @@ export class Menu {
 		this.#subtitles = subtitles;
 	}
 
-	/**
-	 * Adds a track's kind or alternate designation to its label, inside any
-	 * parentheses it already has: `English (CC)`, `Portuguese (Brazil, CC)`.
-	 */
 	static qualify(label: string, qualifier: string) {
 		if (label.endsWith(")")) {
 			return `${label.slice(0, -1)}, ${qualifier})`;
@@ -22,13 +17,6 @@ export class Menu {
 		return `${label} (${qualifier})`;
 	}
 
-	/**
-	 * The tracks sorted for the menu of a version with `audio`, English first,
-	 * then by how close each is to what is said, then by label, with the
-	 * first, when English, marked as the one a player shows from the start.
-	 * Tracks that share a label are told apart as `English (Alternate)`,
-	 * `English (Alternate 2)` and so on.
-	 */
 	ordered(audio: "sub" | "dub") {
 		/**
 		 * Each kind's place in a subtitle menu, by how much of what is said it

@@ -28,7 +28,7 @@ import {
 } from "../proxy/proxy";
 import type { Playlist, PlaylistReader } from "../proxy/proxy";
 import type { StreamTargetKind } from "../proxy/token";
-import { mirrorsFor } from "../proxy/upstream";
+import { playlistHostMirrors } from "../proxy/upstream";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { loadDetections, isDue, videoKey } from "../skips/store";
 import type { SkipDetection, StoredSkipDetection } from "../skips/store";
@@ -164,19 +164,6 @@ const alwaysTried: readonly EpisodeVersion[] = [
 	},
 ];
 
-/**
- * How the sub's timeline maps onto the dub's, found by aligning the two
- * encodes' segment boundaries (see {@link align}). `null` when either
- * is not HLS or the encodes do not align.
- *
- * Encodes of the same length that do not align are taken to line up as they
- * are. A dub cut into segments of one fixed length, as That Time I Got
- * Reincarnated as a Slime season 4's is, has no boundaries at scene cuts to
- * align by, and every one of 28 pairs of the same length that did align
- * lined up as they were.
- *
- * @throws {StreamUpstreamError} when a playlist cannot be read.
- */
 export const timelineShifts = async (
 	sub: ProviderVideo[],
 	dub: ProviderVideo[],
@@ -203,6 +190,7 @@ export const timelineShifts = async (
 		return shifts;
 	}
 
+	// Fixed-length segments leave no scene cuts to align by.
 	const lineUp =
 		subTimeline.duration !== null &&
 		dubTimeline.duration !== null &&
@@ -221,18 +209,12 @@ export const timelineShifts = async (
 	];
 };
 
-/**
- * A provider's segments that fit the video they came with. A segment that
- * starts after the video ends was timed to another cut of the episode, such
- * as one that still has the opening and ending a shorter cut leaves out, and
- * so was every other segment the provider gave that video: none is kept.
- * With the length unknown, they are kept as they are.
- */
 export const fitToVideo = (segments: SkipSegment[], duration: number | null) => {
 	if (duration === null) {
 		return segments;
 	}
 
+	// One segment past the end means they were all timed to another cut of the episode.
 	if (segments.some((segment) => segment.start >= duration - 1)) {
 		return [];
 	}
@@ -243,18 +225,7 @@ export const fitToVideo = (segments: SkipSegment[], duration: number | null) => 
 	}));
 };
 
-/**
- * A version's segments with what looking for its theme songs in its own
- * audio settled (see `findSongs`): a song found replaces the
- * provider's segment of its kind, an opening song that plays only late in the
- * video leaves no opening, and a kind nothing was settled for keeps the
- * provider's segment.
- *
- * An ending song that plays elsewhere than the provider's ending does not
- * replace it: a finale plays its ending songs over the story too, away from
- * the credits. An opening song does, since providers mark story as the opening.
- */
-export const withDetection = (
+export const withDetectedSongs = (
 	segments: SkipSegment[],
 	detection: SkipDetection | undefined,
 ): SkipSegment[] => {
@@ -269,6 +240,7 @@ export const withDetection = (
 				return [];
 			}
 
+			// Finales play ending songs over the story too, away from the credits.
 			const elsewhere =
 				kind === "ending" &&
 				found &&
@@ -305,24 +277,18 @@ interface ServedTrack extends TrackEntry {
 	refinement?: string;
 }
 
-/**
- * Resolving an episode's versions for one account: the token URLs it signs,
- * how long each version may take, and what it reads and asks.
- */
 class Resolution {
 	readonly #tokenUrl: StreamUrl;
 	readonly #accountId: string;
 	readonly #deadlineMs: number;
 	readonly #dependencies: PlaybackDependencies;
 
-	/** Captions and transcripts carry speech too. A signs-only dub still needs dialogue. */
 	static hasDubDialogue(version: PlaybackMedia | null | undefined) {
 		return (
 			version?.subtitles.some((track) => isServedSubtitle(track) && track.kind !== "signs") ?? false
 		);
 	}
 
-	/** Every subtitle track of some videos, each with its video. */
 	static #entries(videos: ProviderVideo[]): TrackEntry[] {
 		return videos.flatMap((video) =>
 			video.subtitles.map((track) => ({
@@ -332,17 +298,12 @@ class Resolution {
 		);
 	}
 
-	/**
-	 * The dub's skip segments. A provider that gives the dub exactly the sub's
-	 * spans has not timed them to the dub, so they sit as far off as the dub's
-	 * encode is from the sub's, which can be a whole second: those move by
-	 * `shifts`. Spans that differ from the sub's were timed to the dub and stay.
-	 */
 	static #dubSkips(
 		subSegments: SkipSegment[],
 		dubSegments: SkipSegment[],
 		shifts: TimelineShift[],
 	) {
+		// Spans identical to the sub's were never timed to the dub.
 		const shared =
 			subSegments.length === dubSegments.length &&
 			subSegments.every((segment, index) => {
@@ -378,7 +339,6 @@ class Resolution {
 		this.#dependencies = dependencies;
 	}
 
-	/** Resolves every version of an episode at once; see {@link streams.resolve}. */
 	async versions({ seriesId, episode }: z.output<typeof PlaybackRequestSchema>) {
 		const dependencies = this.#dependencies;
 		const located = await dependencies.locateEpisode(seriesId, episode);
@@ -413,8 +373,7 @@ class Resolution {
 		);
 	}
 
-	/** Only missing languages borrow dialogue. The provider owns the timing of its own tracks. */
-	async fitDub(results: VersionResult[], request: PlaybackRequest) {
+	async shareSubtitles(results: VersionResult[], request: PlaybackRequest) {
 		const sub = results.find(
 			(result) => result.version?.audio === "sub" && !result.version.hardsub,
 		);
@@ -432,6 +391,7 @@ class Resolution {
 		let shifts: TimelineShift[] | undefined;
 		let refinement: string | undefined;
 
+		// A dub with its own dialogue keeps its provider's timing.
 		if (!Resolution.hasDubDialogue(dub.version)) {
 			const stored = await this.#storedRefinement(sub.videos, dub.videos, request);
 			shifts = stored?.shifts;
@@ -463,13 +423,6 @@ class Resolution {
 		sub.version.subtitles = new Menu([...sub.version.subtitles, ...onSub]).ordered("sub");
 	}
 
-	/**
-	 * Brings each version's skip segments to its own video: the provider's that
-	 * do not fit it are dropped (see {@link fitToVideo}), and what looking for the
-	 * theme songs in its audio settled takes their place (see
-	 * {@link withDetection}). Videos not looked at yet are queued for it, and so
-	 * is the next episode, so its segments are settled before it is played.
-	 */
 	async settleSkips(results: VersionResult[], request: z.output<typeof PlaybackRequestSchema>) {
 		/**
 		 * How long checking skip segments against a video's length may hold playback;
@@ -509,7 +462,7 @@ class Resolution {
 					]),
 				);
 
-				version.skip_segments = withDetection(
+				version.skip_segments = withDetectedSongs(
 					fitToVideo(version.skip_segments, timeline.data?.duration ?? null),
 					detections.get(key)?.detection,
 				);
@@ -530,12 +483,6 @@ class Resolution {
 		);
 	}
 
-	/**
-	 * `resolving`, or an empty result once the deadline passes. What is still
-	 * running then is left to finish unused. A version given up on counts as
-	 * listed, so the failure is "unavailable, try again" rather than "no such
-	 * episode".
-	 */
 	async #beforeDeadline(resolving: Promise<VersionResult>, { language, locale }: EpisodeVersion) {
 		const deadlineMs = this.#deadlineMs;
 		const stop = new AbortController();
@@ -552,6 +499,8 @@ class Resolution {
 				}),
 			);
 
+			// Counts as listed, so the failure reads as "try again" rather than "no such
+			// episode".
 			return {
 				attempts: [
 					{
@@ -571,7 +520,6 @@ class Resolution {
 		}
 	}
 
-	/** A file too large to inspect before playback may still be served by the proxy. */
 	async #availableTracks(videos: ProviderVideo[]) {
 		const tracks = await readTracks(videos, this.#dependencies.readSubtitle);
 
@@ -594,7 +542,7 @@ class Resolution {
 				const available = await this.#dependencies.canFetchStream(
 					track.url,
 					video.headers,
-					mirrorsFor(track.url, video.url),
+					playlistHostMirrors(track.url, video.url),
 				);
 
 				if (!available) {
@@ -606,7 +554,6 @@ class Resolution {
 		return tracks;
 	}
 
-	/** A version's sources and subtitles, as `tokenUrl` signs their URLs. */
 	#media(videos: ProviderVideo[], tokenUrl: StreamUrl, tracks: Map<string, ReadTrack>) {
 		const qualityRank: Record<StreamQuality, number> = {
 			"1080p": 1,
@@ -642,12 +589,6 @@ class Resolution {
 		};
 	}
 
-	/**
-	 * Tracks as a version's subtitles, named for a menu, each served once
-	 * however many quality variants carry it.
-	 *
-	 * @param tracks - What reading the tracks found, by the provider's URL.
-	 */
 	#subtitles(served: ServedTrack[], tracks: Map<string, ReadTrack>) {
 		/** How a subtitle menu names each kind after the language; dialogue goes unnamed. */
 		const kindLabels: Partial<Record<SubtitleKind, string>> = {
@@ -704,7 +645,7 @@ class Resolution {
 				language: track.language,
 				url: this.#tokenUrl(track.url, "subtitle", video.headers, {
 					accountId,
-					mirrors: mirrorsFor(track.url, video.url),
+					mirrors: playlistHostMirrors(track.url, video.url),
 					refinement,
 					shifts,
 				}),
@@ -715,12 +656,6 @@ class Resolution {
 		return [...subtitles.values()];
 	}
 
-	/**
-	 * Resolves one version of an AniList episode from the first provider that
-	 * serves its locale and can stream it: those whose episode list has the
-	 * version, in priority order, then those whose list leaves it out, since
-	 * lists can be stale or incomplete.
-	 */
 	async #version(
 		{ language, locale }: EpisodeVersion,
 		anilistEpisode: number,
@@ -808,7 +743,6 @@ class Resolution {
 			};
 		}
 
-		/** Resolves the version from one provider; `null`, with the reason recorded, when it cannot. */
 		const fromProvider = async (provider: StreamProvider, unit: ProviderUnit) => {
 			const resolved = await attempt(provider.resolveStream(unit.id, language));
 
@@ -936,13 +870,6 @@ class Resolution {
 		};
 	}
 
-	/**
-	 * What listening to the dub found for this pair of encodes; see `hearDub`.
-	 * A pair it listened to stays as it found it, even when the speech did not
-	 * match. A pair never listened to whose episode was, as other encodes, is
-	 * handed back to the backlog, which listens to it again; playback queues
-	 * nothing itself. `null` when either is not HLS.
-	 */
 	async #storedRefinement(sub: ProviderVideo[], dub: ProviderVideo[], request: PlaybackRequest) {
 		const subVideo = sub.find((video) => video.format === "hls");
 		const dubVideo = dub.find((video) => video.format === "hls");
@@ -969,7 +896,6 @@ class Resolution {
 		};
 	}
 
-	/** Tracks only the other version has, moved onto this one's timeline. */
 	#borrow(
 		source: VersionResult,
 		target: PlaybackMedia,
@@ -1005,16 +931,6 @@ class Resolution {
 	}
 }
 
-/**
- * Looks at which subtitle languages an episode's streams have, for a series
- * nobody has played yet, and stores them as playing it would; see
- * `seriesSubtitles`. Nothing is played, so no stream is warmed and no dub is
- * listened to. An episode nobody can stream stores none, so the series is
- * not looked at again until it is played.
- *
- * @throws {UnknownSeriesError} when the ID does not identify a series.
- * @throws {UnknownEpisodeError} when the series has no such episode.
- */
 export const probeSubtitleLanguages = async (
 	request: PlaybackRequest,
 	dependencies: PlaybackDependencies = live,
@@ -1028,7 +944,7 @@ export const probeSubtitleLanguages = async (
 	});
 
 	const results = await resolution.versions(parsed);
-	await resolution.fitDub(results, parsed);
+	await resolution.shareSubtitles(results, parsed);
 
 	const languages = subtitleLanguagesOf(
 		results.flatMap(({ version }) => {
@@ -1046,30 +962,6 @@ export const probeSubtitleLanguages = async (
 };
 
 export const streams = {
-	/**
-	 * Resolves playable streams for one episode in every English version
-	 * providers offer it in, such as dub and sub, at once. Each version comes
-	 * from the first English provider that can stream it; a version none can
-	 * stream right now is left out. A sub keeps every subtitle track its
-	 * provider has, and always has English ones: a provider with English tracks
-	 * is preferred, and otherwise the first whose English subtitles are burned in
-	 * is served, marked `hardsub`. Sub and dub also share missing languages, each
-	 * moved onto the other's timeline where that is known; see
-	 * `Resolution.#placeSubtitles`.
-	 *
-	 * Each version carries the opening and ending its provider's player ships
-	 * with the stream, so they need no requests of their own.
-	 *
-	 * Upstream URLs are never exposed; clients receive proxy URLs so upstream
-	 * headers and hosts stay on the server. They expire with their tokens.
-	 *
-	 * @throws {InvalidInputError} when the request fails {@link PlaybackRequestSchema}.
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 * @throws {UnknownEpisodeError} when the series has no such episode,
-	 *   or no provider lists it.
-	 * @throws {PlaybackUnavailableError} when providers list the episode but
-	 *   none can currently stream any version of it.
-	 */
 	async resolve(
 		request: PlaybackRequest,
 		options: PlaybackOptions,
@@ -1137,7 +1029,7 @@ export const streams = {
 			);
 		}
 
-		await resolution.fitDub(results, parsed.data);
+		await resolution.shareSubtitles(results, parsed.data);
 		await resolution.settleSkips(results, parsed.data);
 
 		const media = results.flatMap((result) => {
@@ -1170,11 +1062,6 @@ export const streams = {
 		);
 	},
 
-	/**
-	 * The upstream videos of every version of an episode a provider can stream
-	 * right now, burned-in subs included, for work that reads them rather than
-	 * plays them.
-	 */
 	async videos(request: PlaybackRequest, dependencies: PlaybackDependencies = live) {
 		const parsed = PlaybackRequestSchema.parse(request);
 		const resolution = new Resolution(() => "", "", playbackDeadlineMs, dependencies);
@@ -1195,11 +1082,6 @@ export const streams = {
 	},
 };
 
-/**
- * The upstream videos of an episode's sub and dub, for work that listens to
- * them rather than plays them. `null` for a version no provider can stream,
- * and for a sub whose English subtitles are burned in.
- */
 export const subAndDub = async (
 	request: PlaybackRequest,
 	dependencies: PlaybackDependencies = live,

@@ -1,11 +1,5 @@
 import { attempt } from "@sora/shared";
 
-/**
- * An address as people write it: an IPv6 address shortened, as Better Auth
- * stores it written out in full. `null` for one that says nothing about
- * where a sign-in came from, such as the unspecified address `::` or
- * `unknown`.
- */
 export const presentAddress = (address: string | null): string | null => {
 	const absent = address === null || address === "" || address === "unknown";
 
@@ -29,7 +23,6 @@ export const presentAddress = (address: string | null): string | null => {
 
 export type DeviceKind = "computer" | "phone" | "tablet" | "tv" | "unknown";
 
-/** A device, as the `User-Agent` a session was signed in with names it. */
 export class Device {
 	/** Browsers, most specific first: Edge, Opera and Chrome on iOS all say Chrome or Safari too. */
 	static readonly #browsers: readonly (readonly [RegExp, string])[] = [
@@ -84,11 +77,6 @@ export class Device {
 		this.#text = text;
 	}
 
-	/**
-	 * The device as people name it, such as `Safari on iPad`. A browser or a
-	 * system alone is named alone; one that says neither, such as a server's
-	 * HTTP client, is an `Unknown device`.
-	 */
 	get name(): string {
 		const browser = this.#browser;
 		const system = this.#system;
@@ -108,7 +96,6 @@ export class Device {
 		return "Unknown device";
 	}
 
-	/** The browser and system it names, each with a version when it can be trusted. */
 	get details() {
 		const browser = this.#browser ?? null;
 		const system = this.#system ?? null;
@@ -136,10 +123,6 @@ export class Device {
 		};
 	}
 
-	/**
-	 * What sort of device it is, for the icon beside it. An Android that does
-	 * not say `Mobile` is a tablet.
-	 */
 	get kind(): DeviceKind {
 		const system = this.#system;
 
@@ -160,6 +143,7 @@ export class Device {
 				return "phone";
 			}
 
+			// An Android that doesn't say `Mobile` is a tablet.
 			return "tablet";
 		}
 

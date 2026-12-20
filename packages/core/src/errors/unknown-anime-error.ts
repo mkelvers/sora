@@ -1,6 +1,5 @@
 import { CoreError } from "./core-error";
 
-/** The AniList ID does not identify an anime. */
 export class UnknownAnimeError extends CoreError {
 	readonly anilistId: number;
 

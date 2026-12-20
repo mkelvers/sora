@@ -12,23 +12,6 @@ import { FranchiseWalk } from "./franchise-walk";
 import { toCards } from "./queries";
 
 export const similar = {
-	/**
-	 * Titles like a series' franchise, the most recommended first, at most
-	 * {@link similarLimit}.
-	 *
-	 * Each title of the franchise's own story carries AniList's recommendations,
-	 * best rated first. A recommendation counts more the higher it is ranked and
-	 * the more of the franchise's titles recommend it, so a long show's seasons
-	 * agree on what is like it. Recommendations are gathered per TMDB title (the
-	 * series key) and shown as its earliest show or film, so Demon Slayer is
-	 * recommended once, as its first season, however many of its seasons AniList
-	 * names. The franchise's own titles, its spin-offs and crossovers, adult
-	 * titles, and titles with nothing to stream are left out.
-	 *
-	 * Reads only the database.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async list(id: string): Promise<SeriesCard[]> {
 		/** Formats a recommendation is shown as: the show or film, not a special or OVA. */
 		const shownFormats: MediaFormat[] = ["TV", "ONA", "MOVIE"];

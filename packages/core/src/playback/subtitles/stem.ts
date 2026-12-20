@@ -1,6 +1,5 @@
 import { defined } from "@sora/shared";
 
-/** A word reduced to its stem, such as `walk` for `walking`. */
 export class Stem {
 	readonly #text: string;
 
@@ -26,7 +25,6 @@ export class Stem {
 		}
 	}
 
-	/** Whether the two are one word, allowing for a mishearing in a long one. */
 	same(other: Stem) {
 		const left = this.#text;
 		const right = other.#text;
@@ -54,7 +52,6 @@ export class Stem {
 		);
 	}
 
-	/** How many letters must be added, removed, or changed to turn one into the other. */
 	#distance(other: Stem) {
 		const left = this.#text;
 		const right = other.#text;

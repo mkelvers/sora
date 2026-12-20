@@ -2,14 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import sharp from "sharp";
 
-import { compare } from "./realesrgan";
+import { assertUndamaged } from "./realesrgan";
 import { UpscaleError } from "./upscale-error";
 
 const width = 256;
 const height = 128;
 const pixels = new Uint8Array(width * height * 3);
 
-// A gradient with stripes, so every block has detail to compare.
+// A gradient with stripes, so every block has detail to assertUndamaged.
 for (let y = 0; y < height; y += 1) {
 	for (let x = 0; x < width; x += 1) {
 		const offset = (y * width + x) * 3;
@@ -44,15 +44,15 @@ const enlarged = await sharp(original)
 	.png()
 	.toBuffer();
 
-describe("compare", () => {
+describe("assertUndamaged", () => {
 	test("accepts an upscale that shows the original", async () => {
-		await expect(compare(original, enlarged)).resolves.toBeUndefined();
+		await expect(assertUndamaged(original, enlarged)).resolves.toBeUndefined();
 	});
 
 	test("accepts an upscale softer than the original", async () => {
 		const softened = await sharp(enlarged).blur(4).png().toBuffer();
 
-		await expect(compare(original, softened)).resolves.toBeUndefined();
+		await expect(assertUndamaged(original, softened)).resolves.toBeUndefined();
 	});
 
 	test("refuses an upscale with one piece black, as a reset graphics card leaves it", async () => {
@@ -74,6 +74,6 @@ describe("compare", () => {
 			.png()
 			.toBuffer();
 
-		await expect(compare(original, broken)).rejects.toBeInstanceOf(UpscaleError);
+		await expect(assertUndamaged(original, broken)).rejects.toBeInstanceOf(UpscaleError);
 	});
 });

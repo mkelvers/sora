@@ -34,25 +34,6 @@ const uniqueKey = [
 ];
 
 export const progress = {
-	/**
-	 * The series a user is in the middle of, the most recently played first,
-	 * each with the episode to play next.
-	 *
-	 * A series is judged by the episode the user played last, the later one
-	 * when several were played at once, as marking a season watched does. While that
-	 * episode is unfinished, it is the one to play. Once it is finished, the
-	 * episode after it is (see `titles.adjacentEpisodes`), from where the user left
-	 * it if they started it before; a series with no episode after it is left
-	 * out until one comes out, and so is a series whose every listed episode is
-	 * finished, unless the user is rewatching it. A series being rewatched is
-	 * judged by what the user played since starting the rewatch, and left out
-	 * until they play some of it. Finishing a series never leads on into
-	 * another, such as its next season.
-	 *
-	 * A series whose card the user took out (see {@link progress.dismiss})
-	 * is left out until they play or mark an episode of it again. Only the
-	 * {@link recentSeries} most recently played series are looked at.
-	 */
 	async continueWatching(userId: string): Promise<ContinueWatching[]> {
 		const viewer = new Viewer(userId);
 
@@ -159,13 +140,6 @@ export const progress = {
 		});
 	},
 
-	/**
-	 * Takes a series' card out of {@link progress.continueWatching} without forgetting
-	 * the user's progress in it. Playing or marking an episode of it afterwards
-	 * brings the card back.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async dismiss(userId: string, seriesId: string) {
 		await titles.assertExists(seriesId);
 		await db
@@ -183,11 +157,6 @@ export const progress = {
 			});
 	},
 
-	/**
-	 * A user's progress in an episode, in the rewatch they are in the middle
-	 * of, if any, else in their first viewing; `null` when they did not play it
-	 * there.
-	 */
 	async get(userId: string, address: EpisodeAddress): Promise<Progress | null> {
 		const viewer = new Viewer(userId);
 
@@ -211,14 +180,6 @@ export const progress = {
 		return null;
 	},
 
-	/**
-	 * Forgets a user's progress in one episode of a series, so it is no longer
-	 * watched or started: in the rewatch they are in the middle of, if any,
-	 * else in their first viewing. {@link progress.remove} forgets every episode.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 * @throws {UnknownEpisodeError} when the series has no such episode.
-	 */
 	async markUnwatched(userId: string, address: EpisodeAddress) {
 		const viewer = new Viewer(userId);
 
@@ -235,20 +196,6 @@ export const progress = {
 			);
 	},
 
-	/**
-	 * Marks an episode of a series watched without playing it, or every episode
-	 * the series lists when `episode` is omitted, as if each had been played to
-	 * its end just now. The series' watchlist status and any rewatch of it move
-	 * on as {@link progress.save} says.
-	 *
-	 * Marking the whole series during a rewatch ends the rewatch instead: its
-	 * progress is forgotten, and episodes are marked only where the first
-	 * viewing left them unfinished, so the episodes finished then keep when
-	 * they were.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 * @throws {UnknownEpisodeError} when the series has no such episode.
-	 */
 	async markWatched(userId: string, seriesId: string, episode?: number) {
 		const viewer = new Viewer(userId);
 
@@ -331,13 +278,6 @@ export const progress = {
 		);
 	},
 
-	/**
-	 * Forgets a user's progress in every episode of a series, in their first
-	 * viewing and any rewatch of it, so the series is no longer one they are in
-	 * the middle of.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async remove(userId: string, seriesId: string) {
 		await titles.assertExists(seriesId);
 		await db
@@ -349,15 +289,6 @@ export const progress = {
 		});
 	},
 
-	/**
-	 * Starts watching a series again from its first episode. Until the user
-	 * finishes its last episode again, or marks the series watched, what they
-	 * play is remembered apart from their first viewing, which stays as it was
-	 * (see {@link SeriesProgress.episodes}), and the episode to play next
-	 * follows it.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async rewatch(userId: string, seriesId: string) {
 		const viewer = new Viewer(userId);
 
@@ -378,23 +309,6 @@ export const progress = {
 			});
 	},
 
-	/**
-	 * Remembers where a user stopped in an episode, replacing what was
-	 * remembered before, and returns the progress as it now stands: `null`
-	 * when the user never got past the start of an episode they had not played,
-	 * since stopping at the very start is not remembered, and an episode
-	 * already finished stays as it was unless the user finishes it again.
-	 * During a rewatch this is the rewatch's progress, and the first viewing is
-	 * left as it was. Stopping partway into an episode of a series whose every
-	 * episode the user finished starts a rewatch of it, as
-	 * {@link progress.rewatch} does, so the place is remembered.
-	 * The series' watchlist status moves on as `watchlist.followPlayback`
-	 * says, and finishing its last episode ends a rewatch of it.
-	 *
-	 * @throws {InvalidInputError} when the input fails {@link ProgressInputSchema}.
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 * @throws {UnknownEpisodeError} when the series has no such episode.
-	 */
 	async save(
 		userId: string,
 		address: EpisodeAddress,
@@ -462,14 +376,6 @@ export const progress = {
 		return new Played(row).progress;
 	},
 
-	/**
-	 * A user's progress through a series: every episode of it they played, and
-	 * the episode to play next, as {@link progress.continueWatching} picks it: none
-	 * once every episode it lists is finished, unless they are rewatching it.
-	 * During a rewatch both follow only what the user played since starting it.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async series(userId: string, seriesId: string): Promise<SeriesProgress> {
 		const viewer = new Viewer(userId);
 

@@ -4,10 +4,6 @@ import { db } from "../../database/client";
 import { seriesSubtitles } from "../../database/schema/playback";
 import type { PlaybackMedia } from "../../models/playback";
 
-/**
- * The subtitle languages versions are served with: each track's, and English
- * for a sub whose subtitles are burned in.
- */
 export const subtitleLanguagesOf = (media: readonly PlaybackMedia[]) => [
 	...new Set(
 		media.flatMap((version) => {
@@ -22,11 +18,6 @@ export const subtitleLanguagesOf = (media: readonly PlaybackMedia[]) => [
 	),
 ];
 
-/**
- * Adds subtitle languages a stream of the series was served with to those
- * stored for it; see `seriesSubtitles`. Storing none still records that the
- * series was looked at, so it is not probed again.
- */
 export const recordSubtitleLanguages = async (seriesId: string, languages: readonly string[]) => {
 	await db
 		.insert(seriesSubtitles)

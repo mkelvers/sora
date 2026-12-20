@@ -13,27 +13,16 @@ export interface Playback {
 	playedThrough: boolean;
 }
 
-/**
- * A series' watchlist status after the user played one of its episodes, or
- * `null` when it is not on the watchlist and stays off it.
- *
- * - A completed series stays completed, so a rewatch never undoes it.
- * - Finishing the finale completes the series, and puts it on the
- *   watchlist when it was not, but only after every other episode was
- *   finished too. Jumping to the finale alone says nothing about the rest.
- * - Finishing any other episode of a series on the watchlist makes it
- *   `watching`, whatever it was.
- * - Stopping partway changes nothing, and a series off the watchlist stays
- *   off it until its finale is finished.
- */
 export const afterPlayback = (
 	current: WatchlistStatus | null,
 	playback: Playback,
 ): WatchlistStatus | null => {
+	// A rewatch never undoes a completed series.
 	if (current === "completed") {
 		return current;
 	}
 
+	// Jumping to the finale alone says nothing about the other episodes.
 	const watchedToEnd = playback.finished && playback.isFinale && playback.playedThrough;
 
 	if (watchedToEnd) {

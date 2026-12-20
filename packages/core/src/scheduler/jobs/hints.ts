@@ -8,15 +8,6 @@ import { scheduleRefresh } from "../queue";
 /** The graphile-worker task that keeps the TMDB hints current. */
 export const syncTmdbTask = "sync-tmdb-hints";
 
-/**
- * Brings the TMDB hints up to date with Fribb/anime-lists, then has every
- * entry whose hint changed matched again and its stored series laid out
- * again, unless the entry already maps to a hinted title.
- *
- * The list changes about weekly on no fixed day; runs that find it unchanged
- * write nothing. A failed download throws, so graphile-worker retries it,
- * while matching goes on with the stored hints.
- */
 export const syncTmdb: Task = async (_payload, helpers) => {
 	const changed = await hints.sync();
 	const expired = await mappings.expireAgainstHints(changed);

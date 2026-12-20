@@ -9,7 +9,6 @@ import type { V1Env } from "../../errors";
 import { rateLimit } from "../../rate-limit";
 import { contract } from "./contract";
 
-/** Shared-secret access for the portfolio, independent of account sessions. */
 export const handlers = (
 	readTitles = getNowWatching,
 	environment = z

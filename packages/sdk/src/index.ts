@@ -1,6 +1,3 @@
-/**
- * The Sora SDK: a typed client for the Sora API.
- */
 export { SoraError } from "./error";
 
 export {
@@ -16,10 +13,8 @@ export {
 	type SoraClientOptions,
 } from "./sora";
 
-/** The API's routes, which {@link SoraClient.request} calls. */
 export { route } from "@sora/api/contract";
 
-/** The rule a player picks the version and subtitles to show by. */
 export { chooseVersion } from "@sora/core/playback/choice";
 
 export type {

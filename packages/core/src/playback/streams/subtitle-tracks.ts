@@ -1,7 +1,7 @@
 import type { ProviderVideo } from "../providers/provider";
 import { readSubtitle } from "../proxy/proxy";
 import { cleanWebVtt } from "../proxy/subtitle";
-import { mirrorsFor } from "../proxy/upstream";
+import { playlistHostMirrors } from "../proxy/upstream";
 import { readCues } from "../subtitles/vtt";
 import type { Cue } from "../subtitles/vtt";
 import { subtitleKind } from "./subtitle-kind";
@@ -17,10 +17,6 @@ export interface ReadTrack {
 	cues: Cue[] | null;
 }
 
-/**
- * What each subtitle track of some videos carries, by the provider's URL,
- * read at once. A track that cannot be read is judged by its name alone.
- */
 export const readTracks = async (
 	videos: ProviderVideo[],
 	read: typeof readSubtitle = readSubtitle,
@@ -49,7 +45,7 @@ export const readTracks = async (
 			let content: string | null = null;
 
 			if (format === "vtt") {
-				content = await read(url, video.headers, mirrorsFor(url, video.url));
+				content = await read(url, video.headers, playlistHostMirrors(url, video.url));
 			}
 
 			let cues: Cue[] | null = null;

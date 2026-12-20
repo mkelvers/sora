@@ -18,13 +18,11 @@ import {
 	ProfileParams,
 } from "../../openapi/schemas";
 
-/** An episode, addressed under its series, under the profile whose progress it is. */
 const ProfileEpisodeParams = ProfileParams.extend({
 	episode: EpisodeNumberParam,
 	series_id: SeriesIdParam,
 });
 
-/** A profile's progress, watched marks, rewatches, Continue Watching, and recommendations. */
 export const contract = {
 	dismissContinueWatching: createRoute({
 		description:

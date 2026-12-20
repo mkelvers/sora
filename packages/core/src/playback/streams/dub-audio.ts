@@ -25,14 +25,6 @@ export interface ProbeDependencies {
 	canFetchStream: typeof canFetchStream;
 }
 
-/**
- * Probes each of a provider's videos with one request: an HLS video by reading
- * its master playlist, which lists its audio languages, any other by its
- * headers, which say nothing of its audio.
- *
- * A host that accepts connections and never answers would otherwise fail
- * every play with a gateway timeout while the next provider sat unused.
- */
 export const probeVideos = (
 	videos: readonly ProviderVideo[],
 	dependencies?: ProbeDependencies,
@@ -47,6 +39,7 @@ export const probeVideos = (
 
 	return Promise.all(
 		videos.map(async (video) => {
+			// A host that never answers would otherwise hold up every play.
 			const signal = AbortSignal.timeout(timeoutMs);
 
 			if (video.format === "hls") {
@@ -85,16 +78,8 @@ export const probeVideos = (
 	);
 };
 
-/**
- * Whether a dub's videos have audio in {@link servedLocale}: one lists it, or
- * lists no audio languages, so the provider's word stands. A throttled host,
- * whose playlist was not read, confirms nothing.
- *
- * A provider can call a stream a dub that has only the original audio.
- * MegaPlay serves one playlist with every audio language for an episode's sub
- * and dub, and until the dub's audio is in it, it has none in English.
- */
 export const hasDubAudio = (probes: readonly VideoProbe[]) =>
+	// A video that lists no languages is taken at the provider's word.
 	probes.some(
 		(probe) =>
 			!!probe?.audioLanguages &&
@@ -102,7 +87,6 @@ export const hasDubAudio = (probes: readonly VideoProbe[]) =>
 				probe.audioLanguages.some((language) => isInLocale(language, servedLocale))),
 	);
 
-/** Whether `provider` streams an episode's dub with audio in {@link servedLocale}. */
 export const servesDub = async (
 	provider: Pick<StreamProvider, "resolveStream">,
 	episodeId: string,
@@ -112,22 +96,12 @@ export const servesDub = async (
 	return !error && hasDubAudio(await probeVideos(data.videos));
 };
 
-/**
- * `units` without the dubs they newly list that `servesDub` does not
- * confirm, so an episode is never labelled dubbed before its dub plays.
- *
- * A dub is new when `previous`, the list stored before, did not have it.
- * Providers list a dub before its audio is out: AniKoto listed Overgeared
- * episode 8's dub while MegaPlay still played Japanese for it. A dub left out
- * is new again on the next refresh, which checks it again. With no list stored
- * before, every dub stands on the provider's word, since checking them all
- * would cost a stream lookup per episode.
- */
 export const withConfirmedDubs = async (
 	units: readonly ProviderUnit[],
 	previous: readonly ProviderUnit[] | null,
 	confirm: (unit: ProviderUnit) => Promise<boolean>,
 ): Promise<ProviderUnit[]> => {
+	// Checking every dub would cost a stream lookup per episode.
 	if (!previous) {
 		return [...units];
 	}
@@ -136,6 +110,7 @@ export const withConfirmedDubs = async (
 		previous.filter((unit) => unit.languages?.includes("dub")).map((unit) => unit.number),
 	);
 
+	// Providers list a dub before its audio is out.
 	const unconfirmed = new Set<string>();
 	await sequence.all(
 		units.filter((unit) => unit.languages?.includes("dub") && !dubbedBefore.has(unit.number)),

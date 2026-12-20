@@ -11,7 +11,6 @@ import {
 } from "../visibility";
 import type { BrowseQuery } from "./browse-query";
 
-/** The browse filters, as conditions on the search index. */
 export class Filters {
 	readonly #filters: Omit<BrowseQuery, "search" | "page" | "perPage">;
 
@@ -19,10 +18,6 @@ export class Filters {
 		this.#filters = filters;
 	}
 
-	/**
-	 * The index rows the filters allow. Adult and short TV entries are
-	 * excluded. Music videos are returned only when `format` asks for them.
-	 */
 	get conditions() {
 		const filters = this.#filters;
 		const conditions: SQL[] = [eq(animeSearch.isAdult, false), formatAllowed(animeSearch.format)];
@@ -55,7 +50,6 @@ export class Filters {
 		return conditions;
 	}
 
-	/** The conditions of the tag filters: those a title must carry, those it must not, and mature content. */
 	get #tags() {
 		const filters = this.#filters;
 		const conditions: SQL[] = [];
@@ -84,7 +78,6 @@ export class Filters {
 		return conditions;
 	}
 
-	/** The conditions of the filters on how a title was made and released. */
 	get #release() {
 		const filters = this.#filters;
 		const conditions: SQL[] = [];

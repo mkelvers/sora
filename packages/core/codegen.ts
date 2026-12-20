@@ -1,14 +1,6 @@
 import type { CodegenConfig } from "@graphql-codegen/cli";
 
-/**
- * Generates AniList operation types and result validators from the live schema.
- *
- * Every `.graphql` document under `src/anilist/operations` becomes a
- * `TypedDocumentString` whose result and variable types are derived from the
- * schema, so a query change that no longer matches AniList fails `check`.
- *
- * Run with `bun run graphql:generate` after editing an operation.
- */
+/** Run with `bun run graphql:generate` after editing an operation. */
 export default {
 	documents: "src/anilist/operations/*.graphql",
 	generates: {

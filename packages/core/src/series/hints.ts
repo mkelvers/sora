@@ -18,7 +18,6 @@ export interface TmdbHint {
 
 const TmdbIdSchema = z.number().int().positive();
 
-/** The TMDB titles hinted for an AniList entry, or `null` when there are none. */
 export const tmdbTitles = async (anilistId: number): Promise<TmdbHint | null> => {
 	const [row] = await db
 		.select({
@@ -41,15 +40,6 @@ export const tmdbTitles = async (anilistId: number): Promise<TmdbHint | null> =>
 	return null;
 };
 
-/**
- * Reads the list's hints by AniList ID.
- *
- * Entries without an AniList ID or TMDB IDs, and malformed entries, are
- * skipped. Should two entries name the same AniList ID, the first show wins
- * and the films of both are kept.
- *
- * @throws {TypeError} when `list` is not an array.
- */
 export const parseFribb = (list: Json): Map<number, TmdbHint> => {
 	/**
 	 * One entry of the list. Everything but the AniList and TMDB IDs is ignored,
@@ -93,15 +83,6 @@ export const parseFribb = (list: Json): Map<number, TmdbHint> => {
 };
 
 export const hints = {
-	/**
-	 * Brings the stored hints in line with the current list: new and changed
-	 * hints are written, and hints the list no longer has are removed.
-	 *
-	 * @returns The AniList IDs whose hint changed, removed ones included.
-	 * @throws {UpstreamUnavailableError} when the list cannot be downloaded
-	 *   or read, or holds far fewer hints than are stored; the stored hints are
-	 *   then kept as they are.
-	 */
 	async sync(): Promise<number[]> {
 		/**
 		 * A list with fewer hints than this share of those stored is taken for a

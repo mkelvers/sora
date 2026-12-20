@@ -3,7 +3,6 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../database/client";
 import { series, titleRelation } from "../../database/schema/series";
 
-/** The seasons connected to the ones a profile follows, as AniList relates them by sequel and prequel. */
 export class Continuity {
 	/** How many entries {@link Continuity.series} follows relations through at most. */
 	static readonly #limit = 500;
@@ -13,27 +12,12 @@ export class Continuity {
 	readonly #neighbours = new Map<number, Set<number>>();
 	readonly #seen: Set<number>;
 
-	/**
-	 * @param followed - The AniList ID of each saved or played series and when it was followed.
-	 * @param excluded - AniList IDs not to notify about, such as those the profile dropped.
-	 */
 	constructor(followed: ReadonlyMap<number, Date>, excluded: ReadonlySet<number>) {
 		this.#followed = followed;
 		this.#excluded = excluded;
 		this.#seen = new Set(followed.keys());
 	}
 
-	/**
-	 * Finds the series a profile follows, including connected seasons, as
-	 * AniList relates them by sequel and prequel. Each uses the earliest
-	 * watchlist or recorded playback time in its connected seasons as the
-	 * cutoff for new releases.
-	 *
-	 * Relations are followed through series that are not followed too, so the
-	 * second sequel of a followed series is found while the first one is not
-	 * stored. Entries in `excluded` are left out, even when they were watched.
-
-	 */
 	async series(): Promise<Map<number, Date>> {
 		await this.#follow([...this.#seen]);
 
@@ -44,6 +28,8 @@ export class Continuity {
 			const pending = [origin];
 
 			for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+				// Goes through unfollowed series too, so a second sequel is found before the
+				// first is stored.
 				for (const next of this.#neighbours.get(id) ?? []) {
 					if (!reached.has(next)) {
 						reached.add(next);

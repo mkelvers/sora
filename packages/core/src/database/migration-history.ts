@@ -17,7 +17,6 @@ export interface RecordedMigration {
 	hash: string;
 }
 
-/** The migrations in `folder`, in the order drizzle applies them. */
 export const readMigrationHistory = (folder: string): MigrationFile[] => {
 	const journal = z
 		.object({
@@ -41,18 +40,6 @@ export const readMigrationHistory = (folder: string): MigrationFile[] => {
 	}));
 };
 
-/**
- * The migrations in `files` that drizzle's migrator would pass over without
- * saying so, each with why.
- *
- * The migrator only looks at the newest migration recorded and applies the
- * files that are newer. It never compares hashes. So a file edited after it
- * was applied is never applied again, and a file older than a migration
- * another branch applied to the same database is never applied at all.
- * Either leaves the database in a shape the code does not expect, which
- * surfaces later as a failed query. Recorded migrations that have no file,
- * such as another branch's, are left alone.
- */
 export const skippedMigrations = (
 	files: MigrationFile[],
 	recorded: RecordedMigration[],
@@ -64,6 +51,7 @@ export const skippedMigrations = (
 		const applied = hashes.get(when);
 
 		if (applied === undefined) {
+			// Drizzle only applies files newer than the last one recorded.
 			if (when < newest) {
 				return [`${tag} was never applied, and a newer migration was, so drizzle never will`];
 			}
@@ -75,6 +63,7 @@ export const skippedMigrations = (
 			return [];
 		}
 
+		// Drizzle never compares hashes.
 		return [`${tag} was applied as a different version of its file`];
 	});
 };

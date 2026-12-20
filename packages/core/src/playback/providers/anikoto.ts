@@ -25,12 +25,6 @@ interface ListedEpisode {
 	addedAt: Date | null;
 }
 
-/**
- * AniKoto: matched by ID against a mirror of its catalogue (see
- * {@link Search.find}), with filler episodes marked, and streamed
- * through its MegaPlay player (see {@link Embed}), which
- * ships each stream's opening and ending.
- */
 export class AniKoto implements StreamProvider {
 	readonly locale: string;
 	readonly listsLanguages: boolean;
@@ -61,19 +55,6 @@ export class AniKoto implements StreamProvider {
 		);
 	}
 
-	/**
-	 * Lists the episodes as `anime-sdk` does, with the languages, filler
-	 * flags, and times added that AniKoto's own episode list gives.
-	 *
-	 * AniKoto's JSON API, which `anime-sdk` reads, leaves out many dubs its
-	 * player streams (Banished from the Hero's Party episodes 1–3, a quarter
-	 * of Hunter x Hunter's). An episode therefore has every language either
-	 * the API or the episode list names. Only the episode list marks filler.
-	 *
-	 * Both are best-effort: when the episode list cannot be read, or leaves
-	 * an episode out, the episode keeps the API's languages and has no filler
-	 * flag or time added.
-	 */
 	async listEpisodes(mediaId: string): Promise<ProviderEpisode[]> {
 		const [units, { data, error }] = await Promise.all([
 			this.sdk.fetchContentUnits(`${this.id}:${mediaId}`),
@@ -120,26 +101,12 @@ export class AniKoto implements StreamProvider {
 		return embed.stream();
 	}
 
-	/**
-	 * Mirrors AniKoto's catalogue, which series are matched against. The first
-	 * sync, with nothing stored, reads the whole catalogue: about 450 pages,
-	 * some 20 minutes at the 24 requests a minute `http` keeps to.
-	 */
 	async syncCatalog(options: { full: boolean }) {
 		const { pages, stored } = await aniKotoCatalog.sync(this.http, options);
 
 		return `Synced ${stored} AniKoto series from ${pages} catalogue pages`;
 	}
 
-	/**
-	 * Reads AniKoto's episode list, as its watch page loads it. Each episode's
-	 * link carries `data-sub` and `data-dub` flags, which the watch page's
-	 * language switch follows, a `filler` class on filler episodes, and a
-	 * `data-timestamp` of when AniKoto added the episode, in Unix seconds.
-	 *
-	 * @returns Each listed episode's languages, filler flag, and time added, by number.
-	 * @throws {Error} when the list cannot be read or lists no episodes.
-	 */
 	private async episodes(mediaId: string): Promise<Map<number, ListedEpisode>> {
 		/** AniKoto's episode list, as its watch page loads it: HTML in a JSON envelope. */
 		const ResponseSchema = z.object({

@@ -8,15 +8,6 @@ import { getProviderUnits } from "../../playback/episodes/episodes";
 import { providers } from "../../playback/providers/registry";
 import { parseInput } from "../payload";
 
-/**
- * Looks one AniList entry up on every stream provider and stores their
- * episode lists, which episode listings then read from the database.
- *
- * Providers are asked at once, since each is a different site, and those
- * already looked up are not asked again; the airing tracker and the AniKoto
- * watchers keep the lists current. A failing provider fails the job once
- * the others are stored, so graphile-worker retries it with backoff.
- */
 export const lookUp: Task = async (rawPayload, helpers) => {
 	const { anilistId } = parseInput(
 		z.object({

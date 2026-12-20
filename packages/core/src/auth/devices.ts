@@ -6,11 +6,6 @@ import type { SignedInDevice } from "../models/account";
 import { Device, presentAddress } from "./device";
 
 export const devices = {
-	/**
-	 * The devices an account is signed in on, the one used most recently first:
-	 * its sessions that have not expired. `currentSessionId` marks the one the
-	 * request came from.
-	 */
 	async list(
 		accountId: string,
 		currentSessionId: string,
@@ -59,12 +54,10 @@ export const devices = {
 		});
 	},
 
-	/** Signs one of an account's devices out. Another account's session, or one already gone, is left alone. */
 	async signOut(accountId: string, sessionId: string) {
 		await db.delete(session).where(and(eq(session.id, sessionId), eq(session.userId, accountId)));
 	},
 
-	/** Signs every device of an account out but the one the request came from. */
 	async signOutOthers(accountId: string, currentSessionId: string) {
 		await db
 			.delete(session)

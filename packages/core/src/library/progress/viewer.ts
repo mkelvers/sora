@@ -8,7 +8,6 @@ import { clearSeries } from "../state";
 import { watchlist } from "../watchlist/watchlist";
 import type { EpisodeAddress } from "./progress";
 
-/** One user, as their progress and rewatches see them. */
 export class Viewer {
 	readonly #userId: string;
 
@@ -16,7 +15,6 @@ export class Viewer {
 		this.#userId = userId;
 	}
 
-	/** Whether the user is rewatching a series; see `progress.rewatch`. */
 	async rewatching(seriesId: string): Promise<boolean> {
 		const userId = this.#userId;
 
@@ -31,10 +29,6 @@ export class Viewer {
 		return !!state?.rewatchStartedAt;
 	}
 
-	/**
-	 * Whether the user finished every episode a series lists in their first
-	 * viewing, as `progress.series` tells a series watched.
-	 */
 	async finishedFirstViewing(seriesId: string): Promise<boolean> {
 		const userId = this.#userId;
 
@@ -60,7 +54,6 @@ export class Viewer {
 		return finished > 0 && finished >= episodes.length;
 	}
 
-	/** Forgets the user's progress in their rewatch of a series. */
 	async forgetRewatch(seriesId: string) {
 		const userId = this.#userId;
 
@@ -75,10 +68,6 @@ export class Viewer {
 			);
 	}
 
-	/**
-	 * Ends the user's rewatch of a series, forgetting its progress, so the
-	 * series is back as their first viewing left it.
-	 */
 	async endRewatch(seriesId: string) {
 		const userId = this.#userId;
 
@@ -88,10 +77,6 @@ export class Viewer {
 		});
 	}
 
-	/**
-	 * Moves the series' watchlist status on after an episode was played or
-	 * marked, and ends a rewatch once its last episode is finished.
-	 */
 	async after(address: EpisodeAddress, finished: boolean) {
 		const userId = this.#userId;
 
@@ -109,12 +94,6 @@ export class Viewer {
 		}
 	}
 
-	/**
-	 * The episode to play next in each series, keyed by series ID, given the
-	 * episode the user played last in it: that episode while it is unfinished,
-	 * else the one after it, with the progress the user has in that one in the
-	 * same viewing. A series with no episode after a finished one is left out.
-	 */
 	async next(
 		played: readonly (EpisodeAddress & {
 			finished: boolean;

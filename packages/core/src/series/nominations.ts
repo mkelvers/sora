@@ -3,7 +3,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { minute, parseRetryAfter, second } from "@sora/shared";
 import { z } from "zod";
 
-/** The award nominations IMDb lists for some titles, by IMDb ID. */
 export class Nominations {
 	static readonly #nominations = z.object({
 		awardNominations: z.object({
@@ -40,12 +39,6 @@ export class Nominations {
 		this.#ids = ids;
 	}
 
-	/**
-	 * One IMDb GraphQL query for the award nominations of each of the IDs IMDb
-	 * knows, by the ID asked for, which IMDb may have merged into another.
-	 *
-	 * @throws {Error} when IMDb fails or answers with errors alone.
-	 */
 	async fetch() {
 		/**
 		 * The most nominations IMDb returns for one title. Only long-running

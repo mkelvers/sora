@@ -28,7 +28,6 @@ const mal = {
 	user: "https://api.myanimelist.net/v2/users/@me",
 };
 
-/** A site an account is connected on, called out to with a {@link Fetcher}. */
 class Site {
 	static readonly #tokenSchema = z.object({
 		access_token: z.string().min(1),
@@ -40,12 +39,10 @@ class Site {
 		this.#fetcher = fetcher;
 	}
 
-	/** The error for an account kind that is not set up on this Sora. */
 	static notSetUp() {
 		return new InvalidInputError("Connecting that account is not set up on this Sora.");
 	}
 
-	/** The error for a connection that expired or was refused. */
 	static expired(cause?: unknown) {
 		return new InvalidInputError(
 			"The connection expired or was refused. Connect the account again.",
@@ -55,11 +52,6 @@ class Site {
 		);
 	}
 
-	/**
-	 * Calls the site, giving up after 15 seconds.
-	 *
-	 * @throws {UpstreamUnavailableError} when the site cannot be reached.
-	 */
 	async send(url: string, init: RequestInit): Promise<Response> {
 		const { data, error } = await attempt(
 			this.#fetcher(url, {
@@ -79,7 +71,6 @@ class Site {
 		return data;
 	}
 
-	/** Trades a one-time code for an access token, which is used once and never kept. */
 	async token(url: string, init: RequestInit): Promise<string> {
 		const response = await this.send(url, init);
 
@@ -103,22 +94,11 @@ class Site {
 	}
 }
 
-/** Which accounts people can connect on this Sora: those whose client is configured. */
 export const importOptions = (clients: Clients = config): ImportOptions => ({
 	anilist_account: clients.aniListOAuth !== null,
 	myanimelist_account: clients.myAnimeListOAuth !== null,
 });
 
-/**
- * Where to send a person to connect an account. They come back to
- * `redirectUri` with `code` (and `state`, when the site returns it), which
- * an import then trades for access.
- *
- * MyAnimeList needs a `codeChallenge` and only accepts the plain method, so
- * the challenge is the code verifier itself.
- *
- * @throws {InvalidInputError} when that account is not set up on this Sora.
- */
 export const authorizationUrl = (
 	source: AccountSource,
 	options: {
@@ -151,6 +131,7 @@ export const authorizationUrl = (
 	url.searchParams.set("client_id", clients.myAnimeListOAuth.clientId);
 	url.searchParams.set("redirect_uri", options.redirectUri);
 	url.searchParams.set("state", options.state);
+	// MyAnimeList only accepts the plain method.
 	url.searchParams.set("code_challenge", options.codeChallenge);
 	url.searchParams.set("code_challenge_method", "plain");
 
@@ -178,12 +159,6 @@ export interface Clients {
 /** What the account readers call out with; tests pass their own. */
 export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
-/**
- * An AniList user's whole list with their permission: public or private.
- *
- * @throws {InvalidInputError} when the code is expired or refused, or the account is not set up.
- * @throws {UpstreamUnavailableError} when AniList cannot be reached.
- */
 export const readAnilistAccount = async (
 	authorization: Authorization,
 	fetcher: Fetcher = fetch,
@@ -276,13 +251,6 @@ export const readAnilistAccount = async (
 	};
 };
 
-/**
- * A MyAnimeList user's whole anime list with their permission. The
- * titles come with MyAnimeList IDs; see `fromMal` for Sora's.
- *
- * @throws {InvalidInputError} when the code is expired or refused, or the account is not set up.
- * @throws {UpstreamUnavailableError} when MyAnimeList cannot be reached.
- */
 export const readMalAccount = async (
 	authorization: Authorization,
 	fetcher: Fetcher = fetch,

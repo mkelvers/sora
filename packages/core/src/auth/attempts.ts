@@ -1,10 +1,6 @@
 import { formatRetryAfter, minute } from "@sora/shared";
 import { APIError } from "better-auth/api";
 
-/**
- * Sign-in attempts counted in fixed one-minute windows, one per key. At
- * 10,000 windows, new keys wait for one to expire.
- */
 export class Attempts {
 	readonly #windows = new Map<
 		string,
@@ -14,12 +10,6 @@ export class Attempts {
 		}
 	>();
 
-	/**
-	 * Counts an attempt for `key`.
-	 *
-	 * @throws {APIError} `TOO_MANY_REQUESTS` when `key` has made `limit`
-	 *   attempts this window, or no window is left for a new key.
-	 */
 	count(key: string, limit: number) {
 		const maxBuckets = 10_000;
 

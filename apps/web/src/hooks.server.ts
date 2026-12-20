@@ -6,7 +6,6 @@ import { error, redirect } from "@sveltejs/kit";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
 
-/** A request on its way in: where it may go, and whether it brings a connection popup back. */
 class Visit {
 	readonly #event: RequestEvent;
 
@@ -14,11 +13,6 @@ class Visit {
 		this.#event = event;
 	}
 
-	/**
-	 * Where a page request without a signed-in profile goes. Pages that reset
-	 * their layout, like the player, skip the app layout's redirect, so the hook
-	 * has to send everyone there itself instead of letting their queries fail.
-	 */
 	get destination() {
 		const openPaths = ["/api", "/login", "/logout", "/profiles"];
 
@@ -62,11 +56,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	if (new Visit(event).returnsToPopup) {
-		/**
-		 * What the site sends a connection popup back to: nothing of Sora's, only a
-		 * hand-over of the code to the page that opened it and a closing of itself, so
-		 * the popup never shows the app.
-		 */
+		/** Hands the code to the page that opened the popup and closes it, so the popup never shows the app. */
 		return new Response(
 			`<!doctype html><meta charset="utf-8"><title>Sora</title><meta name="color-scheme" content="dark"><body style="margin:0;display:grid;min-height:100vh;place-items:center;background:#000;color:#9a9a9a;font:14px system-ui,sans-serif"><p>Done. You can close this window.</p><script>try{localStorage.setItem(${JSON.stringify(handoverKey)},location.search)}catch{}window.close()</script>`,
 			{

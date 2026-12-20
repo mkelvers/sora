@@ -2,7 +2,6 @@ import { day, hour, minute } from "@sora/shared";
 
 import type { Release } from "../models/series";
 
-/** How long ago a release came out. */
 export class ReleaseAge {
 	static readonly #relativeTime = new Intl.RelativeTimeFormat("en", {
 		numeric: "always",
@@ -10,12 +9,10 @@ export class ReleaseAge {
 
 	readonly #age: number;
 
-	/** @param now - The current time, in milliseconds since the epoch. */
 	constructor(releasedAt: string, now: number) {
 		this.#age = Math.max(0, now - Date.parse(releasedAt));
 	}
 
-	/** How long ago the release came out, in words, and the stretch of time it falls in. */
 	get fields(): Pick<Release, "released_ago" | "period"> {
 		const age = this.#age;
 		const relativeTime = ReleaseAge.#relativeTime;

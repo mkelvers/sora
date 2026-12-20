@@ -8,7 +8,7 @@ import { readahead } from "./readahead";
 import { Resource } from "./resource";
 import { StreamToken } from "./token";
 import type { StreamTarget, StreamTargetKind } from "./token";
-import { fetchTarget, mirrorsFor, readTarget } from "./upstream";
+import { fetchTarget, playlistHostMirrors, readTarget } from "./upstream";
 import { StreamUpstreamError } from "./upstream-error";
 
 /**
@@ -19,12 +19,6 @@ import { StreamUpstreamError } from "./upstream-error";
  */
 export const tokenLifetimeMs = 6 * hour;
 
-/**
- * Issues a token that lets an account fetch `url` through {@link serveStream}.
- *
- * Clients never see the upstream URL or headers: the token is opaque and the
- * proxy applies them.
- */
 export const createStreamToken = (
 	url: string,
 	kind: StreamTargetKind,
@@ -55,11 +49,6 @@ export const createStreamToken = (
 		url,
 	});
 
-/**
- * Whether the proxy could serve `url`, from its own host or a mirror. A host
- * answering 429 counts: it is up and throttling a burst, which requests for
- * the stream wait out (see `fetchTarget`).
- */
 export const canFetchStream = async (
 	url: string,
 	headers: Record<string, string>,
@@ -83,6 +72,7 @@ export const canFetchStream = async (
 	);
 
 	if (error) {
+		// A host that throttles is still up.
 		return error.status === 429;
 	}
 
@@ -98,14 +88,8 @@ export interface Playlist {
 }
 
 /**
- * Reads an HLS playlist from its host, or from `mirrors` when it fails.
- *
- * Playback hands one reader that keeps what it read to everything that looks
- * at a stream, so a playlist the probe read is not fetched again to align a
- * dub or warm the stream.
- *
- * @throws {StreamUpstreamError} when no host serves it; a host throttling a
- *   burst for longer than is waited out fails with status 429.
+ * Playback shares one reader that keeps what it read, so a playlist is fetched only once.
+ * @throws {StreamUpstreamError} with status 429 when the host throttles for too long.
  */
 export type PlaylistReader = (
 	url: string,
@@ -116,7 +100,6 @@ export type PlaylistReader = (
 	},
 ) => Promise<Playlist>;
 
-/** Reads a playlist from upstream; see {@link PlaylistReader}. */
 export const readPlaylist: PlaylistReader = async (url, headers, { mirrors = [], signal } = {}) => {
 	const playlist = await readTarget(
 		{
@@ -136,7 +119,6 @@ export const readPlaylist: PlaylistReader = async (url, headers, { mirrors = [],
 	};
 };
 
-/** A playlist that may list variant streams, and how to read them. */
 class Master {
 	readonly #playlist: Playlist;
 	readonly #headers: Record<string, string>;
@@ -148,12 +130,6 @@ class Master {
 		this.#read = read;
 	}
 
-	/**
-	 * The first variant, as it is read, or the playlist itself when it is a
-	 * media playlist.
-	 *
-	 * @throws {StreamUpstreamError} when the variant cannot be read.
-	 */
 	first(): Promise<Playlist> {
 		/** A multivariant playlist's first variant stream, by its URI. */
 		const variantPattern = /#EXT-X-STREAM-INF[^\n]*\n\s*(?<uri>[^#\s][^\n]*)/u;
@@ -167,19 +143,11 @@ class Master {
 		const variantUrl = new URL(variant.trim(), this.#playlist.url).toString();
 
 		return this.#read(variantUrl, this.#headers, {
-			mirrors: mirrorsFor(variantUrl, this.#playlist.url),
+			mirrors: playlistHostMirrors(variantUrl, this.#playlist.url),
 		});
 	}
 }
 
-/**
- * A subtitle file's text, from its own host or a mirror.
- *
- * @param maximumBytes - Reads a file up to this large, without its drawings;
- *   see `WithoutDrawings`. Left out, a file too large to look at before
- *   playback starts is not read.
- * @returns `null` when neither can serve it right now, or it is too large.
- */
 export const readSubtitle = async (
 	url: string,
 	headers: Record<string, string>,
@@ -216,12 +184,6 @@ export interface StreamTimeline {
 	duration: number | null;
 }
 
-/**
- * The timeline of an HLS stream: the first variant's for a multivariant
- * playlist.
- *
- * @throws {StreamUpstreamError} when a playlist cannot be fetched.
- */
 export const streamTimeline = async (
 	url: string,
 	headers: Record<string, string>,
@@ -250,13 +212,6 @@ export const streamTimeline = async (
 	};
 };
 
-/**
- * Starts loading the first segments of a stream that is about to be played, so
- * that the player's first requests find them ready. Only a stream with a
- * single quality is warmed: with several, the player picks one, and a guess
- * would load segments nobody asks for. Failures are left to the player's own
- * requests.
- */
 export const warmStream = async (
 	url: string,
 	headers: Record<string, string>,
@@ -269,6 +224,8 @@ export const warmStream = async (
 
 	const { data: master, error } = await attempt(read(url, headers), StreamUpstreamError);
 
+	// With several qualities the player picks one, and a guess would load segments nobody asks
+	// for.
 	if (error || [...master.content.matchAll(variantsPattern)].length > 1) {
 		return;
 	}
@@ -290,7 +247,7 @@ export const warmStream = async (
 				expiresAt: 0,
 				headers,
 				kind,
-				mirrors: mirrorsFor(segmentUrl, playlist.url),
+				mirrors: playlistHostMirrors(segmentUrl, playlist.url),
 				url: segmentUrl,
 			});
 		}
@@ -300,19 +257,6 @@ export const warmStream = async (
 	readahead.warm(segments.slice(0, warmedSegments));
 };
 
-/**
- * Serves one proxied stream resource.
- *
- * Mount this so the token is the last path segment under a fixed prefix, for
- * example `GET /stream/:token`. Rewritten playlists reference their children
- * with bare relative tokens, which only resolve correctly under that layout.
- *
- * `Range` is forwarded so players can seek in progressive files.
- *
- * @throws {StreamTokenError} for a forged, malformed, or expired
- *   token, or one issued to another account.
- * @throws {StreamUpstreamError} when the upstream and its mirrors fail.
- */
 export const serveStream = async (
 	token: string,
 	request: {
@@ -334,6 +278,8 @@ export const serveStream = async (
 		return await resource.whole();
 	}
 
+	// Rewritten playlists use bare relative tokens, so the token must be the last path
+	// segment.
 	if (target.kind === "playlist") {
 		return await resource.playlist(request.signal);
 	}

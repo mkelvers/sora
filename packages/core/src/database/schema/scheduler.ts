@@ -3,12 +3,8 @@ import { pgTable, text } from "drizzle-orm/pg-core";
 import { timestamptz } from "./columns";
 
 /**
- * The graphile-worker pools of every running scheduler, and when each last
- * said it is alive. A pool that stops saying so, as when the process dies or
- * `bun --watch` restarts it without a graceful shutdown, holds its locked
- * jobs until someone releases them; see `pools.watch`.
- *
- * Rows of pools that stopped are pruned once they are a day old.
+ * When each scheduler pool last said it's alive. The jobs of a pool that stopped stay locked
+ * until `pools.watch` releases them.
  */
 export const pool = pgTable("scheduler_pool", {
 	heartbeatAt: timestamptz("heartbeat_at").notNull(),

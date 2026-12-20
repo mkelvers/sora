@@ -8,7 +8,6 @@ export interface Token {
 	weight: number;
 }
 
-/** The words of a line, without sound descriptions, markup, or punctuation, reduced to their stems. */
 export class Line {
 	static readonly #stopWords = new Set(
 		`a an the and or but so if of to in on at by for with from as is are was were be been am do does did
@@ -44,12 +43,10 @@ export class Line {
 		});
 	}
 
-	/** How much the line's words count for together; little words count for less. */
 	get weight() {
 		return this.tokens.reduce((sum, token) => sum + token.weight, 0);
 	}
 
-	/** The weight of the words the line has in common with `other`. */
 	shared(other: Token[]) {
 		const free = other.map(() => true);
 		let shared = 0;
@@ -66,10 +63,6 @@ export class Line {
 		return shared;
 	}
 
-	/**
-	 * How alike the line and `other` are, 0 to 1: twice the weight of the words
-	 * they share over the weight of both. Little words count for less.
-	 */
 	dice(other: Token[]) {
 		const shared = this.shared(other);
 		const otherWeight = other.reduce((sum, token) => sum + token.weight, 0);
@@ -77,7 +70,6 @@ export class Line {
 		return (2 * shared) / (this.weight + otherWeight || 1);
 	}
 
-	/** Whether the line has the word `token` is, allowing for a mishearing. */
 	has(token: Token) {
 		return this.tokens.some((other) => other.stem.same(token.stem));
 	}

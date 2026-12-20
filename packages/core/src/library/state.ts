@@ -3,10 +3,6 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../database/client";
 import { seriesState } from "../database/schema/library";
 
-/**
- * Clears some of what a user decided about a series (see `seriesState`),
- * and deletes the row once nothing is left in it.
- */
 export const clearSeries = async (
 	userId: string,
 	seriesId: string,

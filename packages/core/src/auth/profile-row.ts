@@ -1,7 +1,6 @@
 import type { profile } from "../database/schema/auth";
 import type { Profile } from "../models/account";
 
-/** A stored profile, as the database returns it. */
 export class ProfileRow {
 	readonly #row: typeof profile.$inferSelect;
 
@@ -9,7 +8,6 @@ export class ProfileRow {
 		this.#row = row;
 	}
 
-	/** The profile as clients see it. */
 	get profile(): Profile {
 		const row = this.#row;
 

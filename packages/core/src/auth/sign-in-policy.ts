@@ -20,16 +20,6 @@ const soraEmailSuffix = "@sora.invalid";
 
 const attempts = new Attempts();
 
-/**
- * Both HTTP password routes share fixed one-minute windows, five attempts per
- * client address and sixty per account. The API must establish the trusted
- * address before dispatch. Better Auth parses the body and still owns form
- * validation, password checks, and session creation.
- *
- * Each API replica grants its own budget and resets it on restart. At 10,000
- * buckets, new keys wait for a window to expire. A fleet-wide budget needs
- * shared atomic counters and expiry.
- */
 export const limitSignIn = createAuthMiddleware(async (endpoint) => {
 	const byUsername = endpoint.path === "/sign-in/username";
 

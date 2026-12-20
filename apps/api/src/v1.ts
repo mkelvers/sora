@@ -21,16 +21,7 @@ import { contract as transfer } from "./resources/transfer/contract";
 import { handlers as transferHandlers } from "./resources/transfer/handlers";
 import { handlers as watchlistHandlers } from "./resources/watchlist/handlers";
 
-/**
- * Version 1 of the API: each resource's handlers, from `resources/`, behind
- * the middleware every route shares.
- * Session routes return `{ meta, results }`: the core's models,
- * in snake_case, under `results`, and facts about the response, such as
- * paging or the IDs it is for, under `meta`.
- *
- * A breaking change to any route belongs in a new version mounted next to
- * this one, never here: deployed clients keep calling `/v1`.
- */
+/** A breaking change belongs in a new version beside this one: deployed clients keep calling `/v1`. */
 const api = new OpenAPIHono<V1Env>({
 	defaultHook: onInvalidRequest,
 });
@@ -39,16 +30,12 @@ api.route("/", nowWatchingHandlers());
 
 api.use("/auth/*", clientAddress);
 
-// Sign-up, sign-in, and sign-out, answered by Better Auth itself.
 api.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw));
 
-// The portfolio route above uses its own secret. Everything below but sign-in needs an account, the contract and the stream proxy
-// included, so nobody anonymous can make the server look anything up, and each
-// account is held to a generous ceiling.
+// Everything below needs an account, except sign-in and the portfolio route, which has its own secret.
 api.use(
 	except(
 		["/v1/auth/*"],
-		// Answers 401 unless the request carries a session, as a bearer token or cookie.
 		createMiddleware<V1Env>(async (c, proceed) => {
 			const session = await auth.api.getSession({
 				headers: c.req.raw.headers,
@@ -84,7 +71,6 @@ api.use(
 	),
 );
 
-/** Answers 403 unless the request carries the web app's key; see {@link isWebKey}. */
 const webClient = createMiddleware<V1Env>(async (c, proceed) => {
 	if (!isWebKey(c.req.header("X-Sora-Client-Key"))) {
 		return sendProblem(c, 403, "FORBIDDEN", "Media is only served to the Sora web app");
@@ -93,9 +79,7 @@ const webClient = createMiddleware<V1Env>(async (c, proceed) => {
 	await proceed();
 });
 
-// Media is served to the web app's own server and nothing else, for the
-// account that asked, so neither a token nor an account is enough on its own.
-// Segments arrive by the hundred, so streams have a ceiling of their own.
+// Media goes only to the web app's server. Segments arrive by the hundred, so streams get their own limit.
 api.use(playback.getPlayback.getRoutingPath(), webClient);
 
 api.use(
@@ -107,9 +91,7 @@ api.use(
 	}),
 );
 
-// Routes that change what everyone sees or make the server call out to
-// providers are limited further, so one account cannot spend the upstream
-// budgets alone.
+// These change what everyone sees or call providers, so one account can't spend the upstream budgets.
 api.use(
 	series.updateArtwork.getRoutingPath(),
 	rateLimit({

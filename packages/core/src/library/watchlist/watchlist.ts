@@ -9,10 +9,6 @@ import { clearSeries } from "../state";
 import { afterPlayback } from "./status";
 
 export const watchlist = {
-	/**
-	 * Moves a series' watchlist status on after the user played one of its
-	 * episodes, as {@link afterPlayback} says. Called by `progress.save`.
-	 */
 	async followPlayback(
 		userId: string,
 		seriesId: string,
@@ -81,7 +77,6 @@ export const watchlist = {
 		}
 	},
 
-	/** Lists a user's watchlist, the most recently changed first. */
 	async list(userId: string): Promise<WatchlistEntry[]> {
 		const rows = await db
 			.select({
@@ -123,19 +118,12 @@ export const watchlist = {
 		});
 	},
 
-	/** Takes a series off a user's watchlist. Their progress in it stays. */
 	async remove(userId: string, seriesId: string) {
 		await clearSeries(userId, seriesId, {
 			watchlist: true,
 		});
 	},
 
-	/**
-	 * Puts a series on a user's watchlist with a status, or changes the status
-	 * of one already there. Picking the status it has changes nothing.
-	 *
-	 * @throws {UnknownSeriesError} when the ID does not identify a series.
-	 */
 	async set(userId: string, seriesId: string, status: WatchlistStatus) {
 		await titles.assertExists(seriesId);
 		await db
@@ -158,10 +146,6 @@ export const watchlist = {
 			});
 	},
 
-	/**
-	 * Lists the status of every title on a user's watchlist without loading
-	 * their cards, for callers that only need to know what is listed.
-	 */
 	async statuses(userId: string): Promise<WatchlistStatusEntry[]> {
 		const rows = await db
 			.select({

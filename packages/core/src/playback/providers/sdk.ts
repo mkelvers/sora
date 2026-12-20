@@ -24,17 +24,6 @@ export interface ProviderTraits {
 	listsLanguages: boolean;
 }
 
-/**
- * Whether a series found by searching titles is the anime.
- *
- * The title must be about as alike as `anime-sdk` asks and number the same
- * instalment ("Season 2" never matches "Season 3"). When AniList knows how
- * many episodes the anime has, the provider's list may not run past them: a
- * longer list is a whole series holding the anime's special, film or one
- * season among others, and playing it would number the episodes wrong. A
- * shorter list, or none, is kept; the title is right and the provider is only
- * missing episodes.
- */
 export const acceptsTitleMatch = (anime: Anime, matchedTitle: string, listed: number) => {
 	/** How many episodes more than the anime's count a provider's list may have. */
 	const episodeCountTolerance = 3;
@@ -67,10 +56,10 @@ export const acceptsTitleMatch = (anime: Anime, matchedTitle: string, listed: nu
 		return true;
 	}
 
+	// A longer list is a whole series holding this entry, and would number the episodes wrong.
 	return listed <= anime.episodes + episodeCountTolerance;
 };
 
-/** An `anime-sdk` episode as a {@link ProviderEpisode}. */
 export const toEpisode = (unit: IContentUnit): ProviderEpisode => ({
 	addedAt: null,
 	id: unit.id,
@@ -80,12 +69,6 @@ export const toEpisode = (unit: IContentUnit): ProviderEpisode => ({
 	title: unit.title,
 });
 
-/**
- * A {@link StreamProvider} backed by an `anime-sdk` provider: series are
- * matched by `anime-sdk`'s mapping client, and episodes and streams come from
- * the provider as it ships. Providers that need more override the methods
- * they differ in.
- */
 export class SdkStreamProvider<
 	TProvider extends SdkProvider = BaseProvider,
 > implements StreamProvider {
@@ -104,13 +87,6 @@ export class SdkStreamProvider<
 		this.listsLanguages = traits.listsLanguages;
 	}
 
-	/**
-	 * Matches the anime through `anime-sdk`, which tries IDs first and then
-	 * searches by title. A title search takes a title that merely resembles the
-	 * anime, such as an earlier season, so it is kept only when {@link acceptsTitleMatch}
-	 * agrees; other providers' lists are numbered by episode, so a wrong
-	 * season would play the wrong episodes.
-	 */
 	async findMedia(anime: Anime): Promise<ProviderMatch | null> {
 		// The anime in the shape `anime-sdk`'s mapping client matches on: titles
 		// and synonyms for fuzzy search, year and episode count as discriminators,
@@ -146,6 +122,7 @@ export class SdkStreamProvider<
 			return null;
 		}
 
+		// A title search can return an earlier season, which would play the wrong episodes.
 		if (resolution.method === "fuzzy") {
 			const units = await this.sdk.fetchContentUnits(`${this.id}:${resolution.rawMediaId}`);
 
@@ -168,14 +145,6 @@ export class SdkStreamProvider<
 		return units.map(toEpisode);
 	}
 
-	/**
-	 * Resolves the stream `anime-sdk` hands out for `language`, keeping only
-	 * videos in that language. Some providers ignore the language they are
-	 * asked for and always serve one: AnimeParadise answers a dub request with
-	 * its Japanese-audio sub, which must not pass for a dub.
-	 *
-	 * @throws {Error} when no video is in `language`.
-	 */
 	async resolveStream(episodeId: string, language: ContentLanguage): Promise<ProviderStream> {
 		const resolved = await this.sdk.resolveStream(episodeId, language);
 
@@ -183,6 +152,7 @@ export class SdkStreamProvider<
 			throw new Error("No video streams returned");
 		}
 
+		// AnimeParadise answers a dub request with its Japanese-audio sub.
 		const streams = resolved.streams.filter(
 			(stream) => stream.language === undefined || stream.language === language,
 		);
@@ -217,10 +187,6 @@ export class SdkStreamProvider<
 	}
 }
 
-/**
- * The provider's raw ID within an episode ID, which `anime-sdk` prefixes
- * with the provider ID.
- */
 export const rawEpisodeId = (id: string, episodeId: string) => {
 	const prefix = `${id}:`;
 

@@ -24,7 +24,6 @@ export interface Outcome {
 	updated: number;
 }
 
-/** A stored series with an episode TMDB is behind on, and how long ago each lack began. */
 export class Behind {
 	static readonly schema = z.object({
 		anilist_id: z.number(),
@@ -43,7 +42,6 @@ export class Behind {
 		this.#row = row;
 	}
 
-	/** Lays the series out again, when it has no TMDB show and has gone unmatched or without details too long. */
 	async relayout(): Promise<Outcome> {
 		const row = this.#row;
 		const isUnmatched = row.key.startsWith("anilist:");
@@ -77,7 +75,6 @@ export class Behind {
 		};
 	}
 
-	/** Asks TMDB again for the series' show, and queues the series when its layout is stale. */
 	async refresh(
 		showId: number,
 		fetchedAt: ReadonlyMap<string, number>,
@@ -194,7 +191,6 @@ export class Behind {
 		};
 	}
 
-	/** Which episodes TMDB lists for a show, by season and number. */
 	static #keys(show: TmdbShow) {
 		return show.episodes
 			.map((episode) => `${episode.season_number}:${episode.episode_number}`)

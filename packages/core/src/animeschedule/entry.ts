@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** One entry of AnimeSchedule's timetable. */
 export class Entry {
 	/** One release in AnimeSchedule's timetable, as far as it is read. */
 	static readonly schema = z.object({
@@ -41,12 +40,6 @@ export class Entry {
 		this.#entry = entry;
 	}
 
-	/**
-	 * Whether the entry is held back rather than coming out when listed. The
-	 * timetable keeps a delayed episode in each week until it airs, marked
-	 * `delayed-air` in the week it was due and only by `delayedText` in the
-	 * weeks between, so a listed time within the hold is not when it airs.
-	 */
 	get heldBack(): boolean {
 		const entry = this.#entry;
 
@@ -54,6 +47,7 @@ export class Entry {
 			return true;
 		}
 
+		// The weeks of a longer delay are only marked by this text.
 		if (!entry.delayedText) {
 			return false;
 		}
@@ -65,7 +59,6 @@ export class Entry {
 		return (from === null || airsAt >= from) && (until === null || airsAt < until);
 	}
 
-	/** The time of a hold's start or end, or `null` when AnimeSchedule does not know it. */
 	#known(bound: "delayedFrom" | "delayedUntil"): number | null {
 		const date = this.#entry[bound];
 

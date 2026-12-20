@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 
 import type { Json } from "@sora/shared";
 
-/** The text of an AniList operation, as sent in a request. */
 export class Query {
 	readonly #text: string;
 
@@ -10,11 +9,6 @@ export class Query {
 		this.#text = text;
 	}
 
-	/**
-	 * The operation's name.
-	 *
-	 * @throws {TypeError} when the document is not a named operation.
-	 */
 	get name(): string {
 		const name = /\b(?:query|mutation)\s+(?<name>\w+)/u.exec(this.#text)?.[1];
 
@@ -25,13 +19,9 @@ export class Query {
 		return name;
 	}
 
-	/**
-	 * A stable key for this query asked with `variables`.
-	 *
-	 * Object keys are sorted so `{ a, b }` and `{ b, a }` share a stored response, and the
-	 * query text is included so editing an operation leaves its stored responses behind.
-	 */
 	key<TVariables>(variables: TVariables): string {
+		// The query text is included, so editing an operation leaves its stored responses
+		// behind.
 		return createHash("sha256")
 			.update(this.#text)
 			.update("\0")

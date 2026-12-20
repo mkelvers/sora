@@ -2,13 +2,6 @@ import { boolean, index, pgEnum, pgTable, text } from "drizzle-orm/pg-core";
 
 import { timestamptz } from "./columns";
 
-/**
- * Tables Better Auth reads and writes through its Drizzle adapter; see
- * `src/auth`. Their columns follow Better Auth's schema and change only with
- * it. Better Auth calls the account its `user`, and a sign-in method its
- * `account`; these tables are prefixed so neither reads as Sora's own.
- */
-
 /** The animated DiceBear styles a profile's avatar may be drawn in. */
 export const avatarStyle = pgEnum("avatar_style", ["sprouts", "critters"]);
 

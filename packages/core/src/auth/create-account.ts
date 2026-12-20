@@ -1,15 +1,3 @@
-/**
- * Creates an account, as signing up is turned off:
- * `bun run auth:create-account <username>`.
- *
- * Asks for the password without echoing it, so it stays out of the terminal
- * and shell history. With `--password-stdin`, it reads the password from the
- * first line of standard input instead, for scripts such as the installer,
- * which have no terminal to ask in; the password still never appears in the
- * command line or the environment. It is hashed the way Better Auth hashes it
- * on sign-up, and the account gets its first profile, named after it, from
- * the same hook sign-up runs.
- */
 import { z } from "zod";
 
 import { db } from "../database/client";

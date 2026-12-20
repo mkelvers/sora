@@ -46,10 +46,6 @@ export const minBackdropSize = {
 	width: 3840,
 } as const;
 
-/**
- * The well-liked, popular TV seasons and films of the search index, airing or
- * from the last year; see {@link isCurrent}, which this narrows down to.
- */
 export const worthFeaturing = (now: Date) =>
 	and(
 		eq(animeSearch.isAdult, false),
@@ -68,17 +64,10 @@ export const worthFeaturing = (now: Date) =>
 		),
 	);
 
-/** What one profile is featured in one rotation. */
 class Picker {
 	/**
-	 * Whether the backdrop readers see is a 4K one without text on it, and one
-	 * picture rather than a collage of panels. An upscaled backdrop (see
-	 * `titleBackdropUpscale`) is its original with a larger size: it counts by
-	 * the original's language and collage check and its own size. TMDB's default is often smaller,
-	 * has the title printed on it, or is a collage, so a title only qualifies
-	 * once its images are stored and looked at (see `storeImages`). Nothing here chooses a
-	 * backdrop: a title whose shown one is not good enough is left out until
-	 * someone chooses a better one.
+	 * Whether the shown backdrop is 4K, has no text and isn't a collage. A title that fails is
+	 * left out until someone chooses a better one.
 	 */
 	static readonly #cleanBackdrop = sql<boolean>`exists (
 		select 1 from ${titleImage}
@@ -121,11 +110,6 @@ class Picker {
 		this.#now = now;
 	}
 
-	/**
-	 * Series the profile is never featured: those it completed, which have
-	 * nothing new for it, and every season of a show it dropped or rated
-	 * {@link Picker.#dislikedRating} stars or fewer.
-	 */
 	async unwanted(): Promise<Set<string>> {
 		const userId = this.#userId;
 
@@ -166,11 +150,6 @@ class Picker {
 		return new Set([...rejected, ...completed].map((row) => row.id));
 	}
 
-	/**
-	 * Where each featured card opens: the first season of its show, by release,
-	 * that the profile has not completed, so a title it never watched starts at
-	 * its beginning. A show it completed in full opens at the card itself.
-	 */
 	async starts(cards: readonly SeriesCard[]): Promise<FeaturedCard[]> {
 		const userId = this.#userId;
 
@@ -228,13 +207,6 @@ class Picker {
 		}));
 	}
 
-	/**
-	 * Picks titles to feature for the rotation from the search index, leaving out
-	 * `excluded`, with their cards. `lastPicked` holds the rotation each title
-	 * was last featured in, `shown` how many are featured this rotation
-	 * already, and `taste` the profile's genre weights (see `Taste.weights`);
-	 * see {@link order} and {@link arrange}.
-	 */
 	async pick({
 		excluded,
 		lastPicked,
@@ -367,7 +339,6 @@ class Picker {
 		};
 	}
 
-	/** When the newest episode of each series aired, up to `now`, by series ID. */
 	async #airings(seriesIds: readonly string[]) {
 		const now = this.#now;
 
@@ -395,7 +366,6 @@ class Picker {
 		);
 	}
 
-	/** The AniList activity of each entry over the last month, by AniList ID. */
 	async #activities(anilistIds: readonly number[]) {
 		const now = this.#now;
 
@@ -420,36 +390,6 @@ class Picker {
 }
 
 export const featured = {
-	/**
-	 * The {@link slideCount} titles to feature on a profile's home page, those
-	 * with a reason to be there now first: it is airing, its season ended or its
-	 * film came out in the last four weeks, many people watch it right now, or
-	 * people on AniList talk about it more than a month ago; see
-	 * {@link reasonsOf}. Every one is well liked and widely known, airing or
-	 * from the last year (see {@link isCurrent}). The seasons of one show share
-	 * its backdrop and logo, so a show is featured through its newest current
-	 * season.
-	 *
-	 * They are picked once a day, at 06:00 UTC (see `changeAt`), in each
-	 * profile's own order, and kept for the day. Titles more talked about, and
-	 * those in the genres the profile completed, watched and rated well, are
-	 * more likely first; see {@link affinityOf}. A season the profile completed
-	 * is never featured, nor any season of a show it dropped or rated two stars
-	 * or fewer, and one that becomes so during the day gives its place to
-	 * another, as does one that can no longer be shown. A title featured before
-	 * comes back ahead of others only with something new: an episode aired
-	 * since, or it rises again a week or more later (see {@link hasNews});
-	 * otherwise it only fills the carousel when too few others can, airing
-	 * titles first; see {@link order}.
-	 *
-	 * Reads only the database: candidates come from the search index, and their
-	 * AniList activity from what `storeActivity` stores.
-	 * Long-running titles such as Detective Conan are left out, as are spin-offs
-	 * and side stories that AniList gives a parent story, such as My Hero
-	 * Academia: Vigilantes, which readers know by the show it belongs to, and those
-	 * without a backdrop and logo to draw, and those nothing streams. Candidates not stored yet are queued for the
-	 * scheduler, a few with each pick, so later picks find them.
-	 */
 	async list(userId: string, now = new Date()): Promise<FeaturedCard[]> {
 		const rotation = numberOf(now);
 		const picker = new Picker(userId, rotation, now);

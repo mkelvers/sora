@@ -75,15 +75,10 @@ RUN cd packages/core \
 FROM base AS audio-tools
 COPY --from=mwader/static-ffmpeg:9.0.2-1 /ffmpeg /usr/local/bin/ffmpeg
 
-# The graphics card tools: Real-ESRGAN upscales backdrops on request, and
-# whisper.cpp hears what each dub says so its subtitles can be timed to it.
-# Both run on the graphics card only: the scheduler needs /dev/dri, so it runs
-# under Docker Compose, not Swarm. Trixie's Mesa 25.0 hangs the homelab's
-# Radeon Vega 8 on the upscaling model; backports' Mesa 26 runs it. The
-# software Vulkan driver is removed, so without a graphics card both stop
-# instead of holding every processor for an hour.
-# Real-ESRGAN only publishes an x86-64 Linux build. The download is checked
-# against its hash and unpacked with Python's zipfile, so no curl or unzip.
+# GPU only, so the software Vulkan driver is removed: without a card these fail instead of
+# holding
+# every processor for an hour. Mesa comes from backports because 25.0 hangs the homelab's Vega
+# 8.
 FROM scratch AS realesrgan-download
 ADD --checksum=sha256:e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96 \
 	https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip /realesrgan.zip
@@ -127,11 +122,7 @@ ENV REALESRGAN_BINARY=/opt/realesrgan/realesrgan-ncnn-vulkan
 COPY --from=whisper-build /opt/whisper/whisper-cli /opt/whisper/whisper-cli
 COPY --from=whisper-download --chmod=644 /ggml-small.en.bin /opt/whisper/ggml-small.en.bin
 ENV WHISPER_BINARY=/opt/whisper/whisper-cli
-# ggml's Vulkan shaders compute in 16-bit floats where the GPU can. On the
-# homelab's Vega 8 that changed what whisper.cpp heard: Solo Leveling E1 came
-# out 15.8% different from the CPU's words, with repeated lines, and 83% of
-# its lines timed against 90%. In 32-bit floats the words match the CPU's
-# exactly, for about 15% more time.
+# 16-bit floats made whisper.cpp mishear and repeat lines on the homelab's Vega 8.
 ENV GGML_VK_DISABLE_F16=1
 
 # On arm64, REALESRGAN_BINARY and WHISPER_BINARY stay unset, so upscaling a

@@ -13,20 +13,6 @@ export interface AiringBroadcast {
 	airingAt: string;
 }
 
-/**
- * When each scheduled episode of the given AniList entries airs or aired, as
- * AniList's airing schedule records it: the moment of broadcast, which a
- * TMDB air date in Japan's calendar can place a day late.
- *
- * Episodes yet to air are included, so a response fetched just before a
- * broadcast still dates the episode it covers.
- *
- * Entries AniList has no schedule for, as for most older anime, have no
- * episodes in the result.
- *
- * @returns Broadcast times keyed by {@link anilistKey}.
- * @throws {UpstreamUnavailableError} when AniList cannot be reached.
- */
 export const fetchEpisodeAirings = async (
 	anilistIds: readonly number[],
 ): Promise<Map<string, Date>> => {

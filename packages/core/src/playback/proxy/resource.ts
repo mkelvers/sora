@@ -6,10 +6,9 @@ import { isDisguised, unwrapDisguised } from "./segment";
 import { cleanWebVtt, paceWebVtt, retimeWebVtt } from "./subtitle";
 import { StreamToken } from "./token";
 import type { StreamTarget } from "./token";
-import { fetchTarget, largestSubtitleBytes, mirrorsFor, readTarget } from "./upstream";
+import { fetchTarget, largestSubtitleBytes, playlistHostMirrors, readTarget } from "./upstream";
 import { StreamUpstreamError } from "./upstream-error";
 
-/** One stream resource a token lets the proxy serve. */
 export class Resource {
 	readonly #target: StreamTarget;
 
@@ -17,7 +16,6 @@ export class Resource {
 		this.#target = target;
 	}
 
-	/** A whole segment, served from the read-ahead. */
 	async whole() {
 		const segment = await readahead.read(this.#target);
 
@@ -36,10 +34,6 @@ export class Resource {
 		});
 	}
 
-	/**
-	 * The playlist with its URIs rewritten to new tokens. Its segments' order is
-	 * remembered for the read-ahead.
-	 */
 	async playlist(signal: AbortSignal | undefined) {
 		/** Playlists are buffered for rewriting; anything larger is not a playlist. */
 		const maximumBytes = 4 * 1024 * 1024;
@@ -73,7 +67,7 @@ export class Resource {
 				expiresAt: target.expiresAt,
 				headers: target.headers,
 				kind,
-				mirrors: mirrorsFor(url, upstream.url),
+				mirrors: playlistHostMirrors(url, upstream.url),
 				url,
 			};
 
@@ -96,10 +90,6 @@ export class Resource {
 		});
 	}
 
-	/**
-	 * A subtitle or key, read whole. WebVTT subtitles are cleaned up (see
-	 * {@link cleanWebVtt}), retimed and paced only when borrowed from another version.
-	 */
 	async small(signal: AbortSignal | undefined) {
 		/** The signature a WebVTT file starts with, after an optional byte order mark. */
 		const webVttHeader = /^﻿?WEBVTT/u;
@@ -163,11 +153,6 @@ export class Resource {
 		});
 	}
 
-	/**
-	 * The resource streamed through, from `range` when one is asked for. A whole
-	 * segment that starts with a disguising image header is buffered and the
-	 * image removed.
-	 */
 	async stream(range: string | null, signal: AbortSignal | undefined) {
 		const target = this.#target;
 		const upstream = await fetchTarget(target, range, signal);

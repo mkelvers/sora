@@ -22,20 +22,13 @@ export interface RoleRelation {
 }
 
 /**
- * Where a title belongs on its franchise's page.
- *
- * - `season`: the main story path.
- * - `extra`: a film, OVA, or special that continues or sits inside the story,
- *   or a worthwhile one-off that is not tied to it.
- * - `spin_off`: a story of its own that shares the world or characters.
- * - `recap`: a summary or compilation of titles that are already listed.
- * - `alternative`: another adaptation of a story the main path already tells.
- * - `noise`: music videos, clips, and titles too short or too little watched
- *   to be worth a reader's time.
+ * - `extra`: continues the story, or is a worthwhile one-off.
+ * - `spin_off`: a story of its own in the same world.
+ * - `alternative`: retells a story the main path already tells.
+ * - `noise`: music videos, clips, and titles too short or too little watched to list.
  */
 export type FranchiseRole = "season" | "extra" | "spin_off" | "recap" | "alternative" | "noise";
 
-/** The titles on a franchise's main story path, and how AniList relates the franchise's titles. */
 class MainPath {
 	/** Anything but a direct sequel or prequel needs one of these to count as worth watching. */
 	static readonly #worthwhileScore = 60;
@@ -54,7 +47,6 @@ class MainPath {
 		this.#main = main;
 	}
 
-	/** The role of `title`; see {@link classify}. */
 	role(title: RoleTitle): FranchiseRole {
 		const worthwhilePopularity = 2000;
 
@@ -157,25 +149,6 @@ class MainPath {
 	}
 }
 
-/**
- * Gives every title exactly one {@link FranchiseRole}.
- *
- * `main` holds the AniList IDs already on the main story path (the seasons
- * {@link Franchise} lists). Everything else is decided by how AniList
- * relates it to them, then by format and runtime:
- *
- * 1. Music, and titles marked as another title's summary, are never listed.
- * 2. A title on the main path is a `season`.
- * 3. An alternative to a main title is an `alternative`.
- * 4. A sequel or prequel of a main title is an `extra`, however little it is
- *    rated: it continues the story.
- * 5. Anything else, linked or not, is `noise` unless it has a real runtime and
- *    is rated or watched enough. A runtime AniList does not give is not held
- *    against the title. What passes is a `spin_off` when it shares only the
- *    world or characters, or is a TV or web series of more than two episodes,
- *    and otherwise an `extra`. How the main story lists the title decides
- *    this over how the title lists the main story.
- */
 export const classify = (
 	titles: readonly RoleTitle[],
 	relations: readonly RoleRelation[],

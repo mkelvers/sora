@@ -43,31 +43,6 @@ export interface PoolWatch {
 }
 
 export const pools = {
-	/**
-	 * Keeps the scheduler's graphile-worker pools marked alive in
-	 * `scheduler_pool`, releases the jobs of pools that are not, and notices a
-	 * pool of its own that stops taking jobs.
-	 *
-	 * A pool that stops without a graceful shutdown keeps the jobs it had
-	 * locked for graphile-worker's four hours. That happens whenever a process
-	 * dies, and in development each time `bun --watch` restarts the scheduler,
-	 * which leaves layouts a viewer waits on locked by a pool that is gone.
-	 *
-	 * Every {@link heartbeatMs}, each scheduler marks its own pools alive, then
-	 * releases the jobs locked more than the dead-pool cutoff ago by pools that
-	 * have not been marked alive that long, whichever scheduler they belonged
-	 * to. It does so once at start too, so a restart releases what the process
-	 * it replaces left locked.
-	 *
-	 * A pool can also stay alive and quietly stop asking for jobs: on
-	 * 2026-11-28 the main pool's workers all finished a job at once and never
-	 * asked for another, with nothing logged, while its cron went on queueing
-	 * jobs for hours. So each heartbeat also looks at every pool with a free
-	 * slot that has started no job for {@link stallAfterMs}; if a job it runs
-	 * has been free to take for that long, {@link PoolWatch.stalled} rejects,
-	 * and the scheduler exits to be started again. graphile-worker's own
-	 * errors and shutdowns, which it logs only when debugging, are logged too.
-	 */
 	watch(): PoolWatch {
 		/** How often a scheduler says its pools are alive, and looks for dead ones. */
 		const heartbeatMs = 30_000;
@@ -84,7 +59,6 @@ export const pools = {
 
 		let running = Promise.resolve();
 
-		/** Rejects {@link stalled} when `watched` has a free slot and has left a job waiting. */
 		const look = async (watched: Watched, now: Date) => {
 			const isQuiet =
 				watched.running.size < watched.concurrency &&

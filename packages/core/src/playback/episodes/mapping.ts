@@ -17,14 +17,6 @@ export interface ProviderMedia {
 	episodeOffset: number;
 }
 
-/**
- * Resolves where an anime is in a provider's catalogue, using the stored
- * mapping when it is still valid. Returns `null` when the provider has no
- * confident match.
- *
- * @param options.retryUnmatched - Search again even if a failed match is
- *   younger than a day, for anime that may have just premiered.
- */
 export const getProviderMedia = async (
 	anime: Anime,
 	provider: StreamProvider,

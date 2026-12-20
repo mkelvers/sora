@@ -2,7 +2,6 @@ import { attempt, second } from "@sora/shared";
 
 import { sampleRate } from "./spectrum";
 
-/** Audio in any format ffmpeg reads, arriving in chunks. */
 export class Samples {
 	readonly #chunks: AsyncIterable<Uint8Array>;
 
@@ -10,12 +9,6 @@ export class Samples {
 		this.#chunks = chunks;
 	}
 
-	/**
-	 * The audio decoded to mono 16-bit samples at the fingerprint's sample
-	 * rate, read as the chunks arrive.
-	 *
-	 * @throws {Error} when ffmpeg fails.
-	 */
 	async read() {
 		/** How long ffmpeg may take to decode one stretch of audio. */
 		const decodeTimeoutMs = 5 * 60 * second;

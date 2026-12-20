@@ -18,20 +18,6 @@ import { planNextCheck } from "./airing-plan";
 import type { AiringState } from "./airing-plan";
 import { Tracked } from "./tracked";
 
-/**
- * Follows one anime while it airs.
- *
- * Each run fetches the anime from AniList again, asks every provider for its
- * episode list, and stores both. When either changed what a layout reads,
- * its stored series is queued to be laid out again; most runs, such as the
- * retries while an episode is awaited, change nothing, and a layout costs
- * AniList requests every other job waits on. The next run is scheduled with
- * {@link planNextCheck}. The final run schedules nothing, and the anime is
- * never fetched again.
- *
- * Throwing lets graphile-worker retry the run with backoff, which is how an
- * AniList outage is handled.
- */
 export const track: Task = async (rawPayload, helpers) => {
 	const payload = parseInput(
 		z.object({
@@ -68,6 +54,7 @@ export const track: Task = async (rawPayload, helpers) => {
 		onAniKoto.latest !== releasedBefore ||
 		JSON.stringify(tracked.layout) !== JSON.stringify(new Tracked(before.data).layout);
 
+	// Each layout costs AniList requests that every other job waits on.
 	if (isChanged) {
 		await scheduleRefresh(anime.data.id);
 	}
@@ -130,13 +117,6 @@ export const track: Task = async (rawPayload, helpers) => {
 /** The graphile-worker task that restarts tracking for airing anime that lost their check. */
 export const reviveChecksTask = "revive-airing-checks";
 
-/**
- * Restarts tracking for every stored anime that is not finished but has no
- * live check, such as one whose check failed on every retry during a long
- * AniList outage.
- *
- * Runs periodically as a safety net; normally each check schedules the next.
- */
 export const reviveChecks: Task = async (_payload, helpers) => {
 	const revived = await db.execute(sql`
     select graphile_worker.add_job(

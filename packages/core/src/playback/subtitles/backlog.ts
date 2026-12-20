@@ -5,12 +5,8 @@ import { dubTranscription } from "../../database/schema/playback";
 import { nextTranscription, streaming } from "./sql/backlog.generated";
 
 /**
- * What listening to a dub episode came to:
- *
- * - `retimed`: its lines were matched to what the dub says.
- * - `unmatched`: no timing was made. The dub already has dialogue, the scripts
- *   differ, or the sub has too few lines.
- * - `failed`: it could not be streamed or heard; it is tried again later.
+ * `unmatched` means the dub has its own dialogue, the scripts differ, or there are too few
+ * lines. `failed` is tried again later.
  */
 export type TranscriptionOutcome = "retimed" | "unmatched" | "failed";
 
@@ -27,11 +23,6 @@ export interface DueEpisode {
 
 /** Every dub episode still to be listened to, worked through one at a time. */
 export const backlog = {
-	/**
-	 * Makes an episode due again whose sub or dub is now other encodes than
-	 * the ones listened to, so their timings fit no stream anyone gets. An
-	 * episode that failed keeps its failures and waits as before.
-	 */
 	async forget(episode: { seriesId: string; episode: number }) {
 		await db
 			.delete(dubTranscription)
@@ -44,11 +35,6 @@ export const backlog = {
 			);
 	},
 
-	/**
-	 * The dub episode to listen to next, or `null` when none is due, in the
-	 * order `backlog.sql` describes. While someone streams, only episodes of
-	 * series someone plays in dub are picked.
-	 */
 	async next(): Promise<DueEpisode | null> {
 		const [row] = await nextTranscription.run(
 			{
@@ -60,7 +46,6 @@ export const backlog = {
 		return row ?? null;
 	},
 
-	/** Stores how listening to an episode went, counting failures in a row. */
 	async record(
 		episode: {
 			seriesId: string;
@@ -93,7 +78,6 @@ export const backlog = {
 			});
 	},
 
-	/** Whether someone is playing an episode now; see `backlog.sql`. */
 	async streaming() {
 		const [row] = await streaming.run(undefined, sqlConnection);
 

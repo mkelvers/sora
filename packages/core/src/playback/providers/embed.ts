@@ -9,7 +9,6 @@ import type { ContentLanguage } from "../../models/series";
 import { Label } from "./label";
 import type { ProviderStream } from "./provider";
 
-/** A MegaPlay embed page for one episode and language. */
 export class Embed {
 	/**
 	 * MegaPlay's player script encrypts the source URL into an `enc` field with
@@ -67,10 +66,6 @@ export class Embed {
 	readonly #referer: string;
 	readonly #language: ContentLanguage;
 
-	/**
-	 * @param url - The `megaplay.buzz/stream/...` embed for one episode and language.
-	 * @param referer - The page that embeds the player; MegaPlay checks it.
-	 */
 	constructor(http: HttpClient, url: string, referer: string, language: ContentLanguage) {
 		this.#http = http;
 		this.#url = url;
@@ -78,12 +73,6 @@ export class Embed {
 		this.#language = language;
 	}
 
-	/**
-	 * The embed's stream, with the opening and ending MegaPlay's player ships
-	 * with it.
-	 *
-	 * @throws {Error} when the embed or its sources cannot be read.
-	 */
 	async stream(): Promise<ProviderStream> {
 		/** MegaPlay's CDNs reject media requests without this referer. */
 		const mediaReferer = "https://megaplay.buzz/";
@@ -179,11 +168,6 @@ export class Embed {
 		};
 	}
 
-	/**
-	 * The `getSources` payload behind the embed page.
-	 *
-	 * @throws {Error} when the embed or its sources cannot be read.
-	 */
 	async #sources() {
 		const pageResponse = await this.#http.get(this.#url, {
 			headers: {

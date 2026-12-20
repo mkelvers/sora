@@ -16,7 +16,6 @@ import {
 	ProfileParams,
 } from "../../openapi/schemas";
 
-/** A profile's watchlist and ratings. */
 export const contract = {
 	getRating: createRoute({
 		description: "The stars the profile gave the title, or null when it has not rated it.",

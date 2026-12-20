@@ -1,12 +1,3 @@
-/** Normalizers for AniList's text and date formats. */
-
-/**
- * Removes AniList's HTML markup and everything after the story itself.
- *
- * AniList synopses may contain `<br>`, `<i>`, and HTML entities even with
- * `asHtml: false`, label their parts (`OVA 1:`), and often end with
- * `(Source: Crunchyroll)` or a note on how the release was sold.
- */
 export const plain = (value: string) => {
 	const namedEntities = new Map<string, string>(
 		Object.entries({
@@ -60,21 +51,9 @@ export const plain = (value: string) => {
  */
 export const aboutLength = 560;
 
-/**
- * A sentence that only names the release or how it relates to another, such
- * as `The second season of Frieren.` or `Sequel to Tokyo Revengers.`
- */
 export const placeholder =
 	/^(?:the )?(?:(?:(?:first|second|third|fourth|fifth|sixth|final|\d+(?:st|nd|rd|th)) (?:season|part|cour)|(?:season|part|cour) \d+) of|(?:sequel|prequel|continuation|remake|recap|adaptation|spin-?off|side[- ]story|compilation)(?: (?:movie|film|series))? (?:to|of|for))\b[^.!?]*[.!?]?$/iu;
 
-/**
- * A synopsis cut down to its premise: AniList's or TMDB's text as
- * {@link plain}, in one paragraph, with as many of its opening sentences
- * as fit in `length` characters, 320 unless told otherwise. The opening sets up the story; what follows is
- * mostly cast lists and subplots. A first sentence too long on its own is
- * cut at a word. A sentence that only names the release is left out
- * when the text has more to say.
- */
 export const synopsis = (value: string, length = 320) => {
 	const all: string[] = [];
 
@@ -123,7 +102,6 @@ export const synopsis = (value: string, length = 320) => {
 	return summary;
 };
 
-/** Formats an AniList fuzzy date as the most precise ISO 8601 prefix available. */
 export const fuzzyDate = (date: {
 	year: number | null;
 	month: number | null;

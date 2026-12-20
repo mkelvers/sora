@@ -3,12 +3,8 @@ import { defined } from "@sora/shared";
 import { Boundaries } from "./boundaries";
 
 /**
- * From a point on one timeline on, where the same picture sits on another:
- * a time `t` lands at `t + offset + rate * (t - from)`, in seconds.
- *
- * `rate` is how much faster the other encode runs, such as -0.0002 for a dub
- * that loses 0.2 s over 1000 s, or 0.04 for PAL's 25 fps from 24. Encodes
- * that run at one speed have a rate of 0.
+ * From `from` on, a time `t` lands at `t + offset + rate * (t - from)`, in seconds.
+ * `rate` is how much faster the other encode runs, such as 0.04 for PAL's 25 fps from 24.
  */
 export interface TimelineShift {
 	from: number;
@@ -25,14 +21,6 @@ interface Pair {
 	offset: number;
 }
 
-/**
- * Matched boundary pairs, with running sums so the straight line through any
- * run of them, and how far the pairs stray from it, are found at once.
- *
- * Lines are fitted to the offsets less `base` per second, the rate the
- * encodes were matched at, so a run that keeps that rate needs no rate of its
- * own.
- */
 class Pairs {
 	/**
 	 * What a run's own rate must save in squared seconds to be used. Without
@@ -69,12 +57,6 @@ class Pairs {
 		}
 	}
 
-	/**
-	 * The line through pairs `first` up to `end`, not included: through their
-	 * mean time and offset, at the base rate unless a rate of its own strays
-	 * less by more than it costs. `cost` is the squared seconds the pairs
-	 * stray from it, plus that cost when it has a rate of its own.
-	 */
 	line(first: number, end: number) {
 		const count = end - first;
 		const time = defined(this.#time[end]) - defined(this.#time[first]);
@@ -116,11 +98,6 @@ class Pairs {
 	}
 }
 
-/**
- * The candidate per row that matches most rows overall, paying `switchPenalty`
- * per change (Viterbi). By default an offset must win 6 matches to be worth
- * switching to, so stray matches cannot.
- */
 export const bestPath = (matches: boolean[][], switchPenalty = 6) => {
 	let scores = defined(matches[0]).map(Number);
 	const cameFrom: number[][] = [];
@@ -149,34 +126,6 @@ export const bestPath = (matches: boolean[][], switchPenalty = 6) => {
 	return path;
 };
 
-/**
- * Maps one encode's timeline onto another's, such as a sub's onto its dub's,
- * from their HLS segment boundaries.
- *
- * Segments are cut at keyframes, and encoders put keyframes at scene cuts, so
- * two encodes of the same picture share most boundaries, shifted by however
- * much footage one adds or cuts before them. The shift can change along the
- * episode, such as after a dub's shorter opening, and can grow slowly where
- * one encode runs a little faster: Ragna Crimson episode 11's dub loses
- * 0.24 s over its last 1000 s.
- *
- * Every offset that many boundaries agree on is a candidate, and each
- * boundary takes the candidate that matches, changing only where enough
- * boundaries agree it should. Encodes that do not match at one speed are
- * tried again at the speeds of common frame rate conversions. The boundary
- * pairs matched along the way are then split into the pieces that fit them
- * best, each a straight line, paying for every piece and for every rate a
- * piece needs of its own, so a piece is only added where the encodes really
- * jump, and a rate only where they drift.
- *
- * A jump back within half a minute, about 6 boundaries, is too short to be
- * told from stray matches, and is missed.
- *
- * @param source - Segment start times of the encode to map from, ascending.
- * @param target - Segment start times of the encode to map onto, ascending.
- * @returns The shifts in order of `from`, the first from 0, or `null` when
- *   too few boundaries match for the encodes to be the same picture.
- */
 export const align = (source: number[], target: number[]): TimelineShift[] | null => {
 	/** Below this share of matching boundaries, the encodes are not the same episode. */
 	const minimumMatched = 0.5;
@@ -324,7 +273,6 @@ export const align = (source: number[], target: number[]): TimelineShift[] | nul
 	return shifts;
 };
 
-/** Where a time on the source timeline lands on the target's. */
 export const shiftTime = (shifts: TimelineShift[], time: number) => {
 	const shift = shifts.findLast((candidate) => candidate.from <= time) ?? shifts[0];
 
@@ -335,11 +283,6 @@ export const shiftTime = (shifts: TimelineShift[], time: number) => {
 	return time;
 };
 
-/**
- * The shifts that map the target timeline of `shifts` back onto its source,
- * such as a dub's onto its sub's. Each piece starts where its source piece
- * lands, and runs the other way at the inverse rate.
- */
 export const invertShifts = (shifts: TimelineShift[]): TimelineShift[] =>
 	shifts.map(({ from, offset, rate }, index) => {
 		let start = 0;

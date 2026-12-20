@@ -18,13 +18,8 @@ import { bytea, jsonb, timestamptz } from "./columns";
 export const tmdbMediaType = pgEnum("tmdb_media_type", ["tv", "movie"]);
 
 /**
- * Where one AniList entry lives on TMDB.
- *
- * A TV mapping lists, per AniList episode, the TMDB episode it corresponds
- * to, which the episode's details come from.
- *
- * A row with a null `tmdbId` records that no confident match exists, so the
- * search is not repeated on every request.
+ * Where an AniList entry lives on TMDB. A null `tmdbId` records that there is no confident
+ * match.
  */
 export const tmdbMapping = pgTable(
 	"tmdb_mapping",
@@ -49,13 +44,8 @@ export const tmdbMapping = pgTable(
 );
 
 /**
- * TMDB titles that the community-kept Fribb/anime-lists project links to an
- * AniList entry.
- *
- * A hint is only a candidate: matching still decides from air dates and
- * episode counts whether, and where, the entry sits in it. Hints find the
- * TMDB title a title search misses, as when AniList and TMDB name a show
- * differently. The scheduler keeps them current; see `hints.sync`.
+ * TMDB titles that Fribb/anime-lists links to an AniList entry. Only candidates: matching still
+ * decides.
  */
 export const tmdbHint = pgTable("tmdb_hint", {
 	anilistId: integer("anilist_id").primaryKey(),
@@ -69,13 +59,8 @@ export const kind = pgEnum("series_kind", ["tv", "movie", "standalone"]);
 export const noArtwork = "";
 
 /**
- * One title as clients see it: one AniList entry, such as a season of a
- * show, a film, or an OVA. Entries of one franchise are titles of their own,
- * told apart by their titles and found from one another as
- * {@link titleRelation} links them.
- *
- * `id` is Sora's own ID and the only one clients ever see. It belongs to
- * `anilistId` for good and never changes when the series is laid out again.
+ * One title as clients see it: one AniList entry. `id` is the only ID clients see, and never
+ * changes.
  */
 export const series = pgTable(
 	"series",
@@ -120,12 +105,8 @@ export const series = pgTable(
 );
 
 /**
- * Artwork of a TMDB title, keyed by the `SeriesKey` its series share, such
- * as `tv:82684`, so every season and special laid out from one show shows
- * the same: the backdrop and logo someone chose for it, and when its images
- * ({@link titleImage}) were fetched. A series matched to the title later
- * shows them too. Laying a series out again never writes these, so a choice
- * outlives it.
+ * Artwork chosen for a TMDB title, shared by every series laid out from it. Laying a series out
+ * never writes it, so a choice survives.
  */
 export const titleArtwork = pgTable("title_artwork", {
 	/** In place of the laid-out one; {@link noArtwork} for none at all, null keeps the laid-out one. */
@@ -228,14 +209,8 @@ export const titleEpisode = pgTable(
 );
 
 /**
- * The still chosen for a TMDB episode among those TMDB lists for it: the
- * best-voted one that has no language, no black bars, and no text a model
- * can read, else the best-voted one there is (see `stills.choose`). A null
- * `path` records that TMDB lists none, so the series' backdrop stands in; it
- * is asked again once the episode's recheck falls due.
- *
- * Keyed by TMDB's numbering, as `getShow` reads it, so every layout of the
- * show reads the same choice.
+ * The still chosen for a TMDB episode; see `stills.choose`. A null `path` means TMDB has none,
+ * so the backdrop stands in.
  */
 export const episodeStill = pgTable(
 	"episode_still",
@@ -256,12 +231,8 @@ export const episodeStill = pgTable(
 export const imageType = pgEnum("image_type", ["poster", "backdrop", "logo"]);
 
 /**
- * Every backdrop, poster, and logo TMDB had for a title when last fetched,
- * in every language, plus each season's posters for a show, keyed by the
- * title's `SeriesKey` as {@link titleArtwork} is.
- *
- * Fetched the first time they are listed and kept until someone asks for
- * them again, so choosing artwork never waits on TMDB twice.
+ * Every image TMDB had for a title, kept until someone asks for a refresh, so choosing artwork
+ * never waits on TMDB twice.
  */
 export const titleImage = pgTable(
 	"title_image",
@@ -345,13 +316,8 @@ export const imageEdge = pgTable("image_edge", {
 });
 
 /**
- * The AniList entries a series' own entry is related to, as AniList relates
- * them: its prequel, sequel, side stories, and the like. A franchise is found
- * by following these from series to series, in either direction; see
- * `franchiseOf`.
- *
- * A related entry is recorded by its AniList ID rather than by its series
- * ID, because it may not be stored yet.
+ * How AniList relates entries. Related ones are recorded by AniList ID, since they may not be
+ * stored yet.
  */
 export const titleRelation = pgTable(
 	"series_related",
