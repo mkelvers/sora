@@ -1,5 +1,6 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
+import { hour } from "@sora/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { Logger } from "graphile-worker";
 
@@ -314,6 +315,31 @@ describe("refineCues", () => {
 			logger,
 		});
 
+		expect(await first.outcome()).toBeNull();
+	});
+
+	test("gives up on an episode before graphile-worker hands its job to a second worker", async () => {
+		const limit = new AbortController();
+		using timeout = spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+
+		hearDub.mockImplementationOnce((_request, { signal }) => {
+			const { promise, reject } = Promise.withResolvers<never>();
+
+			signal?.addEventListener("abort", () => reject(signal.reason));
+			limit.abort(new Error("It took too long"));
+
+			return promise;
+		});
+
+		await refineCues(unplayed, {
+			abortSignal: new AbortController().signal,
+			logger,
+		});
+
+		/** How long graphile-worker leaves a job locked before it takes its worker for dead. */
+		const abandonedAfterMs = 4 * hour;
+
+		expect(timeout.mock.calls[0]?.[0]).toBeLessThan(abandonedAfterMs);
 		expect(await first.outcome()).toBeNull();
 	});
 

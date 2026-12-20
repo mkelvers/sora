@@ -1,10 +1,11 @@
+import { heavyWork } from "../../heavy-work";
 import { isServedSubtitle } from "../providers/registry";
 import { readSubtitle } from "../proxy/proxy";
 import { largestSubtitleBytes } from "../proxy/upstream";
 import { subAndDub, timelineShifts } from "../streams/resolve";
 import { isGeneratedSubtitle } from "../streams/subtitle-kind";
 import { readTracks } from "../streams/subtitle-tracks";
-import { readAudio } from "./download";
+import { readAudio, YieldedError } from "./download";
 import { retimeCues } from "./refine";
 import { refinementKey } from "./store";
 import type { Cue } from "./vtt";
@@ -48,6 +49,7 @@ export interface ListeningDependencies {
 	readTracks: typeof readTracks;
 	timelineShifts: typeof timelineShifts;
 	readAudio: typeof readAudio;
+	untilAllowed: (signal?: AbortSignal) => Promise<void>;
 	whisper: Pick<typeof whisper, "transcribe">;
 }
 
@@ -56,8 +58,9 @@ export interface ListeningDependencies {
  * episode's dub, by hearing the dub's audio with whisper.cpp; see
  * {@link retimeCues}. Nothing of the audio is kept.
  *
- * `keepGoing` is asked now and then while the audio downloads whether to go
- * on; see {@link readAudio}. `signal` gives up on hearing it.
+ * A dub that needs hearing first waits for the battery and memory; see
+ * {@link heavyWork}. `keepGoing` is asked after that wait, and now and then
+ * while the audio downloads, whether to go on; see {@link readAudio}. `signal` gives up on hearing it.
  *
  * @returns `null` if the dub supplies English dialogue. Otherwise, what identifies the pair of encodes (see {@link refinementKey}),
  *   where their lines go, `null` when the dub's speech does not match the
@@ -88,6 +91,7 @@ export const hearDub = async (
 		readTracks,
 		subAndDub,
 		timelineShifts,
+		untilAllowed: (signal) => heavyWork.untilAllowed(signal),
 		whisper,
 	};
 
@@ -96,12 +100,22 @@ export const hearDub = async (
 
 	// Resolving the streams, reading the subtitles and aligning the pictures
 	// take no signal, but each takes seconds; the signal is checked after each.
-	const { sub, dub, hasDubDialogue } = await tools.subAndDub(request);
+	const { hasDubDialogue } = await tools.subAndDub(request);
 	options.signal?.throwIfAborted();
 
 	if (hasDubDialogue) {
 		return null;
 	}
+
+	await tools.untilAllowed(options.signal);
+
+	if (!(await options.keepGoing())) {
+		throw new YieldedError("Someone started streaming");
+	}
+
+	// The wait can outlast the URLs found before it.
+	const { sub, dub } = await tools.subAndDub(request);
+	options.signal?.throwIfAborted();
 
 	const subVideo = sub?.find((video) => video.format === "hls");
 	const dubVideo = dub?.find((video) => video.format === "hls");

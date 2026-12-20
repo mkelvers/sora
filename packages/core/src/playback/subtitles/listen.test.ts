@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { StreamUpstreamError } from "../proxy/upstream-error";
+import { YieldedError } from "./download";
 import { hearDub, spokenCues, SubtitleRefinementError } from "./listen";
 import { FakeEpisode } from "./listen.fixture";
 import type { Cue } from "./vtt";
@@ -74,6 +75,50 @@ describe("hearDub", () => {
 
 		expect(episode.downloaded).toBe(false);
 		expect(heard).toBeNull();
+	});
+
+	test("waits for neither power nor memory when the dub already has dialogue", async () => {
+		const episode = new FakeEpisode();
+		episode.hasDubDialogue = true;
+
+		await hearDub(
+			request,
+			{
+				keepGoing: () => Promise.resolve(true),
+			},
+			episode.dependencies,
+		);
+
+		expect(episode.steps).toEqual(["resolved"]);
+	});
+
+	test("resolves the streams again after waiting, so the audio downloads from fresh URLs", async () => {
+		const episode = new FakeEpisode();
+
+		await hearDub(
+			request,
+			{
+				keepGoing: () => Promise.resolve(true),
+			},
+			episode.dependencies,
+		);
+
+		expect(episode.steps).toEqual(["resolved", "waited", "resolved", "downloaded"]);
+	});
+
+	test("stops before downloading when someone started streaming during the wait", async () => {
+		const episode = new FakeEpisode();
+
+		await expect(
+			hearDub(
+				request,
+				{
+					keepGoing: () => Promise.resolve(false),
+				},
+				episode.dependencies,
+			),
+		).rejects.toBeInstanceOf(YieldedError);
+		expect(episode.downloaded).toBe(false);
 	});
 
 	test("fails without downloading the audio when a playlist cannot be read to align the pictures", async () => {
