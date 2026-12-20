@@ -11,7 +11,7 @@
 		"dev": "bun install --frozen-lockfile && docker compose up -d --wait && turbo run dev",
 		"build": "turbo run build",
 		"check": "turbo run check",
-		"test": "bun test tooling/lint.test.ts && turbo run test",
+		"test": "bun test tooling && turbo run test",
 		"test:integration": "turbo run test:integration",
 		"lint": "oxlint -c tooling/directives.json --disable-nested-config && oxlint",
 		"lint:fix": "oxlint -c tooling/directives.json --disable-nested-config && oxlint --fix",
@@ -45,7 +45,7 @@
 			"minimatch": "^11.0.9"
 		}
 	},
-	"packageManager": "bun@1.4.0",
+	"packageManager": "bun@1.4.4",
 	"patchedDependencies": {
 		"braces@3.0.3": "patches/braces@3.0.3.patch"
 	}
