@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { followBudget, viewerWaitingPriority, waitToSend } from "./client";
+import { nextBudget, viewerWaitingPriority, waitToSend } from "./client";
 import type { LimiterState } from "./client";
 
 const background = 10;
@@ -129,10 +129,10 @@ describe("waitToSend", () => {
 	});
 });
 
-describe("followBudget", () => {
+describe("nextBudget", () => {
 	test("keeps the window's end while the count goes down", () => {
 		expect(
-			followBudget(
+			nextBudget(
 				{
 					remaining: 11,
 					resetAt: now + 30_000,
@@ -148,7 +148,7 @@ describe("followBudget", () => {
 
 	test("starts a new window a minute long when the count goes back up", () => {
 		expect(
-			followBudget(
+			nextBudget(
 				{
 					remaining: 0,
 					resetAt: now + 30_000,
@@ -164,7 +164,7 @@ describe("followBudget", () => {
 
 	test("starts a new window after the last one ended", () => {
 		expect(
-			followBudget(
+			nextBudget(
 				{
 					remaining: 5,
 					resetAt: now - 1,
@@ -176,7 +176,7 @@ describe("followBudget", () => {
 	});
 
 	test("assumes the first window reported ends a minute later at the latest", () => {
-		expect(followBudget(null, 17, now)).toEqual({
+		expect(nextBudget(null, 17, now)).toEqual({
 			remaining: 17,
 			resetAt: now + 60_000,
 		});

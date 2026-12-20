@@ -35,7 +35,7 @@ import { feedRefinements, probeLanguages, refineCues } from "./jobs/subtitles";
 import { syncWeeks, syncWeeksTask } from "./jobs/timetables";
 import { storeActivity, storeActivityTask } from "./jobs/trends";
 import { enlargeBackdrop } from "./jobs/upscale";
-import { failInvalid } from "./payload";
+import { failWithoutRetry } from "./payload";
 import { pools } from "./pools";
 import {
 	detectSegmentsTask,
@@ -112,7 +112,7 @@ export const scheduler = {
 				`50 * * * * ${storeFactsTask} ?priority=5`,
 				`*/10 * * * * ${rematchOutdatedTask} ?priority=5`,
 			].join("\n"),
-			taskList: failInvalid(
+			taskList: failWithoutRetry(
 				JobPriority.applyTo({
 					[trackAiringTask]: track,
 					[reviveChecksTask]: reviveChecks,
@@ -153,7 +153,7 @@ export const scheduler = {
 			connectionString: config.databaseUrl,
 			// graphile-worker opens connections as jobs need them, up to this.
 			maxPoolSize: 24,
-			taskList: failInvalid(JobPriority.applyTo(waitedOnTasks)),
+			taskList: failWithoutRetry(JobPriority.applyTo(waitedOnTasks)),
 		});
 
 		// Lookups ask providers, not AniList, so they get their own workers instead of waiting
@@ -165,7 +165,7 @@ export const scheduler = {
 			concurrency: 12,
 			connectionString: config.databaseUrl,
 			maxPoolSize: 12,
-			taskList: failInvalid({
+			taskList: failWithoutRetry({
 				[lookupEpisodesTask]: (payload, helpers) =>
 					aniListPriority.run(
 						Math.min(helpers.job.priority, seriesStorePriority("current")),
@@ -188,7 +188,7 @@ export const scheduler = {
 				`0 0 * * * ${syncScheduleTask} ?id=dub-schedule&fill=1d&priority=-1`,
 			].join("\n"),
 			maxPoolSize: 4,
-			taskList: failInvalid(
+			taskList: failWithoutRetry(
 				JobPriority.applyTo({
 					[watchAnikotoTask]: watchAnikoto,
 					[pollAnikotoTask]: pollAniKoto,
@@ -215,7 +215,7 @@ export const scheduler = {
 					connectionString: config.databaseUrl,
 					crontab: `*/2 * * * * ${feedRefinementsTask} ?jobKey=${feedRefinementsTask}&jobKeyMode=preserve_run_at`,
 					maxPoolSize: 2,
-					taskList: failInvalid({
+					taskList: failWithoutRetry({
 						[feedRefinementsTask]: feedRefinements,
 						[refineSubtitlesTask]: refineCues,
 					}),
@@ -230,7 +230,7 @@ export const scheduler = {
 			concurrency: 1,
 			connectionString: config.databaseUrl,
 			maxPoolSize: 2,
-			taskList: failInvalid({
+			taskList: failWithoutRetry({
 				[detectSegmentsTask]: detectSegments,
 			}),
 		});
@@ -249,7 +249,7 @@ export const scheduler = {
 					concurrency: 1,
 					connectionString: config.databaseUrl,
 					maxPoolSize: 2,
-					taskList: failInvalid({
+					taskList: failWithoutRetry({
 						[upscaleBackdropTask]: enlargeBackdrop,
 					}),
 				}),

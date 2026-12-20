@@ -2,7 +2,7 @@ import { attempt, defined, second, wait } from "@sora/shared";
 
 import type { ProviderVideo } from "../providers/provider";
 import { unwrapDisguised } from "../proxy/segment";
-import { mirrorsFor, readTarget } from "../proxy/upstream";
+import { playlistHostMirrors, readTarget } from "../proxy/upstream";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { audio } from "../skips/segments";
 import { sampleRate } from "./whisper";
@@ -116,7 +116,7 @@ export const readAudio = async (
 						expiresAt: 0,
 						headers: video.headers,
 						kind: "segment",
-						mirrors: mirrorsFor(url, stream.playlistUrl),
+						mirrors: playlistHostMirrors(url, stream.playlistUrl),
 						url,
 					},
 					signal,

@@ -170,7 +170,7 @@ export const readTarget = async (
 	return await promise;
 };
 
-export const mirrorsFor = (url: string, playlistUrl: string) => {
+export const playlistHostMirrors = (url: string, playlistUrl: string) => {
 	const child = new URL(url);
 	const parent = new URL(playlistUrl);
 

@@ -9,7 +9,7 @@ import { config } from "../config";
 import { heavyWork } from "../heavy-work";
 import { UpscaleError } from "./upscale-error";
 
-export const compare = async (original: Uint8Array, upscaled: Uint8Array) => {
+export const assertUndamaged = async (original: Uint8Array, upscaled: Uint8Array) => {
 	/** The side of the square blocks compared, in the original's pixels: half an upscaled piece. */
 	const blockSize = 32;
 
@@ -170,7 +170,7 @@ class Upscaler {
 			}
 
 			const upscaled = await readFile(output);
-			await compare(picture, upscaled);
+			await assertUndamaged(picture, upscaled);
 
 			return upscaled;
 		} finally {

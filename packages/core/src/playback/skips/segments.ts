@@ -6,7 +6,7 @@ import { readPlaylist } from "../proxy/proxy";
 import type { Playlist, PlaylistReader } from "../proxy/proxy";
 import { unwrapDisguised } from "../proxy/segment";
 import { Tag } from "../proxy/tag";
-import { readTarget, mirrorsFor } from "../proxy/upstream";
+import { readTarget, playlistHostMirrors } from "../proxy/upstream";
 
 /** Where a stream's audio segments start and end, in seconds, and the playlist that lists them. */
 export interface AudioSegments {
@@ -50,7 +50,7 @@ export const audio = async (
 		const url = new URL(uri, playlist.url).toString();
 
 		const next = await read(url, video.headers, {
-			mirrors: mirrorsFor(url, playlist.url),
+			mirrors: playlistHostMirrors(url, playlist.url),
 			signal,
 		});
 
@@ -112,7 +112,7 @@ export const readWithRetries = async (
 			expiresAt: 0,
 			headers,
 			kind: "segment",
-			mirrors: mirrorsFor(url, playlistUrl),
+			mirrors: playlistHostMirrors(url, playlistUrl),
 			url,
 		});
 

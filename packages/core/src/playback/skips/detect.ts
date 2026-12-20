@@ -31,7 +31,7 @@ export interface FoundSong extends SongMatch {
 	clipped: boolean;
 }
 
-export const listenToSong = async (song: ThemeSong): Promise<ListenedSong> => {
+export const fingerprintSong = async (song: ThemeSong): Promise<ListenedSong> => {
 	const response = await fetch(song.audioUrl, {
 		headers: {
 			"User-Agent": "Sora",

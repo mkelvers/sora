@@ -28,7 +28,7 @@ import {
 } from "../proxy/proxy";
 import type { Playlist, PlaylistReader } from "../proxy/proxy";
 import type { StreamTargetKind } from "../proxy/token";
-import { mirrorsFor } from "../proxy/upstream";
+import { playlistHostMirrors } from "../proxy/upstream";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { loadDetections, isDue, videoKey } from "../skips/store";
 import type { SkipDetection, StoredSkipDetection } from "../skips/store";
@@ -225,7 +225,7 @@ export const fitToVideo = (segments: SkipSegment[], duration: number | null) => 
 	}));
 };
 
-export const withDetection = (
+export const withDetectedSongs = (
 	segments: SkipSegment[],
 	detection: SkipDetection | undefined,
 ): SkipSegment[] => {
@@ -373,7 +373,7 @@ class Resolution {
 		);
 	}
 
-	async fitDub(results: VersionResult[], request: PlaybackRequest) {
+	async shareSubtitles(results: VersionResult[], request: PlaybackRequest) {
 		const sub = results.find(
 			(result) => result.version?.audio === "sub" && !result.version.hardsub,
 		);
@@ -462,7 +462,7 @@ class Resolution {
 					]),
 				);
 
-				version.skip_segments = withDetection(
+				version.skip_segments = withDetectedSongs(
 					fitToVideo(version.skip_segments, timeline.data?.duration ?? null),
 					detections.get(key)?.detection,
 				);
@@ -542,7 +542,7 @@ class Resolution {
 				const available = await this.#dependencies.canFetchStream(
 					track.url,
 					video.headers,
-					mirrorsFor(track.url, video.url),
+					playlistHostMirrors(track.url, video.url),
 				);
 
 				if (!available) {
@@ -645,7 +645,7 @@ class Resolution {
 				language: track.language,
 				url: this.#tokenUrl(track.url, "subtitle", video.headers, {
 					accountId,
-					mirrors: mirrorsFor(track.url, video.url),
+					mirrors: playlistHostMirrors(track.url, video.url),
 					refinement,
 					shifts,
 				}),
@@ -944,7 +944,7 @@ export const probeSubtitleLanguages = async (
 	});
 
 	const results = await resolution.versions(parsed);
-	await resolution.fitDub(results, parsed);
+	await resolution.shareSubtitles(results, parsed);
 
 	const languages = subtitleLanguagesOf(
 		results.flatMap(({ version }) => {
@@ -1029,7 +1029,7 @@ export const streams = {
 			);
 		}
 
-		await resolution.fitDub(results, parsed.data);
+		await resolution.shareSubtitles(results, parsed.data);
 		await resolution.settleSkips(results, parsed.data);
 
 		const media = results.flatMap((result) => {

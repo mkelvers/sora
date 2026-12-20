@@ -25,7 +25,7 @@ interface Running {
 	timeoutMs: number;
 }
 
-export const mustWait = (reading: PowerReading | null, waiting: boolean) => {
+export const waitsForPower = (reading: PowerReading | null, waiting: boolean) => {
 	/** How far below its recharge point heavy work may run the battery down, in percent. */
 	const drawDown = 10;
 
@@ -251,7 +251,7 @@ export class HeavyWork {
 			return;
 		}
 
-		const waiting = mustWait(reading, this.#waiting ?? true);
+		const waiting = waitsForPower(reading, this.#waiting ?? true);
 
 		if (waiting === this.#waiting) {
 			return;

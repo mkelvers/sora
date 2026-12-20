@@ -27,7 +27,7 @@ export const parseInput = <TSchema extends z.ZodType>(
 	return result.data;
 };
 
-export const failInvalid = (tasks: Record<string, Task>): TaskList =>
+export const failWithoutRetry = (tasks: Record<string, Task>): TaskList =>
 	Object.fromEntries(
 		Object.entries(tasks).map(([name, task]): [string, Task] => [
 			name,

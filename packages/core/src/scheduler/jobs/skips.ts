@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { catalog } from "../../catalog/queries/anime";
 import { UnknownEpisodeError, PlaybackUnavailableError, UnknownSeriesError } from "../../errors";
-import { findSongs, listenToSong } from "../../playback/skips/detect";
+import { findSongs, fingerprintSong } from "../../playback/skips/detect";
 import type { ListenedSong } from "../../playback/skips/detect";
 import {
 	episodeDetectionKey,
@@ -93,7 +93,7 @@ export const detectSegments: Task = async (payload, helpers) => {
 	}
 
 	const listened = await sequence.all(songs, async (song) => {
-		const { data, error } = await attempt(listenToSong(song));
+		const { data, error } = await attempt(fingerprintSong(song));
 
 		if (error) {
 			helpers.logger.info(`Could not read ${song.slug} of ${request.seriesId}: ${error.message}`);

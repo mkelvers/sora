@@ -8,7 +8,7 @@ import { readahead } from "./readahead";
 import { Resource } from "./resource";
 import { StreamToken } from "./token";
 import type { StreamTarget, StreamTargetKind } from "./token";
-import { fetchTarget, mirrorsFor, readTarget } from "./upstream";
+import { fetchTarget, playlistHostMirrors, readTarget } from "./upstream";
 import { StreamUpstreamError } from "./upstream-error";
 
 /**
@@ -143,7 +143,7 @@ class Master {
 		const variantUrl = new URL(variant.trim(), this.#playlist.url).toString();
 
 		return this.#read(variantUrl, this.#headers, {
-			mirrors: mirrorsFor(variantUrl, this.#playlist.url),
+			mirrors: playlistHostMirrors(variantUrl, this.#playlist.url),
 		});
 	}
 }
@@ -247,7 +247,7 @@ export const warmStream = async (
 				expiresAt: 0,
 				headers,
 				kind,
-				mirrors: mirrorsFor(segmentUrl, playlist.url),
+				mirrors: playlistHostMirrors(segmentUrl, playlist.url),
 				url: segmentUrl,
 			});
 		}

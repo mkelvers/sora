@@ -185,7 +185,7 @@ export const waitToSend = (priority: number, now: number, state: LimiterState) =
 	return Math.max(0, state.pausedUntil - now, lastSentAt + spacing - now, windowWait, reportedWait);
 };
 
-export const followBudget = (previous: Budget | null, remaining: number, now: number): Budget => {
+export const nextBudget = (previous: Budget | null, remaining: number, now: number): Budget => {
 	// A higher count than expected means a new window started.
 	const isNewWindow = !previous || now >= previous.resetAt || remaining > previous.remaining;
 
@@ -376,7 +376,7 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 			remaining >= 0;
 
 		if (reported) {
-			budget = followBudget(budget, remaining, Date.now());
+			budget = nextBudget(budget, remaining, Date.now());
 		}
 	};
 

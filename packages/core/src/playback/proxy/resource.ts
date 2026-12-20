@@ -6,7 +6,7 @@ import { isDisguised, unwrapDisguised } from "./segment";
 import { cleanWebVtt, paceWebVtt, retimeWebVtt } from "./subtitle";
 import { StreamToken } from "./token";
 import type { StreamTarget } from "./token";
-import { fetchTarget, largestSubtitleBytes, mirrorsFor, readTarget } from "./upstream";
+import { fetchTarget, largestSubtitleBytes, playlistHostMirrors, readTarget } from "./upstream";
 import { StreamUpstreamError } from "./upstream-error";
 
 export class Resource {
@@ -67,7 +67,7 @@ export class Resource {
 				expiresAt: target.expiresAt,
 				headers: target.headers,
 				kind,
-				mirrors: mirrorsFor(url, upstream.url),
+				mirrors: playlistHostMirrors(url, upstream.url),
 				url,
 			};
 
