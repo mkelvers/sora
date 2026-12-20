@@ -16,12 +16,13 @@ describe("backdrop upscale queue", () => {
 	const jobs = async () => {
 		const rows = await db.execute<{
 			attempts: number;
+			attempts_left: number;
 			id: string;
 			last_error: string | null;
 			locked_by: string | null;
 			revision: number;
 		}>(sql`
-			select attempts, id::text, last_error, locked_by, revision from graphile_worker.jobs
+			select attempts, max_attempts - attempts as attempts_left, id::text, last_error, locked_by, revision from graphile_worker.jobs
 			where task_identifier = ${upscaleBackdropTask}
 				and key in (select 'upscale-backdrop:' || id from title_backdrop_upscale where key = ${key})
 		`);
@@ -180,7 +181,7 @@ describe("backdrop upscale queue", () => {
 		const running = await jobs();
 		expect(running).toHaveLength(1);
 		expect(running[0]).toMatchObject({
-			attempts: 1,
+			attempts_left: 0,
 			locked_by: "pool-upscale-test",
 		});
 		await request();
@@ -191,7 +192,7 @@ describe("backdrop upscale queue", () => {
 		await pools.watch().stop();
 		expect(await jobs()).toMatchObject([
 			{
-				attempts: 1,
+				attempts_left: 0,
 				locked_by: null,
 			},
 		]);
@@ -279,7 +280,7 @@ describe("backdrop upscale queue", () => {
 		await exhaust("injected result write failure");
 		expect(await jobs()).toMatchObject([
 			{
-				attempts: 1,
+				attempts_left: 0,
 				last_error: expect.stringContaining("injected result write failure"),
 				locked_by: null,
 			},
