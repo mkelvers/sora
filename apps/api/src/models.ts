@@ -18,6 +18,7 @@ export type {
 
 export type {
 	ContinueWatching,
+	List,
 	NextEpisode,
 	Notification,
 	PlaybackPreferences,

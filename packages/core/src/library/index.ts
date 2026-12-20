@@ -1,5 +1,7 @@
 export { featured } from "./featured/featured";
 
+export { lists } from "./lists/lists";
+
 export { type Notifications, notifications } from "./notifications/notifications";
 
 export { authorizationUrl, importOptions } from "./transfer/oauth";

@@ -8,6 +8,7 @@ import {
 	pgTable,
 	primaryKey,
 	text,
+	uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 import { jsonb, timestamptz } from "./columns";
@@ -175,6 +176,40 @@ export const seriesState = pgTable(
 			"series_state_watchlist_check",
 			sql`(${table.status} is null) = (${table.addedAt} is null) and (${table.status} is null) = (${table.statusChangedAt} is null)`,
 		),
+	],
+);
+
+export const list = pgTable(
+	"list",
+	{
+		createdAt: timestamptz("created_at").notNull().defaultNow(),
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		userId: text("user_id").notNull(),
+	},
+	(table) => [uniqueIndex("list_user_id_name_idx").on(table.userId, sql`lower(${table.name})`)],
+);
+
+export const listTitle = pgTable(
+	"list_title",
+	{
+		addedAt: timestamptz("added_at").notNull().defaultNow(),
+		listId: text("list_id")
+			.notNull()
+			.references(() => list.id, {
+				onDelete: "cascade",
+			}),
+		// Not tied to `seriesState`: a title taken off the watchlist returns to its lists when added back.
+		seriesId: text("series_id")
+			.notNull()
+			.references(() => series.id, {
+				onDelete: "cascade",
+			}),
+	},
+	(table) => [
+		primaryKey({
+			columns: [table.listId, table.seriesId],
+		}),
 	],
 );
 

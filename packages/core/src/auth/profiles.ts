@@ -7,6 +7,7 @@ import { profile } from "../database/schema/auth";
 import {
 	episodeProgress,
 	featuredPick,
+	list,
 	notificationDismissal,
 	notificationRead,
 	playbackPreference,
@@ -110,6 +111,7 @@ export const profiles = {
 
 			await tx.delete(episodeProgress).where(eq(episodeProgress.userId, id));
 			await tx.delete(seriesState).where(eq(seriesState.userId, id));
+			await tx.delete(list).where(eq(list.userId, id));
 			await tx.delete(notificationRead).where(eq(notificationRead.userId, id));
 			await tx.delete(notificationDismissal).where(eq(notificationDismissal.userId, id));
 			await tx.delete(playbackPreference).where(eq(playbackPreference.userId, id));

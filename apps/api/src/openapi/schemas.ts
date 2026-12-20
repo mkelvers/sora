@@ -72,6 +72,15 @@ export const ProfileIdParam = z.string().openapi({
 	},
 });
 
+export const ListIdParam = z.string().openapi({
+	description: "The ID of one of the profile's lists.",
+	example: "7HTQ2LMXB",
+	param: {
+		in: "path",
+		name: "list_id",
+	},
+});
+
 export const EpisodeNumberParam = z.coerce
 	.number()
 	.int()
@@ -153,4 +162,8 @@ export const signedIn = [
 
 export const ProfileParams = z.object({
 	profile_id: ProfileIdParam,
+});
+
+export const ListParams = ProfileParams.extend({
+	list_id: ListIdParam,
 });
