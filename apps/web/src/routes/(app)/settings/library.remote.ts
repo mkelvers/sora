@@ -2,7 +2,7 @@ import { command, query } from "$app/server";
 import { remoteViewer } from "$lib/server/sora";
 import { getContinueWatching } from "$routes/(app)/(home)/home.remote";
 import { getUnread } from "$routes/(app)/notifications/notifications.remote";
-import { getEntries, getStatuses } from "$routes/(app)/watchlist/watchlist.remote";
+import { getEntries, getLists, getStatuses } from "$routes/(app)/watchlist/watchlist.remote";
 import { route } from "@sora/sdk";
 import { z } from "zod";
 
@@ -31,6 +31,7 @@ export const runImport = command(
 		await Promise.all([
 			getEntries().refresh(),
 			getStatuses().refresh(),
+			getLists().refresh(),
 			getContinueWatching().refresh(),
 			getUnread().refresh(),
 			getImportConnections().refresh(),
@@ -68,6 +69,7 @@ export const undoImport = command(z.string(), async (importId) => {
 	await Promise.all([
 		getEntries().refresh(),
 		getStatuses().refresh(),
+		getLists().refresh(),
 		getContinueWatching().refresh(),
 		getUnread().refresh(),
 	]);

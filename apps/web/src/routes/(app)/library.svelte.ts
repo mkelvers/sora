@@ -1,9 +1,9 @@
-import type { ContinueWatching, SeriesCard, WatchlistStatus } from "@sora/sdk";
+import type { ContinueWatching, List, SeriesCard, WatchlistStatus } from "@sora/sdk";
 import { createContext } from "svelte";
 
 import { getContinueWatching } from "./(home)/home.remote";
 import { getProfilePreferences } from "./settings/settings.remote";
-import { getEntries, getStatuses, setStatus } from "./watchlist/watchlist.remote";
+import { getEntries, getLists, getStatuses, setStatus } from "./watchlist/watchlist.remote";
 
 export const statuses = [
 	{
@@ -49,16 +49,19 @@ export const statuses = [
 
 export class Library {
 	status: Map<string, WatchlistStatus>;
+	lists: List[];
 	resume: Map<string, ContinueWatching>;
 	hideSpoilers: boolean;
 
 	constructor() {
 		const watchlist = getStatuses();
+		const saved = getLists();
 		const continuing = getContinueWatching();
 		const preferences = getProfilePreferences();
 		this.status = $derived(
 			new Map((watchlist.current ?? []).map((entry) => [entry.series_id, entry.status])),
 		);
+		this.lists = $derived(saved.current ?? []);
 		this.resume = $derived(
 			new Map((continuing.current ?? []).map((item) => [item.series.id, item])),
 		);

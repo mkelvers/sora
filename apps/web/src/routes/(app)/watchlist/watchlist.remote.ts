@@ -24,6 +24,16 @@ export const getStatuses = query(async () => {
 	});
 });
 
+export const getLists = query(async () => {
+	const { sora, profile } = remoteViewer();
+
+	return await sora.request(route.listLists, {
+		params: {
+			profile_id: profile.id,
+		},
+	});
+});
+
 export const setStatus = command(
 	z.object({
 		seriesId: z.string(),
@@ -55,6 +65,7 @@ export const setStatus = command(
 		await Promise.all([
 			getEntries().refresh(),
 			getStatuses().refresh(),
+			getLists().refresh(),
 			getLatest().refresh(),
 			getUnread().refresh(),
 		]);
