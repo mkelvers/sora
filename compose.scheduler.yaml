@@ -1,7 +1,7 @@
 services:
   scheduler:
     build:
-      context: ../..
+      context: .
       target: scheduler
     restart: unless-stopped
     env_file:
