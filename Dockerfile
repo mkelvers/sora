@@ -4,7 +4,7 @@
 # Set by BuildKit to the platform being built; picks the gpu-tools stage.
 ARG TARGETARCH
 
-FROM oven/bun:1.4.0 AS base
+FROM oven/bun:1.4.4 AS base
 WORKDIR /app
 
 # bun install reads bun.lock against every workspace, so each stage that
