@@ -645,6 +645,13 @@
       "when": 1797761837239,
       "tag": "0091_profile_owns_library",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797763008377,
+      "tag": "0092_wealthy_kronos",
+      "breakpoints": true
     }
   ]
 }

@@ -79,6 +79,12 @@
 			messages.push(`Added ${count(report.watchlist_added, "title")} to your Watchlist.`);
 		}
 
+		if (report.lists_added) {
+			messages.push(`Added ${count(report.lists_added, "list")}.`);
+		} else if (report.list_titles_added) {
+			messages.push(`Put ${count(report.list_titles_added, "title")} in your lists.`);
+		}
+
 		if (report.episodes_added) {
 			messages.push(`Marked ${count(report.episodes_added, "episode")} as watched.`);
 		}
@@ -355,7 +361,7 @@
 
 <Panel
 	title="Import and Export"
-	description="Bring your Watchlist, history and ratings in, or take them with you."
+	description="Bring your Watchlist, lists, history and ratings in, or take them with you."
 >
 	<section class="space-y-8" aria-labelledby="import-heading">
 		<h3 id="import-heading" class="text-lg font-bold">Import</h3>
@@ -442,9 +448,9 @@
 			<div class="flex min-w-0 items-start gap-4">
 				<DownloadSimpleIcon size="1.5rem" class="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
 				<div class="min-w-0">
-					<p class="text-base leading-6 font-semibold">Watchlist, History and Ratings</p>
+					<p class="text-base leading-6 font-semibold">Your Library</p>
 					<p class="mt-1 text-sm leading-relaxed text-muted">
-						Includes show details and a taste summary for recommendations.
+						Everything about each title in one file, for you or an AI to read.
 					</p>
 				</div>
 			</div>

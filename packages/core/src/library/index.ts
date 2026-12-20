@@ -6,9 +6,10 @@ export { type Notifications, notifications } from "./notifications/notifications
 
 export { authorizationUrl, importOptions } from "./transfer/oauth";
 
+export { exportLibrary } from "./transfer/exporter";
+
 export {
 	disconnectImport,
-	exportLibrary,
 	importLibrary,
 	listImportConnections,
 	undoImport,

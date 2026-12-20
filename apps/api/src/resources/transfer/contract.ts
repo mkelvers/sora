@@ -5,7 +5,7 @@ import {
 	ImportConnectionSchema,
 	ImportOptionsSchema,
 	ImportUndoSchema,
-	LibraryExportSchema,
+	ExportDocumentSchema,
 	ImportReportSchema,
 	LibraryImportSchema,
 } from "@sora/core/models/transfer";
@@ -67,7 +67,7 @@ export const contract = {
 	}),
 	exportLibrary: createRoute({
 		description:
-			"The profile's watchlist, saved episode progress and personal 1–5 star ratings as a version 2 document. Includes cached show details and a calculated taste summary with counts, averages and interpretation notes for recommendation agents. Metadata and summaries are context only. Hand it back to `importLibrary` to restore watchlist, progress and missing ratings; version 1 files remain importable.",
+			"Everything the profile keeps about each title, in one entry per title: its watchlist status, 1–5 star rating, lists, rewatch and episodes, beside the show's details. Starts with a count per genre, so a person or a recommendation agent sees the profile's taste at a glance. Hand it back to `importLibrary` to restore the profile's own data; files of earlier versions remain importable.",
 		method: "get",
 		operationId: "exportLibrary",
 		path: "/profiles/{profile_id}/library/export",
@@ -75,12 +75,12 @@ export const contract = {
 			params: ProfileParams,
 		},
 		responses: {
-			200: json(envelope(LibraryExportSchema, EmptyMeta), "The document."),
+			200: json(envelope(ExportDocumentSchema, EmptyMeta), "The document."),
 			401: problem("Not signed in."),
 			404: problem("The account has no such profile."),
 		},
 		security: signedIn,
-		summary: "Export the profile's library and taste summary",
+		summary: "Export the profile's library",
 		tags: ["Profiles"],
 	}),
 	getImportOptions: createRoute({
@@ -99,7 +99,7 @@ export const contract = {
 	}),
 	importLibrary: createRoute({
 		description:
-			"Adds what another place keeps to the profile: a document from `exportLibrary`, an AniList user's public anime list, or a MyAnimeList `animelist` export. It only adds. Sora files also restore missing ratings, preserving existing ratings and their dates. Cached show metadata and taste summaries are never imported. A title already on the watchlist keeps its status, an episode already played keeps where it was, and importing the same thing twice changes nothing the second time. From another site, each title is put on the watchlist with its status (on hold and rewatching count as watching) and the episodes up to the ones watched are marked watched; a completed title has every released episode marked. Titles Sora does not hold yet are listed in the report and queued to be added, so importing again later takes them.",
+			"Adds what another place keeps to the profile: a document from `exportLibrary`, an AniList user's public anime list, or a MyAnimeList `animelist` export. It only adds. Sora files also restore lists, missing ratings and a rewatch the profile was in the middle of. A list the profile already has by that name, ignoring case, gets the titles it misses; an existing rating stays; and a rewatch is restored only for a title the profile has not played. Show details and the genre counts are never imported. A title already on the watchlist keeps its status, an episode already played keeps where it was, and importing the same thing twice changes nothing the second time. From another site, each title is put on the watchlist with its status (on hold and rewatching count as watching) and the episodes up to the ones watched are marked watched; a completed title has every released episode marked. Titles Sora does not hold yet are listed in the report and queued to be added, so importing again later takes them.",
 		method: "post",
 		operationId: "importLibrary",
 		path: "/profiles/{profile_id}/library/import",
@@ -148,7 +148,7 @@ export const contract = {
 	}),
 	undoImport: createRoute({
 		description:
-			"Takes back what `importLibrary` added: the titles it put on the watchlist, the episodes it marked watched, and ratings it added that have not since been edited. Only the profile's latest import can be undone, once; any other `import_id` undoes nothing.",
+			"Takes back what `importLibrary` added: the titles it put on the watchlist, the episodes it marked watched, the rewatches it restored, ratings it added that have not since been edited, the titles it put in lists, and the lists it made that hold nothing else. Only the profile's latest import can be undone, once; any other `import_id` undoes nothing.",
 		method: "post",
 		operationId: "undoImport",
 		path: "/profiles/{profile_id}/library/imports/{import_id}/undo",
