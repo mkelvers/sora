@@ -30,12 +30,12 @@ describe("backdrop upscale queue", () => {
 		return [...rows];
 	};
 
-	const claim = async (lockedAt: Date) => {
+	const claim = async (lockedAt: Date, attempts = sql`max_attempts`) => {
 		const lockedBy = "pool-upscale-test";
 		const timestamp = lockedAt.toISOString();
 		await db.execute(sql`
 			update graphile_worker._private_jobs
-			set attempts = max_attempts, locked_at = ${timestamp}::timestamptz, locked_by = ${lockedBy}
+			set attempts = ${attempts}, locked_at = ${timestamp}::timestamptz, locked_by = ${lockedBy}
 			where key in (select 'upscale-backdrop:' || id from title_backdrop_upscale where key = ${key})
 		`);
 		await db.execute(sql`
@@ -206,6 +206,25 @@ describe("backdrop upscale queue", () => {
 			locked_by: null,
 		});
 		expect(await status()).toBe("queued");
+	});
+
+	test("keeps an upscale queued when the scheduler stops during its first attempt", async () => {
+		await request();
+		const [queued] = await jobs();
+		await claim(new Date(0), sql`1`);
+		expect(await status()).toBe("upscaling");
+
+		await pools.watch().stop();
+		expect(await status()).toBe("queued");
+
+		await request();
+		expect(await jobs()).toMatchObject([
+			{
+				attempts: 1,
+				id: queued?.id,
+				locked_by: null,
+			},
+		]);
 	});
 
 	test("queues a retry even while the failed job is still locked", async () => {
