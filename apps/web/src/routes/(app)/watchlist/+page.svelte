@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { page } from "$app/state";
 	import EmptyState from "$lib/components/empty-state.svelte";
 	import Skeleton from "$lib/components/snippets/skeleton.svelte";
 	import StatusBanner from "$lib/components/status-banner.svelte";
@@ -16,13 +15,12 @@
 	import Manage from "./components/manage.svelte";
 	import WatchlistSort, { sorts } from "./components/watchlist-sort.svelte";
 	import { getEntries } from "./watchlist.remote";
+	import { opened } from "./watchlist.svelte";
 
 	const watchlist = getEntries();
 	const library = getLibrary();
 
-	const list = $derived(
-		library.lists.find((candidate) => candidate.id === page.url.searchParams.get("list")),
-	);
+	const list = $derived(library.lists.find((candidate) => candidate.id === opened.list));
 
 	let status = $state<WatchlistStatus | "all">("all");
 	let sort = $state(sorts[0]);
@@ -68,7 +66,12 @@
 	<div class="mx-auto max-w-7xl">
 		<div class="-mt-1.5 mb-6.5 flex min-h-11 items-center gap-1">
 			{#if list}
-				<Button variant="icon" href="/watchlist" class="-ml-3" aria-label="Back to Watchlist">
+				<Button
+					variant="icon"
+					class="-ml-3"
+					aria-label="Back to Watchlist"
+					onclick={() => (opened.list = null)}
+				>
 					<CaretLeftIcon size="1.5rem" weight="bold" />
 				</Button>
 			{/if}
@@ -144,12 +147,8 @@
 						>
 							{#if watchlist.current}
 								{#each matching as entry (entry.series.id)}
-									{@const label = statuses.find((option) => option.value === entry.status)?.label}
 									<li class="[&_a>h3]:line-clamp-none [&_h3]:min-h-0">
-										<Poster
-											card={entry.series}
-											meta={list && status === "all" ? label : undefined}
-										/>
+										<Poster card={entry.series} />
 									</li>
 								{/each}
 							{:else}

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from "$app/navigation";
 	import Button from "$lib/components/ui/button.svelte";
 	import Dialog from "$lib/components/ui/dialog.svelte";
 	import Dropdown from "$lib/components/ui/dropdown.svelte";
@@ -9,6 +8,7 @@
 	import { DotsThreeVerticalIcon } from "phosphor-svelte";
 
 	import * as commands from "../lists.remote";
+	import { opened } from "../watchlist.svelte";
 	import NameForm from "./name-form.svelte";
 
 	let {
@@ -62,9 +62,7 @@
 			return;
 		}
 
-		await goto("/watchlist", {
-			replace: true,
-		});
+		opened.list = null;
 	};
 </script>
 

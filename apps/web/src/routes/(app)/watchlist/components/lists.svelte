@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from "$app/navigation";
 	import Button from "$lib/components/ui/button.svelte";
 	import Dialog from "$lib/components/ui/dialog.svelte";
 	import Dropdown from "$lib/components/ui/dropdown.svelte";
@@ -10,6 +9,7 @@
 	import { CaretDownIcon, PlusIcon } from "phosphor-svelte";
 
 	import * as commands from "../lists.remote";
+	import { opened } from "../watchlist.svelte";
 	import NameForm from "./name-form.svelte";
 
 	let {
@@ -47,9 +47,7 @@
 		}
 
 		oncreate();
-		await goto(`/watchlist?list=${data.id}`, {
-			reset: false,
-		});
+		opened.list = data.id;
 	};
 </script>
 
@@ -57,10 +55,11 @@
 	{#each library.lists as list (list.id)}
 		<Button
 			variant="item"
-			href={list.id === selected?.id ? "/watchlist" : `/watchlist?list=${list.id}`}
 			aria-current={list.id === selected?.id ? "true" : undefined}
-			data-sveltekit-reset={false}
-			onclick={() => (choosing = false)}
+			onclick={() => {
+				choosing = false;
+				opened.list = list.id === selected?.id ? null : list.id;
+			}}
 		>
 			<span class="truncate">{list.name}</span>
 		</Button>
