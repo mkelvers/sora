@@ -224,11 +224,6 @@ export const feedRefinementsTask = "feed-refinements";
 export interface RefineSubtitlesPayload {
 	seriesId: string;
 	episode: number;
-	/**
-	 * It belongs to a series someone plays in dub, so it is listened to even
-	 * while someone streams; see `DueEpisode.played`.
-	 */
-	played: boolean;
 }
 
 export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
@@ -237,8 +232,7 @@ export const requestRefinement = async (payload: RefineSubtitlesPayload) => {
       identifier => ${refineSubtitlesTask},
       payload => json_build_object(
         'seriesId', ${payload.seriesId}::text,
-        'episode', ${payload.episode}::int,
-        'played', ${payload.played}::boolean
+        'episode', ${payload.episode}::int
       ),
       queue_name => 'refine-subtitles',
       job_key => ${`refine-subtitles:${payload.seriesId}:${payload.episode}`},

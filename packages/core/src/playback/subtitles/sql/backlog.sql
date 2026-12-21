@@ -1,15 +1,3 @@
-/* @name Streaming */
--- Whether someone is playing an episode now. The player reports how far it
--- is every 10 seconds while it plays, and each report stamps the episode's
--- progress, so a stamp in the last three minutes means a stream is running,
--- or was until moments ago. A paused player reports nothing; its buffer is
--- full, so it downloads nothing either.
-select exists (
-	select 1
-	from episode_progress
-	where watched_at > now() - interval '3 minutes'
-) as "streaming!";
-
 /* @name NextTranscription */
 -- The dub episode to listen to next, of those due: never listened to, or
 -- failed long enough ago to try again, a day after the first failure and
@@ -18,15 +6,14 @@ select exists (
 -- playback finds the episode's encodes changed; see `backlog.forget`.
 --
 -- In order:
--- 1. Series a profile that plays dubs played in the last week, from the
---    episode it played last on, the most recently played series first. These
---    are `played`: they may run while someone streams.
+-- 1. Series a profile that plays dubs played in the last week, the most
+--    recently played series first: the episodes after the one it played last,
+--    which it is likely to watch next, then that one.
 -- 2. Series on a profile's watchlist as watching or planned, watching first,
 --    then the latest added, each from its first episode.
 -- 3. Dubs released in the last month, newest first.
 -- 4. Every other dub, the most popular anime first.
 -- Within a tier, popular series go first, and a series' episodes in order.
--- While someone streams, only the first tier is picked.
 with played as (
 	select distinct on (progress.series_id)
 		progress.series_id,
@@ -58,6 +45,7 @@ candidate as (
 			else 4
 		end as tier,
 		played.watched_at,
+		played.episode as played_episode,
 		listed.status,
 		listed.status_changed_at,
 		dub.released_at,
@@ -77,13 +65,12 @@ candidate as (
 )
 select
 	series_id as "seriesId!",
-	episode as "episode!",
-	tier = 1 as "played!"
+	episode as "episode!"
 from candidate
-where tier = 1 or not cast(:streaming! as boolean)
 order by
 	tier,
 	case when tier = 1 then watched_at end desc nulls last,
+	case when tier = 1 then episode = played_episode end,
 	case when tier = 2 then status = 'watching' end desc nulls last,
 	case when tier = 2 then status_changed_at end desc nulls last,
 	case when tier = 3 then released_at end desc nulls last,

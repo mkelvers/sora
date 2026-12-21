@@ -5,7 +5,7 @@ import { largestSubtitleBytes } from "../proxy/upstream";
 import { subAndDub, timelineShifts } from "../streams/resolve";
 import { isGeneratedSubtitle } from "../streams/subtitle-kind";
 import { readTracks } from "../streams/subtitle-tracks";
-import { readAudio, YieldedError } from "./download";
+import { readAudio } from "./download";
 import { retimeCues } from "./refine";
 import { refinementKey } from "./store";
 import type { Cue } from "./vtt";
@@ -46,7 +46,6 @@ export const hearDub = async (
 		episode: number;
 	},
 	options: {
-		keepGoing: () => Promise<boolean>;
 		signal?: AbortSignal;
 	},
 	dependencies: ListeningDependencies | null = null,
@@ -73,10 +72,6 @@ export const hearDub = async (
 	}
 
 	await tools.untilAllowed(options.signal);
-
-	if (!(await options.keepGoing())) {
-		throw new YieldedError("Someone started streaming");
-	}
 
 	// The wait can outlast the URLs found before it.
 	const { sub, dub } = await tools.subAndDub(request);

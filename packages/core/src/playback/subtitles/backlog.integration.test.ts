@@ -123,8 +123,8 @@ describe("backlog.next", () => {
 
 	test("goes from the played series, to the watchlist, to new dubs, to the most popular", async () => {
 		expect(await catalogue.listenToAll()).toEqual([
-			"played 2",
 			"played 3",
+			"played 2",
 			"listed 1",
 			"listed 2",
 			"new 1",
@@ -134,7 +134,7 @@ describe("backlog.next", () => {
 		]);
 	});
 
-	test("only picks the played series while someone streams", async () => {
+	test("goes on through every tier while someone streams", async () => {
 		await DubCatalogue.play({
 			audio: "sub",
 			episode: 1,
@@ -143,20 +143,16 @@ describe("backlog.next", () => {
 			watchedAt: new Date(Date.now() - minute),
 		});
 
-		expect(await backlog.streaming()).toBe(true);
-		expect(await catalogue.listenToAll()).toEqual(["played 2", "played 3"]);
-	});
-
-	test("does not count a stream that stopped minutes ago", async () => {
-		await DubCatalogue.play({
-			audio: "sub",
-			episode: 1,
-			seriesId: "popular",
-			userId: "sub-viewer",
-			watchedAt: new Date(Date.now() - 5 * minute),
-		});
-
-		expect(await backlog.streaming()).toBe(false);
+		expect(await catalogue.listenToAll()).toEqual([
+			"played 3",
+			"played 2",
+			"listed 1",
+			"listed 2",
+			"new 1",
+			"new 2",
+			"popular 1",
+			"played 1",
+		]);
 	});
 
 	test("puts a series played in dub first, but not one played in sub", async () => {
@@ -179,14 +175,13 @@ describe("backlog.next", () => {
 
 		const heard = await catalogue.listenToAll();
 
-		expect(heard.slice(0, 4)).toEqual(["popular 1", "played 2", "played 3", "listed 1"]);
+		expect(heard.slice(0, 4)).toEqual(["popular 1", "played 3", "played 2", "listed 1"]);
 	});
 });
 
 describe("backlog retries", () => {
 	const episode = {
 		episode: 1,
-		played: false,
 		seriesId: "failing",
 	};
 

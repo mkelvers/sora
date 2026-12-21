@@ -2,7 +2,7 @@ import { and, eq, ne, sql } from "drizzle-orm";
 
 import { db, sqlConnection } from "../../database/client";
 import { dubTranscription } from "../../database/schema/playback";
-import { nextTranscription, streaming } from "./sql/backlog.generated";
+import { nextTranscription } from "./sql/backlog.generated";
 
 /**
  * `unmatched` means the dub has its own dialogue, the scripts differ, or there are too few
@@ -14,11 +14,6 @@ export type TranscriptionOutcome = "retimed" | "unmatched" | "failed";
 export interface DueEpisode {
 	seriesId: string;
 	episode: number;
-	/**
-	 * It belongs to a series someone plays in dub, so it may be listened to
-	 * while someone streams.
-	 */
-	played: boolean;
 }
 
 /** Every dub episode still to be listened to, worked through one at a time. */
@@ -36,12 +31,7 @@ export const backlog = {
 	},
 
 	async next(): Promise<DueEpisode | null> {
-		const [row] = await nextTranscription.run(
-			{
-				streaming: await backlog.streaming(),
-			},
-			sqlConnection,
-		);
+		const [row] = await nextTranscription.run(undefined, sqlConnection);
 
 		return row ?? null;
 	},
@@ -76,11 +66,5 @@ export const backlog = {
 				},
 				target: [dubTranscription.seriesId, dubTranscription.episode],
 			});
-	},
-
-	async streaming() {
-		const [row] = await streaming.run(undefined, sqlConnection);
-
-		return row?.streaming ?? false;
 	},
 };

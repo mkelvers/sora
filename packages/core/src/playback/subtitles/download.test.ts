@@ -10,8 +10,8 @@ describe("restAfter", () => {
 		expect(restAfter(4_500_000, 500)).toBe(2500);
 	});
 
-	test("keeps small segments two seconds apart", () => {
-		expect(restAfter(100_000, 50)).toBe(1950);
+	test("keeps small segments half a second apart", () => {
+		expect(restAfter(100_000, 50)).toBe(450);
 	});
 
 	test("does not rest after a segment that took longer than the cap allows", () => {
@@ -105,7 +105,6 @@ describe("readAudio", () => {
 				url: "http://cdn.example.com/audio.m3u8",
 			},
 			{
-				keepGoing: () => Promise.resolve(true),
 				signal: stopping.signal,
 			},
 		);
@@ -146,9 +145,7 @@ describe("readAudio", () => {
 				headers: {},
 				url: "http://cdn.example.com/audio.m3u8",
 			},
-			{
-				keepGoing: () => Promise.resolve(true),
-			},
+			{},
 		);
 
 		/** The loudest sample between two times, after ffmpeg's 78-byte header. */
