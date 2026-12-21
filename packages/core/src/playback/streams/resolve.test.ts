@@ -1645,7 +1645,10 @@ describe("streams.resolve", () => {
 		const playback = await streams.resolve(request, options, dependencies);
 		const [dubbed, subbed] = playback.media;
 
-		expect(dubbed?.subtitles.map((track) => track.label)).toEqual(["English (from sub)", "Arabic"]);
+		expect(dubbed?.subtitles.map((track) => track.label)).toEqual([
+			"English (Translation)",
+			"Arabic",
+		]);
 		expect(subbed?.subtitles.map((track) => track.label)).toEqual([
 			"English",
 			"Arabic",
@@ -1697,7 +1700,10 @@ describe("streams.resolve", () => {
 		const playback = await streams.resolve(request, options, dependencies);
 		const [dubbed] = playback.media;
 
-		expect(dubbed?.subtitles.map((track) => track.label)).toEqual(["English (from sub)", "Arabic"]);
+		expect(dubbed?.subtitles.map((track) => track.label)).toEqual([
+			"English (Translation)",
+			"Arabic",
+		]);
 	});
 
 	test("gives a dub no subtitles when its encode does not align with the sub's", async () => {
@@ -1845,7 +1851,7 @@ describe("streams.resolve", () => {
 			]),
 		).toEqual([
 			[
-				"English (from sub)",
+				"English (Translation)",
 				false,
 				true,
 				`https://anikoto.example/en.vtt@[{"from":0,"offset":0,"rate":0}]#${key}`,
@@ -1890,7 +1896,10 @@ describe("streams.resolve", () => {
 					decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
 				]),
 			).toEqual([
-				["English (from sub)", 'https://anikoto.example/en.vtt@[{"from":0,"offset":2,"rate":0}]'],
+				[
+					"English (Translation)",
+					'https://anikoto.example/en.vtt@[{"from":0,"offset":2,"rate":0}]',
+				],
 				["English (AI)", `https://anikoto.example/dub/${encodeURIComponent("English (AI)")}.vtt`],
 				[
 					"English (Signs)",
