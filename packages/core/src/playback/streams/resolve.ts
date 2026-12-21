@@ -275,6 +275,8 @@ interface TrackEntry {
 interface ServedTrack extends TrackEntry {
 	shifts?: TimelineShift[];
 	refinement?: string;
+	/** Borrowed from the sub, whose script a dub's actors may not follow. */
+	fromSub?: boolean;
 }
 
 class Resolution {
@@ -285,7 +287,9 @@ class Resolution {
 
 	static hasDubDialogue(version: PlaybackMedia | null | undefined) {
 		return (
-			version?.subtitles.some((track) => isServedSubtitle(track) && track.kind !== "signs") ?? false
+			version?.subtitles.some(
+				(track) => isServedSubtitle(track) && track.kind !== "signs" && !track.generated,
+			) ?? false
 		);
 	}
 
@@ -653,7 +657,7 @@ class Resolution {
 
 		const languages = served.map(({ track }) => track.language);
 
-		for (const { track, video, shifts, refinement } of served) {
+		for (const { track, video, shifts, refinement, fromSub } of served) {
 			if (subtitles.has(track.url) || !tracks.has(track.url)) {
 				continue;
 			}
@@ -685,6 +689,10 @@ class Resolution {
 
 			if (generated) {
 				label = Menu.qualify(label, "AI");
+			}
+
+			if (fromSub) {
+				label = Menu.qualify(label, "from sub");
 			}
 
 			subtitles.set(track.url, {
@@ -966,14 +974,16 @@ class Resolution {
 
 			const language = new LanguageTag(track.language);
 
+			// An AI transcript is no reason to go without a script a person wrote.
 			return !target.subtitles.some(
-				(other) => other.kind !== "signs" && language.is(other.language),
+				(other) => other.kind !== "signs" && !other.generated && language.is(other.language),
 			);
 		});
 
 		return this.#subtitles(
 			missing.map((entry) => ({
 				...entry,
+				fromSub: source.version?.audio === "sub",
 				refinement,
 				shifts,
 			})),

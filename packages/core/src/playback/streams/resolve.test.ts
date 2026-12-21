@@ -1645,7 +1645,7 @@ describe("streams.resolve", () => {
 		const playback = await streams.resolve(request, options, dependencies);
 		const [dubbed, subbed] = playback.media;
 
-		expect(dubbed?.subtitles.map((track) => track.label)).toEqual(["English", "Arabic"]);
+		expect(dubbed?.subtitles.map((track) => track.label)).toEqual(["English (from sub)", "Arabic"]);
 		expect(subbed?.subtitles.map((track) => track.label)).toEqual([
 			"English",
 			"Arabic",
@@ -1697,7 +1697,7 @@ describe("streams.resolve", () => {
 		const playback = await streams.resolve(request, options, dependencies);
 		const [dubbed] = playback.media;
 
-		expect(dubbed?.subtitles.map((track) => track.label)).toEqual(["English", "Arabic"]);
+		expect(dubbed?.subtitles.map((track) => track.label)).toEqual(["English (from sub)", "Arabic"]);
 	});
 
 	test("gives a dub no subtitles when its encode does not align with the sub's", async () => {
@@ -1801,7 +1801,7 @@ describe("streams.resolve", () => {
 		expect(forgotten).toEqual([]);
 	});
 
-	test("keeps a dub's own transcript even when a speech correction was saved", async () => {
+	test("times the sub's English to a dub with only an AI transcript once it was listened to", async () => {
 		fake.use([
 			{
 				extraSubtitles: {
@@ -1837,9 +1837,73 @@ describe("streams.resolve", () => {
 
 		const playback = await streams.resolve(request, options, dependencies);
 		expect(
-			playback.media[0]?.subtitles.map((track) => [track.label, track.generated, track.default]),
-		).toEqual([["English (AI)", true, true]]);
+			playback.media[0]?.subtitles.map((track) => [
+				track.label,
+				track.generated,
+				track.default,
+				decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+			]),
+		).toEqual([
+			[
+				"English (from sub)",
+				false,
+				true,
+				`https://anikoto.example/en.vtt@[{"from":0,"offset":0,"rate":0}]#${key}`,
+			],
+			[
+				"English (AI)",
+				true,
+				false,
+				`https://anikoto.example/dub/${encodeURIComponent("English (AI)")}.vtt`,
+			],
+		]);
 		expect(forgotten).toEqual([]);
+	});
+
+	describe("a dub with only signs and an AI transcript in English, as Is It Wrong to Try to Pick Up Girls in a Dungeon? II episode 1 has", () => {
+		beforeEach(() => {
+			fake.use([
+				{
+					extraSubtitles: {
+						dub: ["English (AI)", "English (English Signs [CR])"],
+					},
+					id: "anikoto",
+					languages: ["sub", "dub"],
+					locale: "en",
+				},
+			]);
+			fake.offered = [dub(), sub()];
+			const subTimeline = new Encode(1).boundaries;
+			timelines.set("https://anikoto.example/sub.m3u8", subTimeline);
+			timelines.set(
+				"https://anikoto.example/dub.m3u8",
+				subTimeline.map((time) => time + 2),
+			);
+		});
+
+		test("gets the sub's English, moved onto its picture, before the AI transcript", async () => {
+			const playback = await streams.resolve(request, options, dependencies);
+
+			expect(
+				playback.media[0]?.subtitles.map((track) => [
+					track.label,
+					decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+				]),
+			).toEqual([
+				["English (from sub)", 'https://anikoto.example/en.vtt@[{"from":0,"offset":2,"rate":0}]'],
+				["English (AI)", `https://anikoto.example/dub/${encodeURIComponent("English (AI)")}.vtt`],
+				[
+					"English (Signs)",
+					`https://anikoto.example/dub/${encodeURIComponent("English (English Signs [CR])")}.vtt`,
+				],
+			]);
+		});
+
+		test("is left to be listened to", async () => {
+			const { hasDubDialogue } = await subAndDub(request, dependencies);
+
+			expect(hasDubDialogue).toBe(false);
+		});
 	});
 
 	test("times a dub's subtitles to its speech once it was listened to, even when its encode does not align with the sub's", async () => {
