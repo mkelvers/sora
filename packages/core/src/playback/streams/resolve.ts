@@ -388,27 +388,19 @@ class Resolution {
 			return;
 		}
 
-		let shifts: TimelineShift[] | undefined;
+		const aligned = await this.alignDub(sub, dub);
+		let shifts = aligned ?? undefined;
 		let refinement: string | undefined;
 
 		// A dub with its own dialogue keeps its provider's timing.
 		if (!Resolution.hasDubDialogue(dub.version)) {
 			const stored = await this.#storedRefinement(sub.videos, dub.videos, request);
-			shifts = stored?.shifts;
+			shifts = stored?.shifts ?? shifts;
 			refinement = stored?.key;
 		}
 
 		if (!shifts) {
-			const aligned = await attempt(
-				timelineShifts(sub.videos, dub.videos, this.#dependencies),
-				StreamUpstreamError,
-			);
-
-			if (!aligned.data) {
-				return;
-			}
-
-			shifts = aligned.data;
+			return;
 		}
 
 		dub.version.skip_segments = Resolution.#dubSkips(
@@ -421,6 +413,65 @@ class Resolution {
 		const onSub = this.#borrow(dub, sub.version, invertShifts(shifts));
 		dub.version.subtitles = new Menu([...dub.version.subtitles, ...onDub]).ordered("dub");
 		sub.version.subtitles = new Menu([...sub.version.subtitles, ...onSub]).ordered("sub");
+	}
+
+	async alignDub(sub: VersionResult, dub: VersionResult) {
+		if (!sub.videos || !dub.videos) {
+			return null;
+		}
+
+		const aligned = await attempt(
+			timelineShifts(sub.videos, dub.videos, this.#dependencies),
+			StreamUpstreamError,
+		);
+
+		if (!aligned.data) {
+			return null;
+		}
+
+		const offset = aligned.data.some((shift) => shift.offset !== 0 || shift.rate !== 0);
+
+		if (!offset || !dub.version) {
+			return aligned.data;
+		}
+
+		if (!sub.tracks || !dub.tracks) {
+			return aligned.data;
+		}
+
+		const subScripts = new Set(
+			sub.tracks
+				.values()
+				.filter(({ cues }) => cues)
+				.map(({ cues }) => JSON.stringify(cues))
+				.toArray(),
+		);
+
+		// A provider can list the sub's file on a dub whose picture starts
+		// later, unchanged, so every line shows before it is said; the sub's
+		// file is borrowed instead, moved onto the dub.
+		const copies = [...dub.tracks].filter(
+			([, { cues }]) => cues && subScripts.has(JSON.stringify(cues)),
+		);
+
+		if (copies.length === 0) {
+			return aligned.data;
+		}
+
+		const tracks = new Map(dub.tracks);
+
+		for (const [url] of copies) {
+			tracks.delete(url);
+		}
+
+		dub.tracks = tracks;
+		dub.version.subtitles = new Menu(
+			this.#subtitles(Resolution.#entries(dub.videos), tracks).filter(
+				(track) => track.format === "vtt",
+			),
+		).ordered("dub");
+
+		return aligned.data;
 	}
 
 	async settleSkips(results: VersionResult[], request: z.output<typeof PlaybackRequestSchema>) {
@@ -1091,12 +1142,15 @@ export const subAndDub = async (
 	const results = await resolution.versions(parsed);
 
 	const dub = results.find((result) => result.version?.audio === "dub");
+	const sub = results.find((result) => result.version?.audio === "sub" && !result.version.hardsub);
+
+	if (sub && dub) {
+		await resolution.alignDub(sub, dub);
+	}
 
 	return {
 		dub: dub?.videos ?? null,
 		hasDubDialogue: Resolution.hasDubDialogue(dub?.version),
-		sub:
-			results.find((result) => result.version?.audio === "sub" && !result.version.hardsub)
-				?.videos ?? null,
+		sub: sub?.videos ?? null,
 	};
 };
