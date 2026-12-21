@@ -77,7 +77,8 @@ export const classifySubtitle = (content: string): SubtitleKind | null => {
 
 	const dialogueMinimumRate = 4;
 
-	const signsMaximumRate = 1.5;
+	// Song lyrics over the opening and ending come to about 2 a minute.
+	const signsMaximumRate = 3;
 
 	/** Signs are a handful of cues per episode, dialogue several per minute. */
 	const signsMaximumCues = 60;

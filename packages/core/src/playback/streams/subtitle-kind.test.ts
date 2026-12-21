@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { formatTimestamp } from "../subtitles/vtt";
 import { classifySubtitle, subtitleKind, subtitleStats } from "./subtitle-kind";
 
 /** A WebVTT track of `count` cues, one every `seconds` and each two seconds long. */
@@ -63,6 +64,33 @@ describe("classifySubtitle", () => {
 				}).content,
 			),
 		).toBe("captions");
+	});
+
+	test("recognizes song lyrics over the opening and ending as signs, as on Is It Wrong to Try to Pick Up Girls in a Dungeon? II episode 4", () => {
+		const sung = [
+			...Array.from(
+				{
+					length: 20,
+				},
+				(_, index) => 92 + index * 4,
+			),
+			...Array.from(
+				{
+					length: 23,
+				},
+				(_, index) => 1343 + index * 3,
+			),
+		];
+
+		const lyrics = [
+			"WEBVTT",
+			...sung.map(
+				(start, index) =>
+					`${formatTimestamp(start)} --> ${formatTimestamp(start + 2)}\nLyric ${index}`,
+			),
+		].join("\n\n");
+
+		expect(classifySubtitle(lyrics)).toBe("signs");
 	});
 
 	test("does not guess for what sits between the kinds", () => {
