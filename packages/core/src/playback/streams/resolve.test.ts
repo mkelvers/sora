@@ -16,7 +16,7 @@ import type { StoredSkipDetection } from "../skips/store";
 import type { getRefinement } from "../subtitles/store";
 import { refinementKey } from "../subtitles/store";
 import { Encode } from "./align.fixture";
-import { probeSubtitleLanguages, streams, timelineShifts } from "./resolve";
+import { probeSubtitleLanguages, streams, subAndDub, timelineShifts } from "./resolve";
 import type { PlaybackDependencies } from "./resolve";
 import { dub, sub } from "./resolve.fixture";
 import { Script } from "./script.fixture";
@@ -1487,39 +1487,64 @@ describe("streams.resolve", () => {
 		expect(fake.recordedLanguages.toSorted()).toEqual(["ar", "en", "es-419", "es-ES", "pt"]);
 	});
 
-	test("keeps the provider's timestamps even when the dub file looks like a copy of the sub", async () => {
-		fake.use([
-			{
-				extraSubtitles: {
-					dub: ["English", "German"],
+	describe("a dub listing the sub's English file, timed to the sub's picture, as Himouto! Umaru-chan R does", () => {
+		beforeEach(() => {
+			fake.use([
+				{
+					extraSubtitles: {
+						dub: ["English", "German"],
+					},
+					id: "anikoto",
+					languages: ["sub", "dub"],
+					locale: "en",
 				},
-				id: "anikoto",
-				languages: ["sub", "dub"],
-				locale: "en",
-			},
-		]);
-		fake.offered = [dub(), sub()];
-		const subTimeline = new Encode(1).boundaries;
-		timelines.set("https://anikoto.example/sub.m3u8", subTimeline);
-		timelines.set(
-			"https://anikoto.example/dub.m3u8",
-			subTimeline.map((time) => time + 11),
-		);
-		subtitleFiles.set("https://anikoto.example/en.vtt", script.file(script.onSub));
-		subtitleFiles.set("https://anikoto.example/dub/English.vtt", script.file(script.onSub));
+			]);
+			fake.offered = [dub(), sub()];
+			const subTimeline = new Encode(1).boundaries;
+			timelines.set("https://anikoto.example/sub.m3u8", subTimeline);
+			timelines.set(
+				"https://anikoto.example/dub.m3u8",
+				subTimeline.map((time) => time + 5),
+			);
+			subtitleFiles.set("https://anikoto.example/en.vtt", script.file(script.onSub));
+			subtitleFiles.set("https://anikoto.example/dub/English.vtt", script.file(script.onSub));
+		});
 
-		const playback = await streams.resolve(request, options, dependencies);
-		const [dubbed] = playback.media;
+		test("serves the sub's file moved onto the dub's picture", async () => {
+			const playback = await streams.resolve(request, options, dependencies);
+			const [dubbed] = playback.media;
 
-		expect(
-			dubbed?.subtitles.map((track) =>
-				decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
-			),
-		).toEqual([
-			`https://anikoto.example/dub/English.vtt`,
-			`https://anikoto.example/dub/German.vtt`,
-		]);
-		expect(forgotten).toEqual([]);
+			expect(
+				dubbed?.subtitles.map((track) =>
+					decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+				),
+			).toEqual([
+				'https://anikoto.example/en.vtt@[{"from":0,"offset":5,"rate":0}]',
+				"https://anikoto.example/dub/German.vtt",
+			]);
+			expect(forgotten).toEqual([request]);
+		});
+
+		test("leaves it to be listened to", async () => {
+			const { hasDubDialogue } = await subAndDub(request, dependencies);
+
+			expect(hasDubDialogue).toBe(false);
+		});
+
+		test("keeps the dub's file when the provider timed it to the dub's picture", async () => {
+			subtitleFiles.set(
+				"https://anikoto.example/dub/English.vtt",
+				script.file((index) => script.onSub(index) + 5),
+			);
+
+			const playback = await streams.resolve(request, options, dependencies);
+			const { hasDubDialogue } = await subAndDub(request, dependencies);
+
+			expect(decodeURIComponent(defined(playback.media[0]?.subtitles[0]).url)).toBe(
+				"https://sora.example/v1/streams/token:https://anikoto.example/dub/English.vtt",
+			);
+			expect(hasDubDialogue).toBe(true);
+		});
 	});
 
 	test("serves a dub's tracks timed to the dub as they are, before the sub's, and moves them back onto the sub, as for Kaiju No. 8 episode 11", async () => {
