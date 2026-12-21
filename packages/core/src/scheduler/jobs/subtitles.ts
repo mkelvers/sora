@@ -6,7 +6,6 @@ import { UnknownEpisodeError, UnknownSeriesError } from "../../errors";
 import { probeSubtitleLanguages } from "../../playback/streams/resolve";
 import { recordSubtitleLanguages } from "../../playback/streams/subtitle-languages";
 import { backlog } from "../../playback/subtitles/backlog";
-import { YieldedError } from "../../playback/subtitles/download";
 import { hearDub } from "../../playback/subtitles/listen";
 import { saveRefinement } from "../../playback/subtitles/store";
 import { Causes } from "../causes";
@@ -20,7 +19,6 @@ export const refineCues = async (
 	const request = parseInput(
 		z.object({
 			episode: z.number().int().positive(),
-			played: z.boolean().default(true),
 			seriesId: z.string().min(1),
 		}),
 		payload,
@@ -28,81 +26,76 @@ export const refineCues = async (
 
 	const episode = `${request.seriesId} ${request.episode}`;
 
-	const keepGoing = async () => request.played || !(await backlog.streaming());
+	try {
+		// graphile-worker takes a job locked for four hours for abandoned and gives
+		// it to the pool's other worker as well, which leaves none to feed the
+		// backlog. Listening takes minutes, so one this late waits for the battery
+		// or memory.
+		const limit = AbortSignal.timeout(2 * hour);
+		const signal = AbortSignal.any([abortSignal, limit]);
 
-	if (!(await keepGoing())) {
-		logger.info(`Left ${episode} for later: someone is streaming`);
+		const startedAt = performance.now();
 
-		return;
+		const { data: heard, error } = await attempt(
+			hearDub(request, {
+				signal,
+			}),
+		);
+
+		// Stopped, not failed: nothing is recorded, so no backoff.
+		if (error && abortSignal.aborted) {
+			logger.info(`Left ${episode} for later: the scheduler stops`);
+
+			return;
+		}
+
+		if (error && limit.aborted) {
+			logger.info(`Left ${episode} for later: it took over two hours`);
+
+			return;
+		}
+
+		if (error) {
+			await backlog.record(request, "failed");
+			logger.info(`Could not listen to ${episode}: ${new Causes(error).described.message}`);
+
+			return;
+		}
+
+		if (!heard) {
+			// Mark the episode done without overwriting any earlier fallback timing.
+			await backlog.record(request, "unmatched");
+			logger.info(`${episode}: the dub already has English dialogue`);
+
+			return;
+		}
+
+		if (heard.missingSeconds > 0) {
+			logger.info(`${episode}: the dub lacks ${heard.missingSeconds.toFixed(1)} s of sound`);
+		}
+
+		await saveRefinement(heard.key, heard.refinement);
+
+		if (!heard.refinement) {
+			await backlog.record(request, "unmatched");
+			logger.info(`${episode}: the dub does not speak the sub's script`);
+
+			return;
+		}
+
+		await backlog.record(request, "retimed");
+		logger.info(
+			`${episode}: ${heard.refinement.anchors.length} lines timed to the dub in ${Math.round((performance.now() - startedAt) / second)} s, ${Math.round(heard.downloaded / 1e6)} MB downloaded`,
+		);
+	} finally {
+		// Its queue runs one job at a time, so the next waits for this one to
+		// end rather than for the feeder's next round.
+		const next = !abortSignal.aborted && (await backlog.next());
+
+		if (next) {
+			await requestRefinement(next);
+		}
 	}
-
-	// graphile-worker takes a job locked for four hours for abandoned and gives
-	// it to the pool's other worker as well, which leaves none to feed the
-	// backlog. Listening takes minutes, so one this late waits for the battery
-	// or memory.
-	const limit = AbortSignal.timeout(2 * hour);
-	const signal = AbortSignal.any([abortSignal, limit]);
-
-	const startedAt = performance.now();
-
-	const { data: heard, error } = await attempt(
-		hearDub(request, {
-			keepGoing,
-			signal,
-		}),
-	);
-
-	// Stopped, not failed: nothing is recorded, so no backoff.
-	if (error && abortSignal.aborted) {
-		logger.info(`Left ${episode} for later: the scheduler stops`);
-
-		return;
-	}
-
-	if (error && limit.aborted) {
-		logger.info(`Left ${episode} for later: it took over two hours`);
-
-		return;
-	}
-
-	if (error instanceof YieldedError) {
-		logger.info(`Left ${episode} for later: ${error.message}`);
-
-		return;
-	}
-
-	if (error) {
-		await backlog.record(request, "failed");
-		logger.info(`Could not listen to ${episode}: ${new Causes(error).described.message}`);
-
-		return;
-	}
-
-	if (!heard) {
-		// Mark the episode done without overwriting any earlier fallback timing.
-		await backlog.record(request, "unmatched");
-		logger.info(`${episode}: the dub already has English dialogue`);
-
-		return;
-	}
-
-	if (heard.missingSeconds > 0) {
-		logger.info(`${episode}: the dub lacks ${heard.missingSeconds.toFixed(1)} s of sound`);
-	}
-
-	await saveRefinement(heard.key, heard.refinement);
-
-	if (!heard.refinement) {
-		await backlog.record(request, "unmatched");
-		logger.info(`${episode}: the dub does not speak the sub's script`);
-
-		return;
-	}
-
-	await backlog.record(request, "retimed");
-	logger.info(
-		`${episode}: ${heard.refinement.anchors.length} lines timed to the dub in ${Math.round((performance.now() - startedAt) / second)} s, ${Math.round(heard.downloaded / 1e6)} MB downloaded`,
-	);
 };
 
 export const feedRefinements = async () => {

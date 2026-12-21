@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import { StreamUpstreamError } from "../proxy/upstream-error";
-import { YieldedError } from "./download";
 import { hearDub, spokenCues, SubtitleRefinementError } from "./listen";
 import { FakeEpisode } from "./listen.fixture";
 import type { Cue } from "./vtt";
@@ -67,11 +66,7 @@ describe("hearDub", () => {
 		const episode = new FakeEpisode();
 		episode.hasDubDialogue = true;
 
-		const heard = await hearDub(
-			request,
-			{ keepGoing: () => Promise.resolve(true) },
-			episode.dependencies,
-		);
+		const heard = await hearDub(request, {}, episode.dependencies);
 
 		expect(episode.downloaded).toBe(false);
 		expect(heard).toBeNull();
@@ -81,13 +76,7 @@ describe("hearDub", () => {
 		const episode = new FakeEpisode();
 		episode.hasDubDialogue = true;
 
-		await hearDub(
-			request,
-			{
-				keepGoing: () => Promise.resolve(true),
-			},
-			episode.dependencies,
-		);
+		await hearDub(request, {}, episode.dependencies);
 
 		expect(episode.steps).toEqual(["resolved"]);
 	});
@@ -95,58 +84,25 @@ describe("hearDub", () => {
 	test("resolves the streams again after waiting, so the audio downloads from fresh URLs", async () => {
 		const episode = new FakeEpisode();
 
-		await hearDub(
-			request,
-			{
-				keepGoing: () => Promise.resolve(true),
-			},
-			episode.dependencies,
-		);
+		await hearDub(request, {}, episode.dependencies);
 
 		expect(episode.steps).toEqual(["resolved", "waited", "resolved", "downloaded"]);
-	});
-
-	test("stops before downloading when someone started streaming during the wait", async () => {
-		const episode = new FakeEpisode();
-
-		await expect(
-			hearDub(
-				request,
-				{
-					keepGoing: () => Promise.resolve(false),
-				},
-				episode.dependencies,
-			),
-		).rejects.toBeInstanceOf(YieldedError);
-		expect(episode.downloaded).toBe(false);
 	});
 
 	test("fails without downloading the audio when a playlist cannot be read to align the pictures", async () => {
 		const episode = new FakeEpisode();
 		episode.playlistsReadable = false;
 
-		await expect(
-			hearDub(
-				request,
-				{
-					keepGoing: () => Promise.resolve(true),
-				},
-				episode.dependencies,
-			),
-		).rejects.toBeInstanceOf(StreamUpstreamError);
+		await expect(hearDub(request, {}, episode.dependencies)).rejects.toBeInstanceOf(
+			StreamUpstreamError,
+		);
 		expect(episode.downloaded).toBe(false);
 	});
 
 	test("downloads and hears the audio once the pictures are aligned", async () => {
 		const episode = new FakeEpisode();
 
-		const heard = await hearDub(
-			request,
-			{
-				keepGoing: () => Promise.resolve(true),
-			},
-			episode.dependencies,
-		);
+		const heard = await hearDub(request, {}, episode.dependencies);
 
 		expect(heard?.downloaded).toBe(1000);
 		expect(heard?.refinement).not.toBeNull();
@@ -156,13 +112,7 @@ describe("hearDub", () => {
 		const episode = new FakeEpisode();
 		episode.songs = true;
 
-		const heard = await hearDub(
-			request,
-			{
-				keepGoing: () => Promise.resolve(true),
-			},
-			episode.dependencies,
-		);
+		const heard = await hearDub(request, {}, episode.dependencies);
 
 		// Every line of the dialogue is said, and no lyric is.
 		expect(heard?.refinement?.anchors).toHaveLength(50);
@@ -175,7 +125,6 @@ describe("hearDub", () => {
 		await hearDub(
 			request,
 			{
-				keepGoing: () => Promise.resolve(true),
 				signal,
 			},
 			episode.dependencies,
@@ -188,15 +137,9 @@ describe("hearDub", () => {
 		const episode = new FakeEpisode();
 		episode.lines = null;
 
-		await expect(
-			hearDub(
-				request,
-				{
-					keepGoing: () => Promise.resolve(true),
-				},
-				episode.dependencies,
-			),
-		).rejects.toBeInstanceOf(SubtitleRefinementError);
+		await expect(hearDub(request, {}, episode.dependencies)).rejects.toBeInstanceOf(
+			SubtitleRefinementError,
+		);
 		expect(episode.downloaded).toBe(false);
 	});
 
@@ -204,13 +147,7 @@ describe("hearDub", () => {
 		const episode = new FakeEpisode();
 		episode.lines = 10;
 
-		const heard = await hearDub(
-			request,
-			{
-				keepGoing: () => Promise.resolve(true),
-			},
-			episode.dependencies,
-		);
+		const heard = await hearDub(request, {}, episode.dependencies);
 
 		expect(heard?.downloaded).toBe(0);
 		expect(heard?.refinement).toBeNull();

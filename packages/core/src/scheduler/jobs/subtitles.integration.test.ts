@@ -7,7 +7,6 @@ import { Logger } from "graphile-worker";
 import { db } from "../../database/client";
 import { dubTranscription, subtitleRefinement } from "../../database/schema/playback";
 import { DubCatalogue } from "../../playback/subtitles/backlog.fixture";
-import { YieldedError } from "../../playback/subtitles/download";
 import * as listen from "../../playback/subtitles/listen";
 import type { Refinement } from "../../playback/subtitles/refine";
 import { refineSubtitlesTask } from "../queue";
@@ -157,7 +156,6 @@ describe("feedRefinements", () => {
 		expect(await first.queued()).toEqual([
 			{
 				episode: 1,
-				played: false,
 				seriesId: "dubbed",
 			},
 		]);
@@ -204,18 +202,17 @@ describe("feedRefinements", () => {
 		expect(await new DubEpisode(2).queued()).toEqual([]);
 	});
 
-	test("queues nothing from the backlog while someone streams", async () => {
+	test("queues the next due episode while someone streams", async () => {
 		await DubCatalogue.play(stream);
 		await feedRefinements();
 
-		expect(await first.queued()).toEqual([]);
+		expect(await first.queued()).toHaveLength(1);
 	});
 });
 
 describe("refineCues", () => {
-	const unplayed = {
+	const due = {
 		episode: 1,
-		played: false,
 		seriesId: "dubbed",
 	};
 
@@ -240,7 +237,7 @@ describe("refineCues", () => {
 			}),
 		);
 
-		await refineCues(unplayed, {
+		await refineCues(due, {
 			abortSignal: new AbortController().signal,
 			logger,
 		});
@@ -253,20 +250,28 @@ describe("refineCues", () => {
 
 	test("moves past a dub with its own dialogue without saving a timing override", async () => {
 		hearDub.mockResolvedValueOnce(null);
-		await refineCues(unplayed, {
+		await refineCues(due, {
 			abortSignal: new AbortController().signal,
 			logger,
 		});
 		expect(await first.refinement()).toBeNull();
 		expect(await first.outcome()).toBe("unmatched");
-		await feedRefinements();
+	});
+
+	test("queues the next due episode as soon as one is done", async () => {
+		hearDub.mockResolvedValueOnce(null);
+		await refineCues(due, {
+			abortSignal: new AbortController().signal,
+			logger,
+		});
+
 		expect(await new DubEpisode(2).queued()).toHaveLength(1);
 	});
 
 	test("records a dub that does not speak the sub's script as unmatched", async () => {
 		hearDub.mockResolvedValueOnce(first.heard(null));
 
-		await refineCues(unplayed, {
+		await refineCues(due, {
 			abortSignal: new AbortController().signal,
 			logger,
 		});
@@ -282,23 +287,12 @@ describe("refineCues", () => {
 			new listen.SubtitleRefinementError("The sub and the dub cannot both be streamed"),
 		);
 
-		await refineCues(unplayed, {
+		await refineCues(due, {
 			abortSignal: new AbortController().signal,
 			logger,
 		});
 
 		expect(await first.outcome()).toBe("failed");
-	});
-
-	test("records nothing when it stopped for a stream, so the backlog gives the episode again", async () => {
-		hearDub.mockRejectedValueOnce(new YieldedError("Someone started streaming"));
-
-		await refineCues(unplayed, {
-			abortSignal: new AbortController().signal,
-			logger,
-		});
-
-		expect(await first.outcome()).toBeNull();
 	});
 
 	test("records nothing when the scheduler stops during it, so it is not held back as a failure", async () => {
@@ -310,12 +304,13 @@ describe("refineCues", () => {
 			return Promise.reject(new Error("The scheduler stops"));
 		});
 
-		await refineCues(unplayed, {
+		await refineCues(due, {
 			abortSignal: stopping.signal,
 			logger,
 		});
 
 		expect(await first.outcome()).toBeNull();
+		expect(await new DubEpisode(2).queued()).toEqual([]);
 	});
 
 	test("gives up on an episode before graphile-worker hands its job to a second worker", async () => {
@@ -331,7 +326,7 @@ describe("refineCues", () => {
 			return promise;
 		});
 
-		await refineCues(unplayed, {
+		await refineCues(due, {
 			abortSignal: new AbortController().signal,
 			logger,
 		});
@@ -343,31 +338,14 @@ describe("refineCues", () => {
 		expect(await first.outcome()).toBeNull();
 	});
 
-	test("leaves an episode nobody played for later while someone streams", async () => {
-		await DubCatalogue.play(stream);
-		await refineCues(unplayed, {
-			abortSignal: new AbortController().signal,
-			logger,
-		});
-
-		expect(hearDub).not.toHaveBeenCalled();
-		expect(await first.outcome()).toBeNull();
-	});
-
-	test("listens to an episode someone played while someone streams", async () => {
+	test("listens to an episode nobody played while someone streams", async () => {
 		hearDub.mockResolvedValueOnce(first.heard(null));
 
 		await DubCatalogue.play(stream);
-		await refineCues(
-			{
-				...unplayed,
-				played: true,
-			},
-			{
-				abortSignal: new AbortController().signal,
-				logger,
-			},
-		);
+		await refineCues(due, {
+			abortSignal: new AbortController().signal,
+			logger,
+		});
 
 		expect(await first.outcome()).toBe("unmatched");
 	});

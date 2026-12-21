@@ -7,18 +7,11 @@ import { StreamUpstreamError } from "../proxy/upstream-error";
 import { audio } from "../skips/segments";
 import { sampleRate } from "./whisper";
 
-export class YieldedError extends Error {
-	constructor(message: string, options?: ErrorOptions) {
-		super(message, options);
-		this.name = "YieldedError";
-	}
-}
-
 export const restAfter = (bytes: number, tookMs: number) => {
 	/** 12 Mbit/s. */
 	const bytesPerSecond = 1_500_000;
 
-	const shortestGapMs = 2 * second;
+	const shortestGapMs = 0.5 * second;
 
 	// The homelab's Wi-Fi also carries every stream, and a 429 here throttles viewers too.
 	return Math.max(0, Math.max(shortestGapMs, (bytes / bytesPerSecond) * second) - tookMs);
@@ -27,16 +20,11 @@ export const restAfter = (bytes: number, tookMs: number) => {
 export const readAudio = async (
 	video: Pick<ProviderVideo, "url" | "headers">,
 	{
-		keepGoing,
 		signal,
 	}: {
-		keepGoing: () => Promise<boolean>;
 		signal?: AbortSignal;
-	},
+	} = {},
 ) => {
-	/** How often `keepGoing` is asked. */
-	const askEveryMs = 30 * second;
-
 	/** Reads of one segment before the download fails. */
 	const attempts = 6;
 
@@ -143,10 +131,6 @@ export const readAudio = async (
 
 			await wait(throttledWaitMs, signal);
 
-			if (!(await keepGoing())) {
-				throw new YieldedError("Someone started streaming");
-			}
-
 			return await read(url, tries + 1);
 		};
 
@@ -154,7 +138,6 @@ export const readAudio = async (
 		const logged = new Response(ffmpeg.stderr).text();
 		let downloaded = 0;
 		let next = 0;
-		let askedAt = performance.now();
 
 		// One segment at a time, each read only once ffmpeg has taken the one before.
 		const segments = new ReadableStream<Uint8Array>({
@@ -165,14 +148,6 @@ export const readAudio = async (
 					controller.close();
 
 					return;
-				}
-
-				if (performance.now() - askedAt >= askEveryMs) {
-					if (!(await keepGoing())) {
-						throw new YieldedError("Someone started streaming");
-					}
-
-					askedAt = performance.now();
 				}
 
 				const startedAt = performance.now();
