@@ -692,7 +692,7 @@ class Resolution {
 			}
 
 			if (fromSub) {
-				label = Menu.qualify(label, "from sub");
+				label = Menu.qualify(label, "Translation");
 			}
 
 			subtitles.set(track.url, {
