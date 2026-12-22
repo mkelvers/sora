@@ -149,10 +149,10 @@
 	<Button
 		variant="icon"
 		class="max-sm:ml-auto"
-		aria-label={player.muted ? "Unmute" : "Mute"}
-		onclick={() => (player.muted = !player.muted)}
+		aria-label={player.silent ? "Unmute" : "Mute"}
+		onclick={player.toggleMute}
 	>
-		{#if player.muted || player.volume === 0}
+		{#if player.silent}
 			<SpeakerSlashIcon size="1.5rem" weight="fill" />
 		{:else}
 			<SpeakerHighIcon size="1.5rem" weight="fill" />
@@ -162,7 +162,7 @@
 	<Slider
 		max={1}
 		step="0.05"
-		bind:value={player.volume}
+		bind:value={() => player.volume, player.setVolume}
 		fill={player.muted ? 0 : player.volume}
 		aria-label="Volume"
 		class="mr-2 w-22 max-sm:hidden pointer-coarse:hidden"

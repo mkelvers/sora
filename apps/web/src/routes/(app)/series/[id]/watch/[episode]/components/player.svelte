@@ -552,7 +552,10 @@
 		selected && player.idle && !player.paused && "idle cursor-none",
 	]}
 	bind:this={player.root}
-	{@attach (node) => node.focus({ preventScroll: true })}
+	{@attach (node) => {
+		node.focus({ preventScroll: true });
+		player.wake();
+	}}
 >
 	<video
 		bind:currentTime={player.time}
