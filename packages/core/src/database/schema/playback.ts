@@ -13,8 +13,6 @@ import {
 } from "drizzle-orm/pg-core";
 
 import type { TimelineShift } from "../../playback/streams/align";
-import type { TranscriptionOutcome } from "../../playback/subtitles/backlog";
-import type { CueAnchor } from "../../playback/subtitles/refine";
 import { jsonb, timestamptz } from "./columns";
 import { series } from "./series";
 
@@ -226,8 +224,16 @@ export const animeScheduleRelease = pgTable(
  * tell.
  */
 export const subtitleRefinement = pgTable("subtitle_refinement", {
-	/** Where each matched cue goes; see `CueAnchor`. */
-	anchors: jsonb("anchors").$type<CueAnchor[] | null>(),
+	/** Where each matched cue goes. */
+	anchors: jsonb("anchors").$type<
+		| {
+				start: number;
+				end: number;
+				movedStart: number;
+				movedEnd: number;
+		  }[]
+		| null
+	>(),
 	attemptedAt: timestamptz("attempted_at").notNull(),
 	/** A hash of the dub's and the sub's playlist paths. */
 	key: text("key").primaryKey(),
@@ -236,10 +242,9 @@ export const subtitleRefinement = pgTable("subtitle_refinement", {
 });
 
 /**
- * How listening to one dub episode went, so the scheduler can work through
- * every dub an episode at a time and tell which are left; see
- * `backlog.next`. What listening found is kept per pair of encodes, in
- * {@link subtitleRefinement}.
+ * How listening to one dub episode went. Nothing reads or writes this or
+ * {@link subtitleRefinement} any more; a later migration drops both, once no
+ * running version uses them.
  */
 export const dubTranscription = pgTable(
 	"dub_transcription",
@@ -249,8 +254,7 @@ export const dubTranscription = pgTable(
 		episode: integer("episode").notNull(),
 		/** How many tries in a row failed; 0 once one did not. */
 		failures: smallint("failures").notNull().default(0),
-		/** See `TranscriptionOutcome`. */
-		outcome: text("outcome").$type<TranscriptionOutcome>().notNull(),
+		outcome: text("outcome").$type<"retimed" | "unmatched" | "failed">().notNull(),
 		seriesId: text("series_id")
 			.notNull()
 			.references(() => series.id, {

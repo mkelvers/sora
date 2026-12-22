@@ -32,8 +32,6 @@ import { playlistHostMirrors } from "../proxy/upstream";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { loadDetections, isDue, videoKey } from "../skips/store";
 import type { SkipDetection, StoredSkipDetection } from "../skips/store";
-import { backlog } from "../subtitles/backlog";
-import { getRefinement, refinementKey } from "../subtitles/store";
 import { align, invertShifts, shiftTime } from "./align";
 import type { TimelineShift } from "./align";
 import { hasDubAudio, probeVideos } from "./dub-audio";
@@ -79,8 +77,6 @@ export interface PlaybackDependencies {
 	canFetchStream: typeof canFetchStream;
 	readPlaylist: PlaylistReader;
 	readSubtitle: typeof readSubtitle;
-	getRefinement: typeof getRefinement;
-	forgetTranscription: typeof backlog.forget;
 	getSkipDetections: typeof loadDetections;
 	requestSkipDetection: typeof requestSkipDetection;
 	recordSubtitleLanguages: typeof recordSubtitleLanguages;
@@ -90,10 +86,8 @@ export interface PlaybackDependencies {
 const live: PlaybackDependencies = {
 	canFetchStream,
 	createStreamToken,
-	forgetTranscription: backlog.forget,
 	getAnime: catalog.anime,
 	getProviderUnits,
-	getRefinement,
 	getSkipDetections: loadDetections,
 	locateEpisode: locate,
 	providers,
@@ -269,12 +263,10 @@ interface TrackEntry {
 }
 
 /**
- * A track as a version serves it: moved onto the version's timeline by
- * `shifts`, and to where its dub says each line by the stored `refinement`.
+ * A track as a version serves it, moved onto the version's timeline by `shifts`.
  */
 interface ServedTrack extends TrackEntry {
 	shifts?: TimelineShift[];
-	refinement?: string;
 	/** Borrowed from the sub, whose script a dub's actors may not follow. */
 	fromSub?: boolean;
 }
@@ -284,14 +276,6 @@ class Resolution {
 	readonly #accountId: string;
 	readonly #deadlineMs: number;
 	readonly #dependencies: PlaybackDependencies;
-
-	static hasDubDialogue(version: PlaybackMedia | null | undefined) {
-		return (
-			version?.subtitles.some(
-				(track) => isServedSubtitle(track) && track.kind !== "signs" && !track.generated,
-			) ?? false
-		);
-	}
 
 	static #entries(videos: ProviderVideo[]): TrackEntry[] {
 		return videos.flatMap((video) =>
@@ -377,7 +361,7 @@ class Resolution {
 		);
 	}
 
-	async shareSubtitles(results: VersionResult[], request: PlaybackRequest) {
+	async shareSubtitles(results: VersionResult[]) {
 		const sub = results.find(
 			(result) => result.version?.audio === "sub" && !result.version.hardsub,
 		);
@@ -392,16 +376,7 @@ class Resolution {
 			return;
 		}
 
-		const aligned = await this.alignDub(sub, dub);
-		let shifts = aligned ?? undefined;
-		let refinement: string | undefined;
-
-		// A dub with its own dialogue keeps its provider's timing.
-		if (!Resolution.hasDubDialogue(dub.version)) {
-			const stored = await this.#storedRefinement(sub.videos, dub.videos, request);
-			shifts = stored?.shifts ?? shifts;
-			refinement = stored?.key;
-		}
+		const shifts = await this.#alignDub(sub, dub);
 
 		if (!shifts) {
 			return;
@@ -413,13 +388,13 @@ class Resolution {
 			shifts,
 		);
 
-		const onDub = this.#borrow(sub, dub.version, shifts, refinement);
+		const onDub = this.#borrow(sub, dub.version, shifts);
 		const onSub = this.#borrow(dub, sub.version, invertShifts(shifts));
 		dub.version.subtitles = new Menu([...dub.version.subtitles, ...onDub]).ordered("dub");
 		sub.version.subtitles = new Menu([...sub.version.subtitles, ...onSub]).ordered("sub");
 	}
 
-	async alignDub(sub: VersionResult, dub: VersionResult) {
+	async #alignDub(sub: VersionResult, dub: VersionResult) {
 		if (!sub.videos || !dub.videos) {
 			return null;
 		}
@@ -657,7 +632,7 @@ class Resolution {
 
 		const languages = served.map(({ track }) => track.language);
 
-		for (const { track, video, shifts, refinement, fromSub } of served) {
+		for (const { track, video, shifts, fromSub } of served) {
 			if (subtitles.has(track.url) || !tracks.has(track.url)) {
 				continue;
 			}
@@ -705,7 +680,6 @@ class Resolution {
 				url: this.#tokenUrl(track.url, "subtitle", video.headers, {
 					accountId,
 					mirrors: playlistHostMirrors(track.url, video.url),
-					refinement,
 					shifts,
 				}),
 				variant: `${createHash("sha256").update(key).digest("hex")}:${occurrence}`,
@@ -929,38 +903,7 @@ class Resolution {
 		};
 	}
 
-	async #storedRefinement(sub: ProviderVideo[], dub: ProviderVideo[], request: PlaybackRequest) {
-		const subVideo = sub.find((video) => video.format === "hls");
-		const dubVideo = dub.find((video) => video.format === "hls");
-
-		if (!subVideo || !dubVideo) {
-			return null;
-		}
-
-		const key = refinementKey(subVideo.url, dubVideo.url);
-		const stored = await this.#dependencies.getRefinement(key);
-
-		if (!stored) {
-			// Playback goes on with picture-timed subtitles if this cannot be written.
-			await attempt(this.#dependencies.forgetTranscription(request));
-		}
-
-		if (!stored?.refinement) {
-			return null;
-		}
-
-		return {
-			key,
-			shifts: stored.refinement.shifts,
-		};
-	}
-
-	#borrow(
-		source: VersionResult,
-		target: PlaybackMedia,
-		shifts: TimelineShift[],
-		refinement?: string,
-	) {
+	#borrow(source: VersionResult, target: PlaybackMedia, shifts: TimelineShift[]) {
 		const { videos, tracks } = source;
 
 		if (!videos || !tracks) {
@@ -984,7 +927,6 @@ class Resolution {
 			missing.map((entry) => ({
 				...entry,
 				fromSub: source.version?.audio === "sub",
-				refinement,
 				shifts,
 			})),
 			tracks,
@@ -997,15 +939,9 @@ export const probeSubtitleLanguages = async (
 	dependencies: PlaybackDependencies = live,
 ) => {
 	const parsed = PlaybackRequestSchema.parse(request);
-
-	// Nothing is played, so the backlog is left as it is.
-	const resolution = new Resolution(() => "", "", playbackDeadlineMs, {
-		...dependencies,
-		forgetTranscription: () => Promise.resolve(),
-	});
-
+	const resolution = new Resolution(() => "", "", playbackDeadlineMs, dependencies);
 	const results = await resolution.versions(parsed);
-	await resolution.shareSubtitles(results, parsed);
+	await resolution.shareSubtitles(results);
 
 	const languages = subtitleLanguagesOf(
 		results.flatMap(({ version }) => {
@@ -1090,7 +1026,7 @@ export const streams = {
 			);
 		}
 
-		await resolution.shareSubtitles(results, parsed.data);
+		await resolution.shareSubtitles(results);
 		await resolution.settleSkips(results, parsed.data);
 
 		const media = results.flatMap((result) => {
@@ -1141,26 +1077,4 @@ export const streams = {
 			return [];
 		});
 	},
-};
-
-export const subAndDub = async (
-	request: PlaybackRequest,
-	dependencies: PlaybackDependencies = live,
-) => {
-	const parsed = PlaybackRequestSchema.parse(request);
-	const resolution = new Resolution(() => "", "", playbackDeadlineMs, dependencies);
-	const results = await resolution.versions(parsed);
-
-	const dub = results.find((result) => result.version?.audio === "dub");
-	const sub = results.find((result) => result.version?.audio === "sub" && !result.version.hardsub);
-
-	if (sub && dub) {
-		await resolution.alignDub(sub, dub);
-	}
-
-	return {
-		dub: dub?.videos ?? null,
-		hasDubDialogue: Resolution.hasDubDialogue(dub?.version),
-		sub: sub?.videos ?? null,
-	};
 };

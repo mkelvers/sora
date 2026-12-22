@@ -89,17 +89,7 @@ export const withDefaultAudio = (content: string, locale: string) => {
 		.join("\n");
 };
 
-export class MissingAudioError extends Error {
-	override readonly name = "MissingAudioError";
-	readonly language: string;
-
-	constructor(language: string) {
-		super(`The stream has no audio in ${language}`);
-		this.language = language;
-	}
-}
-
-export const audioUri = (content: string, language?: string) => {
+export const audioUri = (content: string) => {
 	const lines = content.split(/\r?\n/u).map((line) => line.trim());
 
 	const variants = lines.flatMap((line, index) => {
@@ -133,24 +123,9 @@ export const audioUri = (content: string, language?: string) => {
 
 	const renditions = lines
 		.map((line) => new Tag(line))
-		.filter((tag) => tag.audio && tag.group === group);
+		.filter((tag) => tag.audio && group !== undefined && tag.group === group);
 
-	// Audio muxed into the video names no language, so the provider's word is trusted.
-	if (group === undefined || renditions.length === 0) {
-		return lowest.uri;
-	}
+	const rendition = renditions.find((tag) => tag.isDefault) ?? renditions[0];
 
-	if (!language) {
-		const rendition = renditions.find((tag) => tag.isDefault) ?? renditions[0];
-
-		return rendition?.uri ?? lowest.uri;
-	}
-
-	const rendition = renditions.find((tag) => isInLocale(tag.language ?? "", language));
-
-	if (!rendition) {
-		throw new MissingAudioError(language);
-	}
-
-	return rendition.uri ?? lowest.uri;
+	return rendition?.uri ?? lowest.uri;
 };

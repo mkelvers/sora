@@ -13,10 +13,8 @@ import { master } from "../proxy/playlist.fixture";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { videoKey } from "../skips/store";
 import type { StoredSkipDetection } from "../skips/store";
-import type { getRefinement } from "../subtitles/store";
-import { refinementKey } from "../subtitles/store";
 import { Encode } from "./align.fixture";
-import { probeSubtitleLanguages, streams, subAndDub, timelineShifts } from "./resolve";
+import { probeSubtitleLanguages, streams, timelineShifts } from "./resolve";
 import type { PlaybackDependencies } from "./resolve";
 import { dub, sub } from "./resolve.fixture";
 import { Script } from "./script.fixture";
@@ -77,15 +75,6 @@ const detections = new Map<string, StoredSkipDetection>();
 /** Episodes `requestSkipDetection` was asked for. */
 const detectionRequests: number[] = [];
 
-/** The episodes `forgetTranscription` handed back to the backlog. */
-const forgotten: {
-	seriesId: string;
-	episode: number;
-}[] = [];
-
-/** What `getRefinement` finds, by the key of a pair of encodes. */
-const refinements = new Map<string, Awaited<ReturnType<typeof getRefinement>>>();
-
 const request = {
 	episode: 3,
 	seriesId: "series",
@@ -116,20 +105,11 @@ class Fake {
 				token = `${token}@${JSON.stringify(signed.shifts)}`;
 			}
 
-			if (signed?.shifts && signed.refinement) {
-				token = `${token}#${signed.refinement}`;
-			}
-
 			if (signed?.audio) {
 				return `${token}~${signed.audio}`;
 			}
 
 			return token;
-		},
-		forgetTranscription: (episode) => {
-			forgotten.push(episode);
-
-			return Promise.resolve();
 		},
 		getAnime: (id) => Promise.resolve(anime(id)),
 		getProviderUnits: (_anime, provider) =>
@@ -143,7 +123,6 @@ class Fake {
 					title: "Episode 3",
 				},
 			]),
-		getRefinement: (key) => Promise.resolve(refinements.get(key) ?? null),
 		getSkipDetections: (keys) =>
 			Promise.resolve(
 				new Map(
@@ -328,8 +307,6 @@ beforeEach(() => {
 	fake.recordedLanguages = [];
 	detections.clear();
 	detectionRequests.length = 0;
-	refinements.clear();
-	forgotten.length = 0;
 });
 
 describe("streams.resolve", () => {
@@ -1134,7 +1111,7 @@ describe("streams.resolve", () => {
 		expect(read).toEqual(["https://anikoto.example/sub.m3u8", "https://anikoto.example/sub.m3u8"]);
 	});
 
-	test("keeps Ragna Crimson 18's own dub timing even with a stored speech correction", async () => {
+	test("keeps Ragna Crimson 18's own dub timing", async () => {
 		fake.use([
 			{
 				extraSubtitles: { dub: ["English"] },
@@ -1145,30 +1122,6 @@ describe("streams.resolve", () => {
 		]);
 		subtitleFiles.set("https://anikoto.example/en.vtt", script.file(script.onSub));
 		subtitleFiles.set("https://anikoto.example/dub/English.vtt", script.file(script.onSub));
-		refinements.set(
-			refinementKey("https://anikoto.example/sub.m3u8", "https://anikoto.example/dub.m3u8"),
-			{
-				attemptedAt: new Date(),
-				refinement: {
-					anchors: [
-						{
-							end: 1116.25,
-							movedEnd: 1116.25,
-							movedStart: 1114.21,
-							start: 1112.08,
-						},
-					],
-					shifts: [
-						{
-							from: 0,
-							offset: 0,
-							rate: 0,
-						},
-					],
-				},
-			},
-		);
-
 		const { media } = await streams.resolve(request, options, dependencies);
 		expect(media.map((version) => decodeURIComponent(defined(version.subtitles[0]).url))).toEqual([
 			"https://sora.example/v1/streams/token:https://anikoto.example/dub/English.vtt",
@@ -1204,7 +1157,6 @@ describe("streams.resolve", () => {
 		expect(media[0]?.subtitles.map((track) => decodeURIComponent(track.url))).toEqual([
 			"https://sora.example/v1/streams/token:https://anikoto.example/dub/English.vtt",
 		]);
-		expect(forgotten).toEqual([]);
 	});
 
 	test("keeps a shared English file on both versions without retiming it", async () => {
@@ -1223,7 +1175,6 @@ describe("streams.resolve", () => {
 			expected,
 			expected,
 		]);
-		expect(forgotten).toEqual([]);
 	});
 
 	test("borrows dialogue when the dub file cannot be fetched on any host", async () => {
@@ -1522,13 +1473,6 @@ describe("streams.resolve", () => {
 				'https://anikoto.example/en.vtt@[{"from":0,"offset":5,"rate":0}]',
 				"https://anikoto.example/dub/German.vtt",
 			]);
-			expect(forgotten).toEqual([request]);
-		});
-
-		test("leaves it to be listened to", async () => {
-			const { hasDubDialogue } = await subAndDub(request, dependencies);
-
-			expect(hasDubDialogue).toBe(false);
 		});
 
 		test("keeps the dub's file when the provider timed it to the dub's picture", async () => {
@@ -1538,12 +1482,10 @@ describe("streams.resolve", () => {
 			);
 
 			const playback = await streams.resolve(request, options, dependencies);
-			const { hasDubDialogue } = await subAndDub(request, dependencies);
 
 			expect(decodeURIComponent(defined(playback.media[0]?.subtitles[0]).url)).toBe(
 				"https://sora.example/v1/streams/token:https://anikoto.example/dub/English.vtt",
 			);
-			expect(hasDubDialogue).toBe(true);
 		});
 	});
 
@@ -1722,34 +1664,6 @@ describe("streams.resolve", () => {
 		expect(playback.media[0]?.subtitles).toEqual([]);
 	});
 
-	test("hands an episode back to the backlog when its encodes were never listened to", async () => {
-		fake.use([
-			{
-				id: "anikoto",
-				languages: ["sub", "dub"],
-				locale: "en",
-			},
-		]);
-		fake.offered = [dub(), sub()];
-
-		await streams.resolve(request, options, dependencies);
-		expect(forgotten).toEqual([request]);
-	});
-
-	test("leaves the backlog alone when only probing which subtitle languages an episode has", async () => {
-		fake.use([
-			{
-				id: "anikoto",
-				languages: ["sub", "dub"],
-				locale: "en",
-			},
-		]);
-		fake.offered = [dub(), sub()];
-
-		await probeSubtitleLanguages(request, dependencies);
-		expect(forgotten).toEqual([]);
-	});
-
 	test("plays a dub whose encode's playlist cannot be read for its alignment", async () => {
 		fake.use([
 			{
@@ -1768,102 +1682,6 @@ describe("streams.resolve", () => {
 
 		expect(playback.media.map((version) => version.audio)).toEqual(["dub", "sub"]);
 		expect(playback.media[0]?.subtitles).toEqual([]);
-	});
-
-	test("leaves a dub that was listened to as it is, even when its speech did not match", async () => {
-		fake.use([
-			{
-				id: "anikoto",
-				languages: ["sub", "dub"],
-				locale: "en",
-			},
-		]);
-		fake.offered = [dub(), sub()];
-
-		refinements.set(
-			refinementKey("https://anikoto.example/sub.m3u8", "https://anikoto.example/dub.m3u8"),
-			{
-				attemptedAt: new Date(0),
-				refinement: null,
-			},
-		);
-
-		await streams.resolve(request, options, dependencies);
-		expect(forgotten).toEqual([]);
-	});
-
-	test("leaves the backlog alone when the sub's subtitles are burned in", async () => {
-		fake.use([
-			{
-				id: "anikoto",
-				languages: ["sub", "dub"],
-				locale: "en",
-				noSubtitles: true,
-			},
-		]);
-		fake.offered = [dub(), sub()];
-
-		await streams.resolve(request, options, dependencies);
-		expect(forgotten).toEqual([]);
-	});
-
-	test("times the sub's English to a dub with only an AI transcript once it was listened to", async () => {
-		fake.use([
-			{
-				extraSubtitles: {
-					dub: ["English (AI)"],
-				},
-				id: "anikoto",
-				languages: ["sub", "dub"],
-				locale: "en",
-			},
-		]);
-		fake.offered = [dub(), sub()];
-		timelines.set("https://anikoto.example/sub.m3u8", new Encode(1).boundaries);
-		timelines.set("https://anikoto.example/dub.m3u8", new Encode(2).boundaries);
-
-		const key = refinementKey(
-			"https://anikoto.example/sub.m3u8",
-			"https://anikoto.example/dub.m3u8",
-		);
-
-		refinements.set(key, {
-			attemptedAt: new Date(),
-			refinement: {
-				anchors: [],
-				shifts: [
-					{
-						from: 0,
-						offset: 0,
-						rate: 0,
-					},
-				],
-			},
-		});
-
-		const playback = await streams.resolve(request, options, dependencies);
-		expect(
-			playback.media[0]?.subtitles.map((track) => [
-				track.label,
-				track.generated,
-				track.default,
-				decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
-			]),
-		).toEqual([
-			[
-				"English (Translation)",
-				false,
-				true,
-				`https://anikoto.example/en.vtt@[{"from":0,"offset":0,"rate":0}]#${key}`,
-			],
-			[
-				"English (AI)",
-				true,
-				false,
-				`https://anikoto.example/dub/${encodeURIComponent("English (AI)")}.vtt`,
-			],
-		]);
-		expect(forgotten).toEqual([]);
 	});
 
 	describe("a dub with only signs and an AI transcript in English, as Is It Wrong to Try to Pick Up Girls in a Dungeon? II episode 1 has", () => {
@@ -1907,49 +1725,6 @@ describe("streams.resolve", () => {
 				],
 			]);
 		});
-
-		test("is left to be listened to", async () => {
-			const { hasDubDialogue } = await subAndDub(request, dependencies);
-
-			expect(hasDubDialogue).toBe(false);
-		});
-	});
-
-	test("times a dub's subtitles to its speech once it was listened to, even when its encode does not align with the sub's", async () => {
-		fake.use([
-			{
-				id: "anikoto",
-				languages: ["sub", "dub"],
-				locale: "en",
-			},
-		]);
-		fake.offered = [dub(), sub()];
-		timelines.set("https://anikoto.example/sub.m3u8", new Encode(1).boundaries);
-		timelines.set("https://anikoto.example/dub.m3u8", new Encode(2).boundaries);
-
-		const key = refinementKey(
-			"https://anikoto.example/sub.m3u8",
-			"https://anikoto.example/dub.m3u8",
-		);
-
-		refinements.set(key, {
-			attemptedAt: new Date(),
-			refinement: {
-				anchors: [],
-				shifts: [
-					{
-						from: 0,
-						offset: 0.5,
-						rate: 0,
-					},
-				],
-			},
-		});
-
-		const playback = await streams.resolve(request, options, dependencies);
-		expect(playback.media[0]?.subtitles.map((track) => decodeURIComponent(track.url))).toEqual([
-			`https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":0.5,"rate":0}]#${key}`,
-		]);
 	});
 
 	test("serves burned-in subtitles marked hardsub when no provider has tracks", async () => {
@@ -2185,5 +1960,24 @@ describe("streams.resolve deadline", () => {
 		}
 
 		expect(failure.attempts[0]?.reason).toContain("no answer within");
+	});
+});
+
+describe("probeSubtitleLanguages", () => {
+	test("stores the languages the versions can show", async () => {
+		fake.use([
+			{
+				extraSubtitles: {
+					dub: ["German"],
+				},
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+
+		expect(await probeSubtitleLanguages(request, dependencies)).toEqual(["de", "en", "pt"]);
+		expect(fake.recordedLanguages).toEqual(["de", "en", "pt"]);
 	});
 });

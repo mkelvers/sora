@@ -11,8 +11,8 @@ describe("startTested", () => {
 		};
 
 		const started = await startTested({
-			binary: "/opt/whisper/whisper-cli",
-			name: "listening",
+			binary: "/opt/realesrgan/realesrgan-ncnn-vulkan",
+			name: "upscaling",
 			signal: new AbortController().signal,
 			start: () => Promise.resolve(worker),
 			test: () => Promise.resolve(),
@@ -26,8 +26,8 @@ describe("startTested", () => {
 		let tests = 0;
 
 		const started = await startTested({
-			binary: "/opt/whisper/whisper-cli",
-			name: "listening",
+			binary: "/opt/realesrgan/realesrgan-ncnn-vulkan",
+			name: "upscaling",
 			pause: (ms) => {
 				waits.push(ms);
 
@@ -42,7 +42,7 @@ describe("startTested", () => {
 				tests += 1;
 
 				if (tests < 3) {
-					return Promise.reject(new Error("whisper.cpp finds no graphics card"));
+					return Promise.reject(new Error("the upscaler finds no graphics card"));
 				}
 
 				return Promise.resolve();
@@ -58,8 +58,8 @@ describe("startTested", () => {
 		let tests = 0;
 
 		await startTested({
-			binary: "/opt/whisper/whisper-cli",
-			name: "listening",
+			binary: "/opt/realesrgan/realesrgan-ncnn-vulkan",
+			name: "upscaling",
 			pause: (ms) => {
 				waits.push(ms);
 
@@ -74,7 +74,7 @@ describe("startTested", () => {
 				tests += 1;
 
 				if (tests < 8) {
-					return Promise.reject(new Error("whisper.cpp finds no graphics card"));
+					return Promise.reject(new Error("the upscaler finds no graphics card"));
 				}
 
 				return Promise.resolve();
@@ -88,8 +88,8 @@ describe("startTested", () => {
 		let starts = 0;
 
 		const started = await startTested({
-			binary: "/opt/whisper/whisper-cli",
-			name: "listening",
+			binary: "/opt/realesrgan/realesrgan-ncnn-vulkan",
+			name: "upscaling",
 			pause: () => Promise.resolve(),
 			signal: new AbortController().signal,
 			start: () => {
@@ -122,11 +122,11 @@ describe("startTested", () => {
 		const startedAt = performance.now();
 
 		const started = startTested({
-			binary: "/opt/whisper/whisper-cli",
-			name: "listening",
+			binary: "/opt/realesrgan/realesrgan-ncnn-vulkan",
+			name: "upscaling",
 			signal: stopping.signal,
 			start,
-			test: () => Promise.reject(new Error("whisper.cpp finds no graphics card")),
+			test: () => Promise.reject(new Error("the upscaler finds no graphics card")),
 		});
 
 		await Bun.sleep(50);
@@ -145,8 +145,8 @@ describe("startTested", () => {
 		};
 
 		const started = await startTested({
-			binary: "/opt/whisper/whisper-cli",
-			name: "listening",
+			binary: "/opt/realesrgan/realesrgan-ncnn-vulkan",
+			name: "upscaling",
 			signal: stopping.signal,
 			start: () => {
 				stopping.abort();
@@ -165,7 +165,7 @@ describe("startTested", () => {
 
 		const started = await startTested({
 			binary: null,
-			name: "listening",
+			name: "upscaling",
 			signal: new AbortController().signal,
 			start: () =>
 				Promise.resolve({

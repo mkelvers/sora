@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import { MissingAudioError } from "../proxy/playlist";
 import { multiAudioMaster, Playlists } from "../proxy/playlist.fixture";
 import { audio } from "./segments";
 
@@ -55,33 +54,6 @@ describe("audio", () => {
 			masterUrl,
 			"https://fetch1.example/anime/show/episode/audio/ja/index.m3u8",
 		]);
-	});
-
-	test("reads the language asked for", async () => {
-		const playlists = new Playlists({
-			"https://fetch1.example/anime/show/episode/audio/en/index.m3u8": disguisedAudio,
-			[masterUrl]: multiAudioMaster,
-		});
-
-		const { playlistUrl } = await audio(video, {
-			language: "en",
-			read: playlists.read,
-		});
-
-		expect(playlistUrl).toBe("https://fetch1.example/anime/show/episode/audio/en/index.m3u8");
-	});
-
-	test("refuses a language the video has no audio in", async () => {
-		const playlists = new Playlists({
-			[masterUrl]: multiAudioMaster,
-		});
-
-		await expect(
-			audio(video, {
-				language: "fr",
-				read: playlists.read,
-			}),
-		).rejects.toBeInstanceOf(MissingAudioError);
 	});
 
 	test("reads the lowest variant of a master whose audio comes with the video", async () => {

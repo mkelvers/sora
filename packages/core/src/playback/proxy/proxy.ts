@@ -28,13 +28,11 @@ export const createStreamToken = (
 		audio,
 		mirrors = [],
 		shifts,
-		refinement,
 	}: {
 		accountId: string;
 		audio?: string;
 		mirrors?: string[];
 		shifts?: TimelineShift[];
-		refinement?: string;
 	},
 ) =>
 	new StreamToken(config.streamSigningSecret).sign({
@@ -44,7 +42,6 @@ export const createStreamToken = (
 		headers,
 		kind,
 		mirrors,
-		refinement,
 		shifts,
 		url,
 	});

@@ -2,7 +2,6 @@ import type { Task } from "graphile-worker";
 
 import { aniListPriority } from "../anilist/client";
 import { config } from "../config";
-import { whisper } from "../playback/subtitles/whisper";
 import { upscaler } from "../series/realesrgan";
 import { upscales } from "../series/upscale";
 import { fillEmptyCatalog } from "./first-start";
@@ -31,7 +30,7 @@ import {
 } from "./jobs/series";
 import { detectSegments } from "./jobs/skips";
 import { chooseFrames, chooseFramesTask } from "./jobs/stills";
-import { feedRefinements, probeLanguages, refineCues } from "./jobs/subtitles";
+import { probeLanguages } from "./jobs/subtitles";
 import { syncWeeks, syncWeeksTask } from "./jobs/timetables";
 import { storeActivity, storeActivityTask } from "./jobs/trends";
 import { enlargeBackdrop } from "./jobs/upscale";
@@ -39,12 +38,10 @@ import { failWithoutRetry } from "./payload";
 import { pools } from "./pools";
 import {
 	detectSegmentsTask,
-	feedRefinementsTask,
 	lookupNowTask,
 	lookupEpisodesTask,
 	pollAnikotoTask,
 	probeSubtitlesTask,
-	refineSubtitlesTask,
 	seriesStorePriority,
 	storeNowTask,
 	storeSeriesTask,
@@ -200,32 +197,9 @@ export const scheduler = {
 		/** Aborted once the scheduler stops, so a worker that waits to start never does. */
 		const stopping = new AbortController();
 
-		// Listening to a dub downloads its audio and hears it on the graphics card
-		// for minutes, so one runs at a time, in a queue of its own; the second
-		// slot feeds the backlog meanwhile. It never runs on the processors, so
-		// the worker starts only once whisper.cpp runs on a graphics card; see
-		// startTested. An empty WHISPER_BINARY turns it off.
-		const listening = startTested({
-			binary: config.whisperBinary,
-			name: "listening",
-			signal: stopping.signal,
-			start: () =>
-				watched.run("listening", {
-					concurrency: 2,
-					connectionString: config.databaseUrl,
-					crontab: `*/2 * * * * ${feedRefinementsTask} ?jobKey=${feedRefinementsTask}&jobKeyMode=preserve_run_at`,
-					maxPoolSize: 2,
-					taskList: failWithoutRetry({
-						[feedRefinementsTask]: feedRefinements,
-						[refineSubtitlesTask]: refineCues,
-					}),
-				}),
-			test: (signal) => whisper.test(signal),
-		});
-
 		// Looking for an episode's theme songs reads several minutes of each of
 		// its videos, so one runs at a time, in a worker of its own, and never
-		// holds up dub listening or catalogue work.
+		// holds up catalogue work.
 		const detecting = await watched.run("detecting", {
 			concurrency: 1,
 			connectionString: config.databaseUrl,
@@ -270,12 +244,10 @@ export const scheduler = {
 					stopping.abort();
 				});
 
-				const tested = Promise.all(
-					[listening, upscaling].map(async (starting) => {
-						const runner = await starting;
-						await runner?.promise;
-					}),
-				);
+				const tested = (async () => {
+					const runner = await upscaling;
+					await runner?.promise;
+				})();
 
 				await Promise.race([Promise.all([always, tested]), watched.stalled]);
 				await watched.stop();
@@ -289,10 +261,10 @@ export const scheduler = {
 					lookups.stop(),
 					releases.stop(),
 					detecting.stop(),
-					...[listening, upscaling].map(async (starting) => {
-						const runner = await starting;
+					(async () => {
+						const runner = await upscaling;
 						await runner?.stop();
-					}),
+					})(),
 				]);
 				await watched.stop();
 			},

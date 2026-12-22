@@ -83,30 +83,6 @@ FROM scratch AS realesrgan-download
 ADD --checksum=sha256:e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96 \
 	https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip /realesrgan.zip
 
-# whisper.cpp's source and the English-only small model, both checked
-# against their hashes. The model's download is pinned to a revision.
-FROM scratch AS whisper-download
-ADD --checksum=sha256:7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445 \
-	https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.9.6.tar.gz /whisper.tar.gz
-ADD --checksum=sha256:c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d \
-	https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en.bin /ggml-small.en.bin
-
-# Debian packages whisper.cpp only in unstable, so it is built here, on the
-# same base as the scheduler, as one static executable with the Vulkan
-# backend. It builds from the bare base and only its own download, so an app
-# change never rebuilds it.
-FROM base AS whisper-build
-ARG DEBIAN_FRONTEND=noninteractive
-RUN --mount=type=bind,from=whisper-download,target=/tmp/whisper \
-	apt-get update \
-	&& apt-get install -y --no-install-recommends cmake g++ make libvulkan-dev glslc spirv-headers \
-	&& mkdir /src \
-	&& tar -xzf /tmp/whisper/whisper.tar.gz -C /src --strip-components=1 \
-	&& cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
-		-DGGML_VULKAN=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_SDL2=OFF -DWHISPER_CURL=OFF \
-	&& cmake --build /build --target whisper-cli -j 4 \
-	&& install -D /build/bin/whisper-cli /opt/whisper/whisper-cli
-
 FROM audio-tools AS gpu-tools-amd64
 ARG DEBIAN_FRONTEND=noninteractive
 RUN --mount=type=bind,from=realesrgan-download,target=/tmp/realesrgan \
@@ -119,18 +95,12 @@ RUN --mount=type=bind,from=realesrgan-download,target=/tmp/realesrgan \
 	&& python3 -m zipfile -e /tmp/realesrgan/realesrgan.zip /opt/realesrgan \
 	&& chmod +x /opt/realesrgan/realesrgan-ncnn-vulkan
 ENV REALESRGAN_BINARY=/opt/realesrgan/realesrgan-ncnn-vulkan
-COPY --from=whisper-build /opt/whisper/whisper-cli /opt/whisper/whisper-cli
-COPY --from=whisper-download --chmod=644 /ggml-small.en.bin /opt/whisper/ggml-small.en.bin
-ENV WHISPER_BINARY=/opt/whisper/whisper-cli
-# 16-bit floats made whisper.cpp mishear and repeat lines on the homelab's Vega 8.
-ENV GGML_VK_DISABLE_F16=1
 
-# On arm64, REALESRGAN_BINARY and WHISPER_BINARY stay unset, so upscaling a
-# backdrop fails with its message, and dubs are not transcribed, instead of
-# crashing on an x86-64 binary.
+# On arm64, REALESRGAN_BINARY stays unset, so upscaling a backdrop fails with
+# its message instead of crashing on an x86-64 binary.
 FROM audio-tools AS gpu-tools-arm64
 
-# The scheduler, with skip detection, backdrop upscaling and dub transcription.
+# The scheduler, with skip detection and backdrop upscaling.
 FROM gpu-tools-${TARGETARCH} AS scheduler
 ENV NODE_ENV=production
 COPY --from=scheduler-dependencies /app /app

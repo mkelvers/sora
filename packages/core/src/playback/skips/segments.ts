@@ -23,21 +23,16 @@ export interface AudioSegments {
 export const audio = async (
 	video: Pick<ProviderVideo, "url" | "headers">,
 	{
-		language,
 		read = readPlaylist,
-		signal,
 	}: {
-		language?: string;
 		read?: PlaylistReader;
-		/** Stops reading the playlists once aborted. */
-		signal?: AbortSignal;
 	} = {},
 ): Promise<AudioSegments> => {
 	/** Master playlists followed to the audio, the first included, before giving up on a loop. */
 	const masters = 3;
 
 	const follow = async (playlist: Playlist, followed: number): Promise<Playlist> => {
-		const uri = audioUri(playlist.content, language);
+		const uri = audioUri(playlist.content);
 
 		if (uri === null) {
 			return playlist;
@@ -51,18 +46,12 @@ export const audio = async (
 
 		const next = await read(url, video.headers, {
 			mirrors: playlistHostMirrors(url, playlist.url),
-			signal,
 		});
 
 		return await follow(next, followed + 1);
 	};
 
-	const playlist = await follow(
-		await read(video.url, video.headers, {
-			signal,
-		}),
-		1,
-	);
+	const playlist = await follow(await read(video.url, video.headers), 1);
 
 	if (/^#EXT-X-KEY:(?!METHOD=NONE)/mu.test(playlist.content)) {
 		throw new Error("The stream is encrypted");
