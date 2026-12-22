@@ -68,6 +68,8 @@ export class Player {
 		return this.qualities.find((candidate) => candidate.height <= quality) ?? this.qualities.at(-1);
 	});
 
+	silent = $derived(this.muted || this.volume === 0);
+
 	played = $derived.by(() => {
 		if (this.duration > 0) {
 			return this.time / this.duration;
@@ -176,9 +178,23 @@ export class Player {
 		}
 	};
 
-	nudgeVolume = (step: number) => {
-		this.volume = Math.round(Math.min(Math.max(this.volume + step, 0), 1) * 100) / 100;
-		this.muted = this.volume === 0;
+	setVolume = (volume: number) => {
+		this.volume = volume;
+		this.muted = volume === 0;
+	};
+
+	nudgeVolume = (step: number) =>
+		this.setVolume(Math.round(Math.min(Math.max(this.volume + step, 0), 1) * 100) / 100);
+
+	toggleMute = () => {
+		if (!this.silent) {
+			this.muted = true;
+
+			return;
+		}
+
+		// Unmuting at zero would still play no sound.
+		this.setVolume(this.volume || 0.5);
 	};
 
 	seekTo = (fraction: number) => {
@@ -211,6 +227,8 @@ export class Player {
 			return;
 		}
 
+		this.wake();
+
 		const inPlayer = target === document.body || this.root?.contains(target);
 
 		const captured = target.closest(
@@ -241,7 +259,7 @@ export class Player {
 				j: () => (this.time -= 10),
 				k: toggle,
 				l: () => (this.time += 10),
-				m: () => (this.muted = !this.muted),
+				m: this.toggleMute,
 			}),
 		);
 
@@ -262,7 +280,6 @@ export class Player {
 		if (action) {
 			event.preventDefault();
 			action();
-			this.wake();
 		}
 	};
 

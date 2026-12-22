@@ -6,6 +6,7 @@
 	import Select from "$lib/components/ui/select.svelte";
 	import Sheet from "$lib/components/ui/sheet.svelte";
 	import { episodes } from "$lib/utils";
+	import { act } from "$routes/(app)/notice.svelte";
 	import type { FranchisePart } from "@sora/sdk";
 	import { attempt } from "@sora/shared";
 	import {
@@ -21,7 +22,7 @@
 	import Hero from "./components/hero.svelte";
 	import Related from "./components/related.svelte";
 	import { getEpisodes, getSimilar, getDetails, getTitleProgress, markAll } from "./series.remote";
-	import { failedPlayback, notice } from "./series.svelte";
+	import { failedPlayback } from "./series.svelte";
 
 	let { params }: PageProps = $props();
 
@@ -132,10 +133,21 @@
 
 	const mark = () => {
 		options = false;
-		markAll({
-			seriesId: series.id,
-			watched: !progress.finished,
-		});
+		const { id, title } = series;
+		const watched = !progress.finished;
+
+		let as = "watched";
+
+		if (!watched) {
+			as = "unwatched";
+		}
+
+		return act(`Failed to mark ${current?.title ?? title} as ${as}.`, () =>
+			markAll({
+				seriesId: id,
+				watched,
+			}),
+		);
 	};
 
 	const failure = $derived.by(() => {
@@ -190,7 +202,6 @@
 
 	beforeNavigate(() => {
 		failedPlayback.current = null;
-		notice.current = null;
 	});
 </script>
 
@@ -207,13 +218,6 @@
 	tone="error"
 	action={retryAction}
 	ondismiss={() => (failedPlayback.current = null)}
-/>
-
-<StatusBanner
-	message={notice.current?.message ?? ""}
-	tone={notice.current?.tone}
-	action={notice.current?.action}
-	ondismiss={() => (notice.current = null)}
 />
 
 <div class="bg-canvas text-foreground">

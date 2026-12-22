@@ -1,9 +1,10 @@
 <script lang="ts">
-	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Button from "$lib/components/ui/button.svelte";
 	import Dropdown from "$lib/components/ui/dropdown.svelte";
 	import Sheet from "$lib/components/ui/sheet.svelte";
 	import { cn } from "$lib/utils";
+	import { endSession } from "$routes/(app)/logout";
+	import { act, notice } from "$routes/(app)/notice.svelte";
 	import Panel from "$routes/(app)/settings/components/panel.svelte";
 	import type { SignedInDevice } from "@sora/sdk";
 	import {
@@ -30,11 +31,9 @@
 
 	const devices = $derived(await getSignIns());
 
-	let message = $state("");
 	let busy = $state<string | null>(null);
 	let showAll = $state(false);
 	let choosing = $state(false);
-	let logoutForm = $state<HTMLFormElement>();
 
 	const here = $derived(devices.find((device) => device.current));
 	const others = $derived(devices.filter((device) => !device.current));
@@ -110,35 +109,68 @@
 		return entry.device;
 	};
 
-	const signOut = async (device: SignedInDevice) => {
-		busy = device.id;
-		await revoke(device.id);
-		message = `${nameOf(device)} signed out.`;
-		busy = null;
+	const signOut = (device: SignedInDevice) => {
+		let name = device.device;
+
+		if (device.kind === "unknown") {
+			name = `the device signed in ${day(device.signed_in_at)}`;
+		}
+
+		return act(`Failed to sign out ${name}.`, async () => {
+			busy = device.id;
+
+			try {
+				await revoke(device.id);
+			} finally {
+				busy = null;
+			}
+
+			notice.current = {
+				message: `${nameOf(device)} signed out.`,
+				tone: "success",
+			};
+		});
 	};
 
-	const signOutEverywhere = async () => {
+	const signOutEverywhere = () => {
 		choosing = false;
-		busy = "everywhere";
-		await revokeOthers();
-		logoutForm?.requestSubmit();
+
+		return act("Failed to sign out your other devices.", async () => {
+			busy = "everywhere";
+
+			try {
+				await revokeOthers();
+				await endSession();
+			} finally {
+				busy = null;
+			}
+		});
 	};
 
-	const signOutOthers = async () => {
+	const signOutOthers = () => {
 		choosing = false;
-		busy = "others";
-		await revokeOthers();
-		message = "Every other device signed out.";
-		showAll = false;
-		busy = null;
+
+		return act("Failed to sign out your other devices.", async () => {
+			busy = "others";
+
+			try {
+				await revokeOthers();
+			} finally {
+				busy = null;
+			}
+
+			notice.current = {
+				message: "Every other device signed out.",
+				tone: "success",
+			};
+			showAll = false;
+		});
 	};
 </script>
 
 <svelte:head>
 	<title>Devices - Settings - Sora</title>
 </svelte:head>
-
-<StatusBanner {message} ondismiss={() => (message = "")} />
 
 {#snippet device(entry: SignedInDevice)}
 	{@const Icon = icons[entry.kind]}
@@ -256,5 +288,3 @@
 	{/if}
 	<Button variant="item" tone="danger" onclick={signOutEverywhere}>Sign Out All Devices</Button>
 </Sheet>
-
-<form bind:this={logoutForm} method="POST" action="/logout" hidden></form>

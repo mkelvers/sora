@@ -6,6 +6,7 @@
 	import Button from "$lib/components/ui/button.svelte";
 	import Dialog from "$lib/components/ui/dialog.svelte";
 	import Field from "$lib/components/ui/field.svelte";
+	import { Failure } from "$lib/failure";
 	import { ShuffleIcon, TrashIcon } from "phosphor-svelte";
 
 	import type { PageProps } from "./$types";
@@ -17,6 +18,7 @@
 	let pending = $state(false);
 	let confirming = $state(false);
 	let deleting = $state(false);
+	let message = $derived(form?.message ?? "");
 
 	const shown = $derived.by(() => {
 		const byKey = new Map<string, typeof data.profile.avatar>();
@@ -40,7 +42,7 @@
 	<title>Edit Profile - Sora</title>
 </svelte:head>
 
-<StatusBanner message={form?.message ?? ""} tone="error" />
+<StatusBanner {message} tone="error" ondismiss={() => (message = "")} />
 
 <form
 	class="w-full max-w-xl"
@@ -48,7 +50,15 @@
 	action="?/save{page.url.search.replace('?', '&')}"
 	use:enhance={() => {
 		pending = true;
-		return async ({ update }) => {
+		message = "";
+		return async ({ update, result }) => {
+			if (result.type === "error") {
+				message = Failure.ofForm("Failed to save the profile.", result).sentence;
+				pending = false;
+
+				return;
+			}
+
 			await update({
 				reset: false,
 			});
@@ -134,7 +144,16 @@
 		action="?/delete{page.url.search.replace('?', '&')}"
 		use:enhance={() => {
 			deleting = true;
-			return async ({ update }) => {
+			message = "";
+			return async ({ update, result }) => {
+				if (result.type === "error") {
+					message = Failure.ofForm(`Failed to delete ${data.profile.name}.`, result).sentence;
+					deleting = false;
+					confirming = false;
+
+					return;
+				}
+
 				await update();
 				deleting = false;
 				confirming = false;

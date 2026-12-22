@@ -4,6 +4,7 @@
 	import Tabs from "$lib/components/ui/tabs.svelte";
 	import { mascots } from "$lib/mascots";
 	import { pollWhileVisible } from "$lib/utils";
+	import { act } from "$routes/(app)/notice.svelte";
 	import { ChecksIcon } from "phosphor-svelte";
 
 	import { getLatest, getUnread, markRead } from "../notifications.remote";
@@ -35,6 +36,12 @@
 		return items?.filter((item) => !item.unread) ?? [];
 	});
 
+	const readAll = () => {
+		const ids = unread.map((item) => item.id);
+
+		return act("Failed to mark all notifications as read.", () => markRead(ids));
+	};
+
 	$effect(() => pollWhileVisible(() => notifications.refresh()));
 
 	$effect(() => {
@@ -56,11 +63,7 @@
 			<Tabs items={views} bind:value={view} label="Notifications" panelClass="pt-6">
 				{#snippet actions()}
 					{#if view === "new" && unread.length}
-						<Button
-							variant="ghost"
-							class="ml-auto hover:bg-transparent"
-							onclick={() => markRead(unread.map((item) => item.id))}
-						>
+						<Button variant="ghost" class="ml-auto hover:bg-transparent" onclick={readAll}>
 							<ChecksIcon size="1.125rem" />
 							<span class="max-sm:sr-only">Mark All as Read</span>
 						</Button>

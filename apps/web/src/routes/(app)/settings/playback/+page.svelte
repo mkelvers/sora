@@ -1,7 +1,7 @@
 <script lang="ts">
-	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Select from "$lib/components/ui/select.svelte";
 	import Switch from "$lib/components/ui/switch.svelte";
+	import { act, notice } from "$routes/(app)/notice.svelte";
 	import {
 		getPlaybackPreferences,
 		savePlaybackPreferences,
@@ -12,6 +12,7 @@
 		getProfilePreferences,
 		saveProfilePreferences,
 	} from "$routes/(app)/settings/settings.remote";
+	import type { PlaybackPreferencesUpdate } from "@sora/sdk";
 
 	const audios = [
 		{
@@ -28,24 +29,47 @@
 		await Promise.all([getPlaybackPreferences(), getProfilePreferences()]),
 	);
 
-	let saved = $state(false);
+	const keep = <TSaved>(saving: () => PromiseLike<TSaved>) =>
+		act("Failed to save your playback settings.", async () => {
+			await saving();
+			notice.current = {
+				message: "Playback settings saved.",
+				tone: "success",
+			};
+		});
 
-	const save = async (changes: Parameters<typeof savePlaybackPreferences>[0]) => {
-		await savePlaybackPreferences(changes);
-		saved = true;
-	};
+	const save = (
+		changes: Pick<PlaybackPreferencesUpdate, "audio" | "auto_skip" | "autoplay_next" | "subtitles">,
+	) =>
+		keep(() =>
+			savePlaybackPreferences(changes).updates(
+				getPlaybackPreferences().withOverride((current) => ({
+					...current,
+					...changes,
+					subtitles: {
+						...current.subtitles,
+						...changes.subtitles,
+					},
+				})),
+			),
+		);
 
-	const saveProfile = async (changes: Parameters<typeof saveProfilePreferences>[0]) => {
-		await saveProfilePreferences(changes);
-		saved = true;
-	};
+	const hideSpoilers = (hidden: boolean) =>
+		keep(() =>
+			saveProfilePreferences({
+				hide_spoilers: hidden,
+			}).updates(
+				getProfilePreferences().withOverride((current) => ({
+					...current,
+					hide_spoilers: hidden,
+				})),
+			),
+		);
 </script>
 
 <svelte:head>
 	<title>Playback - Settings - Sora</title>
 </svelte:head>
-
-<StatusBanner message={saved ? "Playback settings saved." : ""} ondismiss={() => (saved = false)} />
 
 <Panel
 	title="Playback"
@@ -86,18 +110,20 @@
 				id="closed-captions"
 				icons
 				aria-describedby={describedby}
-				checked={playback.subtitles.dub !== null}
-				onchange={(event) =>
-					save({
-						subtitles: {
-							dub: event.currentTarget.checked
-								? {
-										kind: "captions",
-										language: "en",
-									}
-								: null,
-						},
-					})}
+				bind:checked={
+					() => playback.subtitles.dub !== null,
+					(on) =>
+						save({
+							subtitles: {
+								dub: on
+									? {
+											kind: "captions",
+											language: "en",
+										}
+									: null,
+							},
+						})
+				}
 			/>
 		{/snippet}
 	</Row>
@@ -112,8 +138,7 @@
 				id="skip-segments"
 				icons
 				aria-describedby={describedby}
-				checked={playback.auto_skip}
-				onchange={(event) => save({ auto_skip: event.currentTarget.checked })}
+				bind:checked={() => playback.auto_skip, (on) => save({ auto_skip: on })}
 			/>
 		{/snippet}
 	</Row>
@@ -128,8 +153,7 @@
 				id="autoplay-next"
 				icons
 				aria-describedby={describedby}
-				checked={playback.autoplay_next}
-				onchange={(event) => save({ autoplay_next: event.currentTarget.checked })}
+				bind:checked={() => playback.autoplay_next, (on) => save({ autoplay_next: on })}
 			/>
 		{/snippet}
 	</Row>
@@ -144,8 +168,7 @@
 				id="hide-spoilers"
 				icons
 				aria-describedby={describedby}
-				checked={profile.hide_spoilers}
-				onchange={(event) => saveProfile({ hide_spoilers: event.currentTarget.checked })}
+				bind:checked={() => profile.hide_spoilers, hideSpoilers}
 			/>
 		{/snippet}
 	</Row>

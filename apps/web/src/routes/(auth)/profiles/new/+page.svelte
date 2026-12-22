@@ -4,26 +4,36 @@
 	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Button from "$lib/components/ui/button.svelte";
 	import Field from "$lib/components/ui/field.svelte";
+	import { Failure } from "$lib/failure";
 
 	import type { PageProps } from "./$types";
 
 	let { form }: PageProps = $props();
 
 	let pending = $state(false);
+	let message = $derived(form?.message ?? "");
 </script>
 
 <svelte:head>
 	<title>Add Profile - Sora</title>
 </svelte:head>
 
-<StatusBanner message={form?.message ?? ""} tone="error" />
+<StatusBanner {message} tone="error" ondismiss={() => (message = "")} />
 
 <form
 	class="w-full max-w-104"
 	method="POST"
 	use:enhance={() => {
 		pending = true;
-		return async ({ update }) => {
+		message = "";
+		return async ({ update, result }) => {
+			if (result.type === "error") {
+				message = Failure.ofForm("Failed to create the profile.", result).sentence;
+				pending = false;
+
+				return;
+			}
+
 			await update({
 				reset: false,
 			});

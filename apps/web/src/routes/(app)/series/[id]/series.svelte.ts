@@ -1,12 +1,3 @@
-interface Notice {
-	message: string;
-	tone: "error" | "success";
-	action?: {
-		label: string;
-		onclick: () => void;
-	};
-}
-
 interface FailedPlayback {
 	seriesId: string;
 	message: string;
@@ -21,12 +12,6 @@ interface FailedPlayback {
 /** Only the browser writes this, so it never leaks between requests on the server. */
 export const failedPlayback = $state<{
 	current: FailedPlayback | null;
-}>({
-	current: null,
-});
-
-export const notice = $state<{
-	current: Notice | null;
 }>({
 	current: null,
 });

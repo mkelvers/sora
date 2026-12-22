@@ -2,6 +2,7 @@ import type { ContinueWatching, List, SeriesCard, WatchlistStatus } from "@sora/
 import { createContext } from "svelte";
 
 import { getContinueWatching } from "./(home)/home.remote";
+import { act } from "./notice.svelte";
 import { getProfilePreferences } from "./settings/settings.remote";
 import { getEntries, getLists, getStatuses, setStatus } from "./watchlist/watchlist.remote";
 
@@ -79,48 +80,60 @@ export class Library {
 	}
 
 	set(series: SeriesCard, status: WatchlistStatus | null) {
-		if ((this.status.get(series.id) ?? null) === status) {
+		const previous = this.status.get(series.id) ?? null;
+
+		if (previous === status) {
 			return;
 		}
 
 		const now = new Date().toISOString();
+		const chosen = statuses.find((option) => option.value === status);
+		let failed = `Failed to mark ${series.title} as ${chosen?.label.toLowerCase()}.`;
 
-		setStatus({
-			seriesId: series.id,
-			status,
-		}).updates(
-			getStatuses().withOverride((current) => {
-				const rest = current.filter((entry) => entry.series_id !== series.id);
+		if (!status) {
+			failed = `Failed to remove ${series.title} from your watchlist.`;
+		} else if (!previous && status === "plan_to_watch") {
+			failed = `Failed to add ${series.title} to your watchlist.`;
+		}
 
-				if (status) {
+		void act(failed, () =>
+			setStatus({
+				seriesId: series.id,
+				status,
+			}).updates(
+				getStatuses().withOverride((current) => {
+					const rest = current.filter((entry) => entry.series_id !== series.id);
+
+					if (status) {
+						return [
+							{
+								series_id: series.id,
+								status,
+							},
+							...rest,
+						];
+					}
+
+					return rest;
+				}),
+				getEntries().withOverride((current) => {
+					const rest = current.filter((entry) => entry.series.id !== series.id);
+
+					if (!status) {
+						return rest;
+					}
+
 					return [
 						{
-							series_id: series.id,
+							added_at: current.find((entry) => entry.series.id === series.id)?.added_at ?? now,
+							series,
 							status,
+							updated_at: now,
 						},
 						...rest,
 					];
-				}
-
-				return rest;
-			}),
-			getEntries().withOverride((current) => {
-				const rest = current.filter((entry) => entry.series.id !== series.id);
-
-				if (!status) {
-					return rest;
-				}
-
-				return [
-					{
-						added_at: current.find((entry) => entry.series.id === series.id)?.added_at ?? now,
-						series,
-						status,
-						updated_at: now,
-					},
-					...rest,
-				];
-			}),
+				}),
+			),
 		);
 	}
 }
