@@ -1157,6 +1157,7 @@ describe("streams.resolve", () => {
 		const { media } = await streams.resolve(request, options, dependencies);
 		expect(media[0]?.subtitles.map((track) => decodeURIComponent(track.url))).toEqual([
 			"https://sora.example/v1/streams/token:https://anikoto.example/dub/English.vtt",
+			'https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":1,"rate":0}]',
 		]);
 	});
 
@@ -1527,6 +1528,11 @@ describe("streams.resolve", () => {
 			]),
 		).toEqual([
 			["English", true, "https://anikoto.example/dub/English.vtt"],
+			[
+				"English (Translation)",
+				false,
+				'https://anikoto.example/en.vtt@[{"from":0,"offset":5,"rate":0}]',
+			],
 			["German", false, "https://anikoto.example/dub/German.vtt"],
 		]);
 		expect(
@@ -1724,6 +1730,67 @@ describe("streams.resolve", () => {
 					"English (Signs)",
 					`https://anikoto.example/dub/${encodeURIComponent("English (English Signs [CR])")}.vtt`,
 				],
+			]);
+		});
+	});
+
+	describe("a dub with its own English beside a sub with full English", () => {
+		const full = new Script(360);
+
+		/** The dub's English tracks when its file has `lines` lines, one every `gap` seconds. */
+		const tracks = async (lines: number, gap: number, subFile = full.file(full.onSub)) => {
+			fake.use([
+				{
+					extraSubtitles: { dub: ["English"] },
+					id: "anikoto",
+					languages: ["sub", "dub"],
+					locale: "en",
+				},
+			]);
+			fake.offered = [dub(), sub()];
+
+			const timeline = new Encode(1).boundaries;
+			timelines.set("https://anikoto.example/sub.m3u8", timeline);
+			timelines.set("https://anikoto.example/dub.m3u8", timeline);
+			subtitleFiles.set("https://anikoto.example/en.vtt", subFile);
+			subtitleFiles.set(
+				"https://anikoto.example/dub/English.vtt",
+				new Script(lines).file((index) => index * gap),
+			);
+
+			const { media } = await streams.resolve(request, options, dependencies);
+
+			return media[0]?.subtitles
+				.filter((track) => track.language === "en")
+				.map((track) => [track.label, track.default]);
+		};
+
+		test("starts with the sub's when its own are signs, however many, as for Shangri-La Frontier episode 1", async () => {
+			expect(await tracks(100, 12)).toEqual([
+				["English (Translation)", true],
+				["English (Signs)", false],
+			]);
+		});
+
+		test("starts with its own when it has about half the sub's lines, as for The Prince of Tennis: Two Samurais, The First Game", async () => {
+			expect(await tracks(170, 7)).toEqual([
+				["English", true],
+				["English (Translation)", false],
+			]);
+		});
+
+		test("starts with its own dialogue even when the sub's are captions", async () => {
+			const captions = full.file(full.onSub, (line) => {
+				if (line.includes("0 of")) {
+					return "[door slams]";
+				}
+
+				return line;
+			});
+
+			expect(await tracks(300, 7, captions)).toEqual([
+				["English", true],
+				["English (CC, Translation)", false],
 			]);
 		});
 	});

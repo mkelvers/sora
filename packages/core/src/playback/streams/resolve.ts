@@ -32,6 +32,7 @@ import { playlistHostMirrors } from "../proxy/upstream";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { loadDetections, isDue, videoKey } from "../skips/store";
 import type { SkipDetection, StoredSkipDetection } from "../skips/store";
+import type { Cue } from "../subtitles/vtt";
 import { align, invertShifts, shiftTime } from "./align";
 import type { TimelineShift } from "./align";
 import { hasDubAudio, probeVideos } from "./dub-audio";
@@ -139,6 +140,12 @@ interface VersionResult {
 	/** Whether a provider serving the locale lists the episode. */
 	listed: boolean;
 	attempts: ProviderAttempt[];
+}
+
+/** A sub's fullest English track, by the provider's URL. */
+interface Script {
+	url: string;
+	cues: Cue[];
 }
 
 /**
@@ -376,6 +383,9 @@ class Resolution {
 			return;
 		}
 
+		const script = Resolution.#script(sub);
+		this.#markSigns(dub, script);
+
 		const shifts = await this.#alignDub(sub, dub);
 
 		if (!shifts) {
@@ -388,10 +398,17 @@ class Resolution {
 			shifts,
 		);
 
-		const onDub = this.#borrow(sub, dub.version, shifts);
+		const own = [...(dub.tracks?.values() ?? [])].map(({ cues }) => JSON.stringify(cues));
+		let offered = script;
+
+		if (script && own.includes(JSON.stringify(script.cues))) {
+			offered = null;
+		}
+
+		const onDub = this.#borrow(sub, dub.version, shifts, offered);
 		const onSub = this.#borrow(dub, sub.version, invertShifts(shifts));
-		dub.version.subtitles = new Menu([...dub.version.subtitles, ...onDub]).ordered("dub");
-		sub.version.subtitles = new Menu([...sub.version.subtitles, ...onSub]).ordered("sub");
+		dub.version.subtitles = new Menu(dub.version.subtitles, onDub).ordered("dub");
+		sub.version.subtitles = new Menu(sub.version.subtitles, onSub).ordered("sub");
 	}
 
 	async #alignDub(sub: VersionResult, dub: VersionResult) {
@@ -443,14 +460,86 @@ class Resolution {
 			tracks.delete(url);
 		}
 
+		this.#serveDub(dub, tracks);
+
+		return aligned.data;
+	}
+
+	#serveDub(dub: VersionResult, tracks: Map<string, ReadTrack>) {
+		if (!dub.version || !dub.videos) {
+			return;
+		}
+
 		dub.tracks = tracks;
 		dub.version.subtitles = new Menu(
 			this.#subtitles(Resolution.#entries(dub.videos), tracks).filter(
 				(track) => track.format === "vtt",
 			),
 		).ordered("dub");
+	}
 
-		return aligned.data;
+	static #script({ videos = [], tracks }: VersionResult): Script | null {
+		const [fullest] = Resolution.#entries(videos)
+			.flatMap(({ track }) => {
+				const found = tracks?.get(track.url);
+
+				const spoken =
+					track.format === "vtt" &&
+					isServedSubtitle(track) &&
+					!isGeneratedSubtitle(track.label) &&
+					found?.kind !== "signs";
+
+				if (!spoken || !found?.cues?.length) {
+					return [];
+				}
+
+				return [
+					{
+						cues: found.cues,
+						url: track.url,
+					},
+				];
+			})
+			.toSorted((left, right) => right.cues.length - left.cues.length);
+
+		return fullest ?? null;
+	}
+
+	#markSigns(dub: VersionResult, script: Script | null) {
+		/**
+		 * A dub's English with less than this share of the sub's lines is signs, however many it
+		 * has. Of 441 tracks on 396 dubs, signs reached 0.27 and the shortest dialogue had 0.47.
+		 */
+		const signsMaximumShare = 1 / 3;
+
+		if (!script) {
+			return;
+		}
+
+		if (!dub.videos || !dub.tracks) {
+			return;
+		}
+
+		const tracks = new Map(dub.tracks);
+
+		for (const { track } of Resolution.#entries(dub.videos)) {
+			const found = tracks.get(track.url);
+
+			const sparse =
+				isServedSubtitle(track) &&
+				!isGeneratedSubtitle(track.label) &&
+				found?.cues?.length &&
+				found.cues.length < script.cues.length * signsMaximumShare;
+
+			if (found && sparse) {
+				tracks.set(track.url, {
+					...found,
+					kind: "signs",
+				});
+			}
+		}
+
+		this.#serveDub(dub, tracks);
 	}
 
 	async settleSkips(results: VersionResult[], request: z.output<typeof PlaybackRequestSchema>) {
@@ -904,7 +993,12 @@ class Resolution {
 		};
 	}
 
-	#borrow(source: VersionResult, target: PlaybackMedia, shifts: TimelineShift[]) {
+	#borrow(
+		source: VersionResult,
+		target: PlaybackMedia,
+		shifts: TimelineShift[],
+		script: Script | null = null,
+	) {
 		const { videos, tracks } = source;
 
 		if (!videos || !tracks) {
@@ -914,6 +1008,10 @@ class Resolution {
 		const missing = Resolution.#entries(videos).filter(({ track }) => {
 			if (track.format !== "vtt" || tracks.get(track.url)?.kind === "signs") {
 				return false;
+			}
+
+			if (track.url === script?.url) {
+				return true;
 			}
 
 			const language = new LanguageTag(track.language);

@@ -4,9 +4,12 @@ import type { SubtitleKind } from "./subtitle-kind";
 
 export class Menu {
 	readonly #subtitles: PlaybackSubtitle[];
+	readonly #borrowed: Set<PlaybackSubtitle>;
 
-	constructor(subtitles: PlaybackSubtitle[]) {
-		this.#subtitles = subtitles;
+	/** `borrowed` are another version's tracks, offered beside this one's own. */
+	constructor(own: PlaybackSubtitle[], borrowed: PlaybackSubtitle[] = []) {
+		this.#subtitles = [...own, ...borrowed];
+		this.#borrowed = new Set(borrowed);
 	}
 
 	static qualify(label: string, qualifier: string) {
@@ -48,14 +51,25 @@ export class Menu {
 				return ranks.generated;
 			}
 
+			// They do not write down the dub's speech, so its own dialogue comes first.
+			const subCaptions = audio === "dub" && this.#borrowed.has(track) && track.kind === "captions";
+
+			if (subCaptions) {
+				return ranks.dialogue;
+			}
+
 			return ranks[track.kind ?? "dialogue"];
 		};
+
+		const borrowedEnglish = (track: PlaybackSubtitle) =>
+			Number(isServedSubtitle(track) && this.#borrowed.has(track));
 
 		return this.#subtitles
 			.toSorted(
 				(left, right) =>
 					Number(isServedSubtitle(right)) - Number(isServedSubtitle(left)) ||
 					rank(left) - rank(right) ||
+					borrowedEnglish(left) - borrowedEnglish(right) ||
 					left.label.localeCompare(right.label),
 			)
 			.map((track, index) => {
