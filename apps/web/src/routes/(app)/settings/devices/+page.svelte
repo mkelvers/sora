@@ -3,6 +3,7 @@
 	import Dropdown from "$lib/components/ui/dropdown.svelte";
 	import Sheet from "$lib/components/ui/sheet.svelte";
 	import { cn } from "$lib/utils";
+	import { endSession } from "$routes/(app)/logout";
 	import { act, notice } from "$routes/(app)/notice.svelte";
 	import Panel from "$routes/(app)/settings/components/panel.svelte";
 	import type { SignedInDevice } from "@sora/sdk";
@@ -33,7 +34,6 @@
 	let busy = $state<string | null>(null);
 	let showAll = $state(false);
 	let choosing = $state(false);
-	let logoutForm = $state<HTMLFormElement>();
 
 	const here = $derived(devices.find((device) => device.current));
 	const others = $derived(devices.filter((device) => !device.current));
@@ -140,11 +140,10 @@
 
 			try {
 				await revokeOthers();
+				await endSession();
 			} finally {
 				busy = null;
 			}
-
-			logoutForm?.requestSubmit();
 		});
 	};
 
@@ -289,5 +288,3 @@
 	{/if}
 	<Button variant="item" tone="danger" onclick={signOutEverywhere}>Sign Out All Devices</Button>
 </Sheet>
-
-<form bind:this={logoutForm} method="POST" action="/logout" hidden></form>
