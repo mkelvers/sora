@@ -162,8 +162,7 @@
 	<Slider
 		max={1}
 		step="0.05"
-		bind:value={() => player.volume, player.setVolume}
-		fill={player.muted ? 0 : player.volume}
+		bind:value={() => (player.muted ? 0 : player.volume), player.setVolume}
 		aria-label="Volume"
 		class="mr-2 w-22 max-sm:hidden pointer-coarse:hidden"
 	/>
