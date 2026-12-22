@@ -157,6 +157,11 @@ export const handleError: HandleServerError = (caught) => {
 
 	if (caught.error instanceof SoraError) {
 		const { message, status } = caught.error;
+		const token = caught.event.cookies.get("sora_session");
+
+		if (status === 401 && token) {
+			knownProfiles.delete(token);
+		}
 
 		// An answer that breaks the contract keeps the API's own 200.
 		if (status < 400) {
