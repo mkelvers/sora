@@ -45,6 +45,7 @@ export const probeVideos = (
 			if (video.format === "hls") {
 				const { data, error } = await attempt(
 					hosts.readPlaylist(video.url, video.headers, {
+						mirrors: video.mirrors,
 						signal,
 					}),
 					StreamUpstreamError,
@@ -65,7 +66,7 @@ export const probeVideos = (
 				};
 			}
 
-			const loads = await hosts.canFetchStream(video.url, video.headers, [], signal);
+			const loads = await hosts.canFetchStream(video.url, video.headers, video.mirrors, signal);
 
 			if (loads) {
 				return {

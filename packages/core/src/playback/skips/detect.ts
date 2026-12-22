@@ -63,7 +63,6 @@ class Stretches {
 		const concurrency = 3;
 
 		const stream = this.#stream;
-		const { headers } = this.#video;
 		const picked = stream.segments.filter((segment) => segment.end > from && segment.start < to);
 
 		if (picked.length === 0) {
@@ -80,7 +79,8 @@ class Stretches {
 
 		const fetchSegment = (index: number) => {
 			const promise =
-				fetching.get(index) ?? readWithRetries(defined(urls[index]), stream.playlistUrl, headers);
+				fetching.get(index) ??
+				readWithRetries(defined(urls[index]), stream.playlistUrl, this.#video);
 
 			fetching.set(index, promise);
 

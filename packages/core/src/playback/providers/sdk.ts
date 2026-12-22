@@ -173,6 +173,7 @@ export class SdkStreamProvider<
 				return {
 					format,
 					headers: stream.headers ?? {},
+					mirrors: [],
 					quality: stream.quality,
 					subtitles: (stream.subtitles ?? []).map((track) => ({
 						format: track.format ?? null,

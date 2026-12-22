@@ -1,4 +1,6 @@
-import { attempt } from "@sora/shared";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { attempt, defined, second } from "@sora/shared";
 import { AnikotoProvider } from "anime-sdk";
 import type { HttpClient } from "anime-sdk";
 import { z } from "zod";
@@ -87,18 +89,62 @@ export class AniKoto implements StreamProvider {
 		});
 	}
 
-	resolveStream(episodeId: string, language: ContentLanguage): Promise<ProviderStream> {
+	async resolveStream(episodeId: string, language: ContentLanguage): Promise<ProviderStream> {
 		/** MegaPlay checks that its player is embedded by AniKoto. */
 		const embedReferer = `${siteUrl}/`;
 
-		const embed = new Embed(
-			this.http,
-			`https://megaplay.buzz/stream/s-2/${rawEpisodeId(this.id, episodeId)}/${language}`,
-			embedReferer,
-			language,
+		/**
+		 * The players behind AniKoto's servers Vidstream-1, VidPlay and Vidstream-2, in the order
+		 * they are tried. Each names another host for the same files. Its HD-2 is left out: that
+		 * host's certificate expired in September 2026.
+		 */
+		const players = [
+			"https://megaplay.buzz/videojs/stream",
+			"https://vidtube.site/stream",
+			"https://megaplay.buzz/stream",
+		];
+
+		/** How long the other servers may take once one has answered. */
+		const graceMs = 1.5 * second;
+
+		const asked = players.map((player) =>
+			new Embed(
+				this.http,
+				`${player}/s-2/${rawEpisodeId(this.id, episodeId)}/${language}`,
+				embedReferer,
+				language,
+			).stream(),
 		);
 
-		return embed.stream();
+		const { error } = await attempt(Promise.any(asked));
+
+		if (error) {
+			// Every server failed, so the first one's reason stands for them all.
+			return await defined(asked[0]);
+		}
+
+		const grace = sleep(graceMs, null);
+
+		const answers = await Promise.all(
+			asked.map(async (stream) => {
+				const answer = await Promise.race([attempt(stream), grace]);
+
+				return answer?.data ?? null;
+			}),
+		);
+
+		const [stream, ...others] = answers.filter((answer) => answer !== null);
+		const { skipSegments, videos } = defined(stream);
+		const spares = others.flatMap((other) => other.videos.map((video) => video.url));
+
+		return {
+			skipSegments,
+			videos: videos.map((video) => ({
+				...video,
+				// Another path would be another encode, whose segments do not fit this one.
+				mirrors: spares.filter((url) => new URL(url).pathname === new URL(video.url).pathname),
+			})),
+		};
 	}
 
 	async syncCatalog(options: { full: boolean }) {

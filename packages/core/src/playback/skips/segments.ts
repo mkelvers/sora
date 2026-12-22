@@ -1,9 +1,8 @@
 import { second } from "@sora/shared";
 
-import type { ProviderVideo } from "../providers/provider";
 import { audioUri } from "../proxy/playlist";
 import { readPlaylist } from "../proxy/proxy";
-import type { Playlist, PlaylistReader } from "../proxy/proxy";
+import type { Playlist, PlaylistReader, VideoAddress } from "../proxy/proxy";
 import { unwrapDisguised } from "../proxy/segment";
 import { Tag } from "../proxy/tag";
 import { readTarget, playlistHostMirrors } from "../proxy/upstream";
@@ -21,7 +20,7 @@ export interface AudioSegments {
 }
 
 export const audio = async (
-	video: Pick<ProviderVideo, "url" | "headers">,
+	video: VideoAddress,
 	{
 		read = readPlaylist,
 	}: {
@@ -45,13 +44,16 @@ export const audio = async (
 		const url = new URL(uri, playlist.url).toString();
 
 		const next = await read(url, video.headers, {
-			mirrors: playlistHostMirrors(url, playlist.url),
+			mirrors: playlistHostMirrors(url, playlist.url, [video.url, ...video.mirrors]),
 		});
 
 		return await follow(next, followed + 1);
 	};
 
-	const playlist = await follow(await read(video.url, video.headers), 1);
+	const playlist = await follow(
+		await read(video.url, video.headers, { mirrors: video.mirrors }),
+		1,
+	);
 
 	if (/^#EXT-X-KEY:(?!METHOD=NONE)/mu.test(playlist.content)) {
 		throw new Error("The stream is encrypted");
@@ -90,7 +92,7 @@ export const audio = async (
 export const readWithRetries = async (
 	url: string,
 	playlistUrl: string,
-	headers: Record<string, string>,
+	video: VideoAddress,
 	tries = 1,
 ): Promise<Uint8Array> => {
 	const attempts = 5;
@@ -99,9 +101,9 @@ export const readWithRetries = async (
 		const upstream = await readTarget({
 			accountId: "",
 			expiresAt: 0,
-			headers,
+			headers: video.headers,
 			kind: "segment",
-			mirrors: playlistHostMirrors(url, playlistUrl),
+			mirrors: playlistHostMirrors(url, playlistUrl, [video.url, ...video.mirrors]),
 			url,
 		});
 
@@ -113,6 +115,6 @@ export const readWithRetries = async (
 
 		await Bun.sleep(tries * 1.5 * second);
 
-		return await readWithRetries(url, playlistUrl, headers, tries + 1);
+		return await readWithRetries(url, playlistUrl, video, tries + 1);
 	}
 };

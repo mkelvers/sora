@@ -19,7 +19,16 @@ describe("streamTimeline", () => {
 			"https://cdn.example/show/master.m3u8": master(["ja", "en"]),
 		});
 
-		expect(await streamTimeline("https://cdn.example/show/master.m3u8", {}, read)).toEqual({
+		expect(
+			await streamTimeline(
+				{
+					headers: {},
+					mirrors: [],
+					url: "https://cdn.example/show/master.m3u8",
+				},
+				read,
+			),
+		).toEqual({
 			duration: 10.5,
 			starts: [0, 6],
 		});
@@ -34,7 +43,16 @@ describe("streamTimeline", () => {
 			"https://cdn.example/show/index.m3u8": mediaPlaylist,
 		});
 
-		expect(await streamTimeline("https://cdn.example/show/index.m3u8", {}, read)).toEqual({
+		expect(
+			await streamTimeline(
+				{
+					headers: {},
+					mirrors: [],
+					url: "https://cdn.example/show/index.m3u8",
+				},
+				read,
+			),
+		).toEqual({
 			duration: 10.5,
 			starts: [0, 6],
 		});

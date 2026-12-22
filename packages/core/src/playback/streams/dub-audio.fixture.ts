@@ -5,6 +5,7 @@ import type { ProviderVideo } from "../providers/provider";
 export const video = (url: string, format: ProviderVideo["format"] = "hls"): ProviderVideo => ({
 	format,
 	headers: {},
+	mirrors: [],
 	quality: "auto",
 	subtitles: [],
 	url,

@@ -171,8 +171,8 @@ export const timelineShifts = async (
 	}
 
 	const [subTimeline, dubTimeline] = await Promise.all([
-		dependencies.streamTimeline(subVideo.url, subVideo.headers, dependencies.readPlaylist),
-		dependencies.streamTimeline(dubVideo.url, dubVideo.headers, dependencies.readPlaylist),
+		dependencies.streamTimeline(subVideo, dependencies.readPlaylist),
+		dependencies.streamTimeline(dubVideo, dependencies.readPlaylist),
 	]);
 
 	/** How much two encodes' lengths may differ and still be one cut, in seconds. */
@@ -487,7 +487,7 @@ class Resolution {
 			versions.map(async ({ key, version, video }) => {
 				const timeline = await attempt(
 					Promise.race([
-						dependencies.streamTimeline(video.url, video.headers, dependencies.readPlaylist),
+						dependencies.streamTimeline(video, dependencies.readPlaylist),
 						sleep(lengthCheckMs).then(() => null),
 					]),
 				);
@@ -572,7 +572,7 @@ class Resolution {
 				const available = await this.#dependencies.canFetchStream(
 					track.url,
 					video.headers,
-					playlistHostMirrors(track.url, video.url),
+					playlistHostMirrors(track.url, video.url, video.mirrors),
 				);
 
 				if (!available) {
@@ -609,6 +609,7 @@ class Resolution {
 					quality: video.quality,
 					url: tokenUrl(video.url, kind, video.headers, {
 						accountId,
+						mirrors: video.mirrors,
 					}),
 				};
 			});
@@ -679,7 +680,7 @@ class Resolution {
 				language: track.language,
 				url: this.#tokenUrl(track.url, "subtitle", video.headers, {
 					accountId,
-					mirrors: playlistHostMirrors(track.url, video.url),
+					mirrors: playlistHostMirrors(track.url, video.url, video.mirrors),
 					shifts,
 				}),
 				variant: `${createHash("sha256").update(key).digest("hex")}:${occurrence}`,
@@ -1021,9 +1022,7 @@ export const streams = {
 			?.videos?.find((candidate) => candidate.format === "hls");
 
 		if (defaultVideo) {
-			void attempt(
-				dependencies.warmStream(defaultVideo.url, defaultVideo.headers, readOnce.readPlaylist),
-			);
+			void attempt(dependencies.warmStream(defaultVideo, readOnce.readPlaylist));
 		}
 
 		await resolution.shareSubtitles(results);
