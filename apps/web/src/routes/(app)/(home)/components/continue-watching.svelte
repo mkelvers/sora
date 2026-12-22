@@ -9,6 +9,7 @@
 	import Tooltip from "$lib/components/ui/tooltip.svelte";
 	import { audioLabel, tmdbImage, tmdbSrcset } from "$lib/utils";
 	import { dismissContinueWatching, getContinueWatching } from "$routes/(app)/(home)/home.remote";
+	import { act } from "$routes/(app)/notice.svelte";
 	import type { ContinueWatching } from "@sora/sdk";
 	import { TrashIcon } from "phosphor-svelte";
 
@@ -36,10 +37,12 @@
 		return `Up next with ${where}`;
 	};
 
-	const remove = (seriesId: string) =>
-		dismissContinueWatching(seriesId).updates(
-			getContinueWatching().withOverride((current) =>
-				current.filter((other) => other.series.id !== seriesId),
+	const remove = ({ id, title }: ContinueWatching["series"]) =>
+		act(`Failed to remove ${title} from continue watching.`, () =>
+			dismissContinueWatching(id).updates(
+				getContinueWatching().withOverride((current) =>
+					current.filter((other) => other.series.id !== id),
+				),
 			),
 		);
 </script>
@@ -127,7 +130,7 @@
 										tone="danger"
 										class="absolute right-2 bottom-2 z-10 group-focus-within:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0"
 										aria-label="Remove {item.series.title} from Continue Watching"
-										onclick={() => remove(item.series.id)}
+										onclick={() => remove(item.series)}
 									>
 										<TrashIcon size="1.125rem" />
 									</Button>

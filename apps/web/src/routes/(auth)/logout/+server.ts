@@ -1,16 +1,12 @@
-import { knownProfiles } from "$lib/server/sora";
+import { connect, knownProfiles } from "$lib/server/sora";
 import { SoraError } from "@sora/sdk";
 import { attempt } from "@sora/shared";
 import { redirect } from "@sveltejs/kit";
 
 import type { RequestHandler } from "./$types";
 
-export const POST: RequestHandler = async ({ locals, cookies, url }) => {
+export const POST: RequestHandler = async ({ cookies, url }) => {
 	const token = cookies.get("sora_session");
-
-	if (token) {
-		knownProfiles.delete(token);
-	}
 
 	cookies.delete("sora_session", {
 		path: "/",
@@ -21,11 +17,15 @@ export const POST: RequestHandler = async ({ locals, cookies, url }) => {
 		secure: url.protocol === "https:",
 	});
 
-	if (locals.viewer) {
-		const { error } = await attempt(locals.viewer.sora.signOut(), SoraError);
+	if (token) {
+		knownProfiles.delete(token);
 
-		if (error && error.status !== 401) {
-			throw error;
+		const { error } = await attempt(connect(token).signOut());
+		const expired = error instanceof SoraError && error.status === 401;
+
+		if (error && !expired) {
+			console.error("[Sora] The session couldn't be ended", error);
+			redirect(303, "/login?signout=failed");
 		}
 	}
 

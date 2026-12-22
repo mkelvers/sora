@@ -3,6 +3,7 @@
 	import Image from "$lib/components/ui/image.svelte";
 	import Tooltip from "$lib/components/ui/tooltip.svelte";
 	import { cn, tmdbImage, tmdbSrcset } from "$lib/utils";
+	import { act } from "$routes/(app)/notice.svelte";
 	import { dismiss, markRead } from "$routes/(app)/notifications/notifications.remote";
 	import type { Notification } from "@sora/sdk";
 	import { CaretRightIcon, CheckIcon, ClockIcon, TrashIcon } from "phosphor-svelte";
@@ -40,6 +41,18 @@
 
 		return `${verb} on ${date} at ${time}`;
 	});
+
+	const read = () => {
+		const { id } = item;
+
+		return act("Failed to mark the notification as read.", () => markRead([id]));
+	};
+
+	const remove = () => {
+		const { id } = item;
+
+		return act("Failed to delete the notification.", () => dismiss(id));
+	};
 </script>
 
 <article
@@ -109,7 +122,7 @@
 						variant="icon"
 						class="group-focus-within:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0"
 						aria-label="Mark notification about {item.series.title} as read"
-						onclick={() => markRead([item.id])}
+						onclick={read}
 					>
 						<CheckIcon size="1.125rem" />
 					</Button>
@@ -125,7 +138,7 @@
 					tone="danger"
 					class="group-focus-within:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0"
 					aria-label="Delete notification about {item.series.title}"
-					onclick={() => dismiss(item.id)}
+					onclick={remove}
 				>
 					<TrashIcon size="1.125rem" />
 				</Button>

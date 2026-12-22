@@ -1,12 +1,32 @@
-import { SORA_API_URL } from "$app/env/private";
+import { SORA_API_URL, WEB_CLIENT_KEY } from "$app/env/private";
 import { getRequestEvent } from "$app/server";
 import { route, SoraClient, SoraError } from "@sora/sdk";
 import type { Profile } from "@sora/sdk";
 import { attempt, defined } from "@sora/shared";
+import { error } from "@sveltejs/kit";
 
-export const sora = new SoraClient({
-	baseUrl: SORA_API_URL,
-});
+export const connect = (token?: string) =>
+	new SoraClient({
+		baseUrl: SORA_API_URL,
+		fetch: async (...request) => {
+			const { data, error: failure } = await attempt(fetch(...request));
+
+			if (failure) {
+				console.error("[Sora] The API can't be reached", failure);
+				error(503, "Sora can't be reached");
+			}
+
+			return data;
+		},
+		headers: {
+			...(token && {
+				Authorization: `Bearer ${token}`,
+				"X-Sora-Client-Key": WEB_CLIENT_KEY,
+			}),
+		},
+	});
+
+export const sora = connect();
 
 export const profileCookie = (url: URL) =>
 	({

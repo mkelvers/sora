@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Button from "$lib/components/ui/button.svelte";
 	import Field from "$lib/components/ui/field.svelte";
+	import { Failure } from "$lib/failure";
+	import { notice } from "$routes/(app)/notice.svelte";
 	import Panel from "$routes/(app)/settings/components/panel.svelte";
 
 	import type { PageProps } from "./$types";
@@ -34,22 +35,11 @@
 	});
 
 	let pending = $state(false);
-	let dismissed = $state(false);
-
-	const message = $derived.by(() => {
-		if (!dismissed && form?.saved) {
-			return "Password changed.";
-		}
-
-		return "";
-	});
 </script>
 
 <svelte:head>
 	<title>Password - Settings - Sora</title>
 </svelte:head>
-
-<StatusBanner {message} ondismiss={() => (dismissed = true)} />
 
 <Panel
 	title="Change Password"
@@ -62,8 +52,18 @@
 		aria-busy={pending}
 		use:enhance={() => {
 			pending = true;
-			dismissed = false;
+			notice.current = null;
 			return async ({ update, result }) => {
+				if (result.type === "error") {
+					notice.current = {
+						message: Failure.ofForm("Failed to change your password.", result).sentence,
+						tone: "error",
+					};
+					pending = false;
+
+					return;
+				}
+
 				await update({
 					reset: false,
 				});
@@ -71,6 +71,10 @@
 					values.currentPassword = "";
 					values.newPassword = "";
 					values.confirmPassword = "";
+					notice.current = {
+						message: "Password changed.",
+						tone: "success",
+					};
 				} else if (form?.errors?.currentPassword) {
 					values.currentPassword = "";
 				}

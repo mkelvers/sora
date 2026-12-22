@@ -5,6 +5,7 @@
 	import Star from "$lib/components/ui/star.svelte";
 	import Tooltip from "$lib/components/ui/tooltip.svelte";
 	import { cn } from "$lib/utils";
+	import { act } from "$routes/(app)/notice.svelte";
 	import type { Series } from "@sora/sdk";
 	import { CaretDownIcon } from "phosphor-svelte";
 	import { MediaQuery } from "svelte/reactivity";
@@ -58,17 +59,26 @@
 		return Math.min(Math.max(rating - (star - 1), 0), 1);
 	};
 
-	const rate = (star: number) => {
+	const rate = async (star: number) => {
+		const { id, title } = series;
 		let chosen: number | null = star;
+		let failed = `Failed to save your rating for ${title}.`;
 
 		if (mine === star) {
 			chosen = null;
+			failed = `Failed to remove your rating for ${title}.`;
 		}
 
-		return setStars({
-			rating: chosen,
-			seriesId: series.id,
-		});
+		const rated = await act(failed, () =>
+			setStars({
+				rating: chosen,
+				seriesId: id,
+			}),
+		);
+
+		if (!rated) {
+			choosing = false;
+		}
 	};
 </script>
 

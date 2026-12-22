@@ -1,31 +1,39 @@
 <script lang="ts">
-	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Switch from "$lib/components/ui/switch.svelte";
+	import { act, notice } from "$routes/(app)/notice.svelte";
 	import Panel from "$routes/(app)/settings/components/panel.svelte";
 	import Row from "$routes/(app)/settings/components/row.svelte";
 	import {
 		getProfilePreferences,
 		saveProfilePreferences,
 	} from "$routes/(app)/settings/settings.remote";
+	import type { ProfilePreferences } from "@sora/sdk";
 
 	const profile = $derived(await getProfilePreferences());
 
-	let saved = $state(false);
-
-	const save = async (changes: Parameters<typeof saveProfilePreferences>[0]) => {
-		await saveProfilePreferences(changes);
-		saved = true;
-	};
+	const save = (notifications: Partial<ProfilePreferences["notifications"]>) =>
+		act("Failed to save your notification settings.", async () => {
+			await saveProfilePreferences({
+				notifications,
+			}).updates(
+				getProfilePreferences().withOverride((current) => ({
+					...current,
+					notifications: {
+						...current.notifications,
+						...notifications,
+					},
+				})),
+			);
+			notice.current = {
+				message: "Notification settings saved.",
+				tone: "success",
+			};
+		});
 </script>
 
 <svelte:head>
 	<title>Notifications - Settings - Sora</title>
 </svelte:head>
-
-<StatusBanner
-	message={saved ? "Notification settings saved." : ""}
-	ondismiss={() => (saved = false)}
-/>
 
 <Panel
 	title="Notifications"
@@ -41,8 +49,7 @@
 				id="notify-premieres"
 				icons
 				aria-describedby={describedby}
-				checked={profile.notifications.premieres}
-				onchange={(event) => save({ notifications: { premieres: event.currentTarget.checked } })}
+				bind:checked={() => profile.notifications.premieres, (on) => save({ premieres: on })}
 			/>
 		{/snippet}
 	</Row>
@@ -57,8 +64,7 @@
 				id="notify-episodes"
 				icons
 				aria-describedby={describedby}
-				checked={profile.notifications.episodes}
-				onchange={(event) => save({ notifications: { episodes: event.currentTarget.checked } })}
+				bind:checked={() => profile.notifications.episodes, (on) => save({ episodes: on })}
 			/>
 		{/snippet}
 	</Row>
@@ -73,8 +79,7 @@
 				id="notify-dubs"
 				icons
 				aria-describedby={describedby}
-				checked={profile.notifications.dubs}
-				onchange={(event) => save({ notifications: { dubs: event.currentTarget.checked } })}
+				bind:checked={() => profile.notifications.dubs, (on) => save({ dubs: on })}
 			/>
 		{/snippet}
 	</Row>

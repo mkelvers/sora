@@ -6,6 +6,7 @@
 <script lang="ts">
 	import Button from "$lib/components/ui/button.svelte";
 	import Sheet from "$lib/components/ui/sheet.svelte";
+	import { act } from "$routes/(app)/notice.svelte";
 	import { markEpisode } from "$routes/(app)/series/[id]/series.remote";
 	import type { FranchisePart, Progress, Series } from "@sora/sdk";
 
@@ -90,12 +91,30 @@
 		}
 
 		const { episode, seriesId, watched } = selected;
+		const special = specials.find((part) => part.series_id === seriesId);
+		let name = `Episode ${episode}`;
+
+		if (special) {
+			name = special.title;
+		} else if (series.format === "MOVIE") {
+			name = series.title;
+		}
+
+		let as = "watched";
+
+		if (watched) {
+			as = "unwatched";
+		}
+
 		selected = null;
-		markEpisode({
-			episode,
-			seriesId,
-			watched: !watched,
-		});
+
+		return act(`Failed to mark ${name} as ${as}.`, () =>
+			markEpisode({
+				episode,
+				seriesId,
+				watched: !watched,
+			}),
+		);
 	};
 </script>
 
