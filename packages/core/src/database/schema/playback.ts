@@ -2,7 +2,6 @@ import { sql } from "drizzle-orm";
 import {
 	bigint,
 	boolean,
-	check,
 	index,
 	integer,
 	pgTable,
@@ -12,7 +11,6 @@ import {
 	text,
 } from "drizzle-orm/pg-core";
 
-import type { TimelineShift } from "../../playback/streams/align";
 import { jsonb, timestamptz } from "./columns";
 import { series } from "./series";
 
@@ -214,61 +212,6 @@ export const animeScheduleRelease = pgTable(
 			columns: [table.route, table.airType, table.episode],
 		}),
 		index("anime_schedule_release_airs_at_idx").on(table.airsAt),
-	],
-);
-
-/**
- * How a sub's cues move onto a dub's timeline. Keyed by the pair of encodes, since stream URLs
- * expire.
- * Null `shifts` means the dub doesn't match the sub's script, or the sub has too few lines to
- * tell.
- */
-export const subtitleRefinement = pgTable("subtitle_refinement", {
-	/** Where each matched cue goes. */
-	anchors: jsonb("anchors").$type<
-		| {
-				start: number;
-				end: number;
-				movedStart: number;
-				movedEnd: number;
-		  }[]
-		| null
-	>(),
-	attemptedAt: timestamptz("attempted_at").notNull(),
-	/** A hash of the dub's and the sub's playlist paths. */
-	key: text("key").primaryKey(),
-	/** How the sub's timeline maps onto the dub's for cues without an anchor. */
-	shifts: jsonb("shifts").$type<TimelineShift[] | null>(),
-});
-
-/**
- * How listening to one dub episode went. Nothing reads or writes this or
- * {@link subtitleRefinement} any more; a later migration drops both, once no
- * running version uses them.
- */
-export const dubTranscription = pgTable(
-	"dub_transcription",
-	{
-		attemptedAt: timestamptz("attempted_at").notNull(),
-		/** The episode's number in the series, from 1. */
-		episode: integer("episode").notNull(),
-		/** How many tries in a row failed; 0 once one did not. */
-		failures: smallint("failures").notNull().default(0),
-		outcome: text("outcome").$type<"retimed" | "unmatched" | "failed">().notNull(),
-		seriesId: text("series_id")
-			.notNull()
-			.references(() => series.id, {
-				onDelete: "cascade",
-			}),
-	},
-	(table) => [
-		primaryKey({
-			columns: [table.seriesId, table.episode],
-		}),
-		check(
-			"dub_transcription_outcome_check",
-			sql`${table.outcome} in ('retimed', 'unmatched', 'failed')`,
-		),
 	],
 );
 
