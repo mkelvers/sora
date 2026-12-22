@@ -209,21 +209,6 @@ describe("HeavyWork", () => {
 		});
 	});
 
-	test("hands the command its input on standard input", async () => {
-		const work = new HeavyWork(
-			new PowerSupplies(path.join(supplies.folder, "missing")),
-			unknownMemory,
-			20,
-		);
-
-		const { stdout } = await work.run(["cat"], {
-			input: new TextEncoder().encode("what the dub says"),
-			timeoutMs: 5000,
-		});
-
-		expect(stdout).toBe("what the dub says");
-	});
-
 	test("waits to start until the battery is back at its recharge point", async () => {
 		await supplies.laptop(70);
 
@@ -537,31 +522,6 @@ describe("HeavyWork", () => {
 		const { stdout } = await finished;
 
 		expect(stdout).toBe("done\n");
-	});
-
-	test("starts work that fetches its input only once the memory is there", async () => {
-		const file = await supplies.meminfo(1000);
-
-		const work = new HeavyWork(
-			new PowerSupplies(path.join(supplies.folder, "missing")),
-			new Memory(file),
-			20,
-		);
-
-		let settled = false;
-
-		const allowed = work.untilAllowed().finally(() => {
-			settled = true;
-		});
-
-		await Bun.sleep(200);
-
-		expect(settled).toBe(false);
-
-		await supplies.meminfo(2000);
-		await allowed;
-
-		expect(settled).toBe(true);
 	});
 
 	test("gives up waiting for memory once its signal is aborted", async () => {

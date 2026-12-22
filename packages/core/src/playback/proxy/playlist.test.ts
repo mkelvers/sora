@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { audioLanguages, audioUri, MissingAudioError, rewrite, withDefaultAudio } from "./playlist";
+import { audioLanguages, audioUri, rewrite, withDefaultAudio } from "./playlist";
 import { multiAudioMaster } from "./playlist.fixture";
 
 describe("rewrite", () => {
@@ -141,21 +141,8 @@ describe("audioUri", () => {
 		expect(audioUri(multiAudioMaster)).toBe("audio/ja/index.m3u8");
 	});
 
-	test("reads the playlist in the language asked for", () => {
-		expect(audioUri(multiAudioMaster, "en")).toBe("audio/en/index.m3u8");
-		expect(audioUri(multiAudioMaster, "de")).toBe("audio/de/index.m3u8");
-	});
-
-	test("refuses a language the master lists no audio in", () => {
-		expect(() => audioUri(multiAudioMaster, "fr")).toThrow(MissingAudioError);
-	});
-
 	test("reads the lowest variant when the audio comes with the video", () => {
 		expect(audioUri(muxedMaster)).toBe("720/index.m3u8");
-	});
-
-	test("takes a language on trust when the audio comes with the video", () => {
-		expect(audioUri(muxedMaster, "en")).toBe("720/index.m3u8");
 	});
 
 	test("keeps an absolute rendition URI as listed", () => {
@@ -179,7 +166,6 @@ describe("audioUri", () => {
 		].join("\n");
 
 		expect(audioUri(content)).toBe("index-f3.m3u8");
-		expect(audioUri(content, "en")).toBe("audio/en/index.m3u8");
 	});
 
 	test("reads the audio group the lowest variant plays", () => {

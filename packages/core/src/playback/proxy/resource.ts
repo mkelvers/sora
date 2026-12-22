@@ -1,5 +1,4 @@
 import { config } from "../../config";
-import { getRefinement } from "../subtitles/store";
 import { rewrite, withDefaultAudio } from "./playlist";
 import { readahead } from "./readahead";
 import { isDisguised, unwrapDisguised } from "./segment";
@@ -109,17 +108,11 @@ export class Resource {
 		}
 
 		if (target.shifts || webVttHeader.test(text)) {
-			let stored: Awaited<ReturnType<typeof getRefinement>> = null;
-
-			if (target.refinement) {
-				stored = await getRefinement(target.refinement);
-			}
-
 			const cleaned = cleanWebVtt(text);
 			let body = cleaned;
 
 			if (target.shifts) {
-				body = paceWebVtt(retimeWebVtt(cleaned, target.shifts, stored?.refinement?.anchors ?? []));
+				body = paceWebVtt(retimeWebVtt(cleaned, target.shifts));
 			}
 
 			return new Response(body, {

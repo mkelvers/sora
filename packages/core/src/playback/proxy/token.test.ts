@@ -25,11 +25,10 @@ describe("stream tokens", () => {
 		expect(tokens.verify(token, new Date(0))).toEqual(target);
 	});
 
-	test("round-trip the shifts and stored refinement of a retimed subtitle", () => {
+	test("round-trip the shifts of a retimed subtitle", () => {
 		const retimed: StreamTarget = {
 			...target,
 			kind: "subtitle",
-			refinement: "f00d",
 			shifts: [
 				{
 					from: 0,

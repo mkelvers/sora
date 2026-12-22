@@ -1,9 +1,7 @@
 import { shiftTime } from "../streams/align";
 import type { TimelineShift } from "../streams/align";
 import { classifySubtitle } from "../streams/subtitle-kind";
-import type { CueAnchor } from "../subtitles/refine";
 import { readTiming, splitBlocks, writeTiming } from "../subtitles/vtt";
-import { Anchors } from "./anchors";
 import { CueText } from "./cue-text";
 import { MisreadFile } from "./misread";
 import { Pieces } from "./pieces";
@@ -235,25 +233,13 @@ export const paceWebVtt = (content: string) => {
 		.join("\n\n");
 };
 
-export const retimeWebVtt = (
-	content: string,
-	shifts: TimelineShift[],
-	anchors: CueAnchor[] = [],
-) => {
-	const sorted = new Anchors(anchors);
-
-	return splitBlocks(content)
+export const retimeWebVtt = (content: string, shifts: TimelineShift[]) =>
+	splitBlocks(content)
 		.flatMap((block) => {
 			const cue = readTiming(block);
 
 			if (!cue) {
 				return [block];
-			}
-
-			const anchor = sorted.match(cue.start, cue.end);
-
-			if (anchor) {
-				return [writeTiming(block, anchor.movedStart, anchor.movedEnd)];
 			}
 
 			const moved = shiftTime(shifts, cue.start);
@@ -265,4 +251,3 @@ export const retimeWebVtt = (
 			return [writeTiming(block, moved, cue.end + moved - cue.start)];
 		})
 		.join("\n\n");
-};

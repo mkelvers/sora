@@ -63,11 +63,6 @@ export const config = z
 		 * with an account. Share it with the web app as `WEB_CLIENT_KEY`.
 		 */
 		WEB_CLIENT_KEY: z.string().min(32),
-		/**
-		 * `whisper-cli`, with `ggml-small.en.bin` beside it. The scheduler image sets it; set it
-		 * empty to turn dub listening off.
-		 */
-		WHISPER_BINARY: z.string().optional(),
 	})
 	.transform((environment) => {
 		let anilistClient: {
@@ -106,7 +101,6 @@ export const config = z
 			streamSigningSecret: environment.STREAM_SIGNING_SECRET,
 			tmdbReadAccessToken: environment.TMDB_READ_ACCESS_TOKEN,
 			webClientKey: environment.WEB_CLIENT_KEY,
-			whisperBinary: environment.WHISPER_BINARY || null,
 		};
 	})
 	.parse(process.env);

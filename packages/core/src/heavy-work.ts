@@ -17,7 +17,7 @@ export interface Finished {
 
 /** A command that is running, and how long it has run, not counting pauses. */
 interface Running {
-	child: Subprocess<Uint8Array | "ignore", "pipe", "pipe">;
+	child: Subprocess<"ignore", "pipe", "pipe">;
 	ranMs: number;
 	/** When it started, on `performance.now()`'s clock. */
 	startedAt: number;
@@ -46,9 +46,8 @@ export const waitsForPower = (reading: PowerReading | null, waiting: boolean) =>
 };
 
 /**
- * The free memory, in bytes, a heavy command waits for before it starts:
- * whisper.cpp's peak of about 1 GB, and half a gigabyte to spare for the
- * database, the API and whoever streams.
+ * The free memory, in bytes, a heavy command waits for before it starts, which
+ * leaves room for the database, the API and whoever streams.
  */
 const memoryNeeded = 1.5 * 1024 ** 3;
 
@@ -80,11 +79,10 @@ export class HeavyWork {
 		command: string[],
 		options: {
 			timeoutMs: number;
-			input?: Uint8Array;
 			signal?: AbortSignal;
 		},
 	): Promise<Finished> {
-		const { input, signal, timeoutMs } = options;
+		const { signal, timeoutMs } = options;
 		const before = this.#turn;
 		const { promise: exited, resolve: exit } = Promise.withResolvers<null>();
 
@@ -110,7 +108,7 @@ export class HeavyWork {
 			}
 
 			// Memory is only checked here: a paused command would still hold all of it.
-			await this.untilAllowed(signal);
+			await this.#untilAllowed(signal);
 
 			// Nothing awaits from here until the kill below listens, so an abort
 			// either lands before this check or reaches the listener.
@@ -118,7 +116,7 @@ export class HeavyWork {
 
 			const child = Bun.spawn(command, {
 				stderr: "pipe",
-				stdin: input ?? "ignore",
+				stdin: "ignore",
 				stdout: "pipe",
 			});
 
@@ -167,7 +165,7 @@ export class HeavyWork {
 		}
 	}
 
-	async untilAllowed(signal?: AbortSignal): Promise<void> {
+	async #untilAllowed(signal?: AbortSignal): Promise<void> {
 		signal?.throwIfAborted();
 		await this.#check();
 		const hasMemory = await this.#hasMemory();
@@ -179,7 +177,7 @@ export class HeavyWork {
 
 		await wait(this.#checkEveryMs, signal);
 
-		return await this.untilAllowed(signal);
+		return await this.#untilAllowed(signal);
 	}
 
 	async #hasMemory() {

@@ -13,7 +13,7 @@ services:
       - "${RENDER_GROUP_ID:?set RENDER_GROUP_ID to the host's render group ID}"
     # Leaves processor time for the API and web.
     cpus: 2
-    # Idles at about 700 MB; whisper.cpp adds about 1 GB.
+    # Idles at about 700 MB; upscaling a backdrop needs more.
     mem_limit: 2.5g
     networks:
       - dokploy-network

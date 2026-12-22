@@ -24,8 +24,6 @@ export interface StreamTarget {
 	expiresAt: number;
 	/** For a subtitle made for another encode, how to move its cues onto this one. */
 	shifts?: TimelineShift[];
-	/** The stored refinement whose anchors move this subtitle's cues to when the dub says them. */
-	refinement?: string;
 	/** For a master playlist, the BCP 47 language of the audio players should start with, such as a dub's `en`. */
 	audio?: string;
 }
@@ -42,7 +40,6 @@ export class StreamToken {
 				protocol: /^https?$/u,
 			}),
 		),
-		r: z.string().min(1).optional(),
 		/** Tokens signed before shifts had a rate carry `[from, offset]`, read as rate 0. */
 		t: z
 			.array(
@@ -75,7 +72,6 @@ export class StreamToken {
 					k: target.kind,
 					l: target.audio,
 					m: target.mirrors,
-					r: target.refinement,
 					t: target.shifts?.map(({ from, offset, rate }) => [from, offset, rate]),
 					u: target.url,
 				}),
@@ -141,7 +137,6 @@ export class StreamToken {
 			headers: parsed.data.h,
 			kind: parsed.data.k,
 			mirrors: parsed.data.m,
-			refinement: parsed.data.r,
 			shifts: parsed.data.t?.map(([from, offset, rate = 0]) => ({
 				from,
 				offset,
