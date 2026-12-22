@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { attempt, parseRetryAfter, second } from "@sora/shared";
 
 import { StreamTokenError } from "../../errors";
+import { blockedHosts } from "./blocked-hosts";
 import { WithoutDrawings } from "./drawings";
 import { Host } from "./host";
 import { isBareImage } from "./segment";
@@ -214,10 +215,17 @@ export class Hops {
 		 */
 		const maximumWaitMs = 5 * second;
 
+		const { host } = new URL(url);
+
+		// The host refuses until then anyway, so the next candidate is tried at once.
+		if (blockedHosts.has(host)) {
+			throw new StreamUpstreamError(`Upstream ${host} is blocking Sora for now`, 429);
+		}
+
 		const { data, error } = await attempt(this.#connect(url, deadline));
 
 		if (error) {
-			throw new StreamUpstreamError(`Upstream ${new URL(url).host} could not be reached`, null, {
+			throw new StreamUpstreamError(`Upstream ${host} could not be reached`, null, {
 				cause: error,
 			});
 		}
@@ -229,7 +237,13 @@ export class Hops {
 		// A throttled host is still up, so a short wait is worth it.
 		const wait = Math.max(parseRetryAfter(data.headers.get("Retry-After")) ?? 0, minimumWaitMs);
 
-		if (wait > maximumWaitMs || Date.now() + wait >= endsAt) {
+		if (wait > maximumWaitMs) {
+			blockedHosts.block(host, wait);
+
+			return data;
+		}
+
+		if (Date.now() + wait >= endsAt) {
 			return data;
 		}
 

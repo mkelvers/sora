@@ -1,4 +1,4 @@
-import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import http from "node:http";
 
 import { createStreamToken, serveStream } from "./proxy";
@@ -61,6 +61,19 @@ class Hosts {
 		);
 	}
 
+	/** A segment on the blocked host that the spare one has too. */
+	static spared(number: number) {
+		return createStreamToken(
+			`http://blocked.example/show/seg-${number}.ts`,
+			"segment",
+			{},
+			{
+				accountId: "account",
+				mirrors: [`http://spare.example/show/seg-${number}.ts`],
+			},
+		);
+	}
+
 	static async play(token: string) {
 		const response = await serveStream(token, {
 			accountId: "account",
@@ -90,6 +103,7 @@ const running: Running = {
 
 afterEach(async () => {
 	mock.restore();
+	setSystemTime();
 	await running.hosts?.stop();
 	running.hosts = undefined;
 });
@@ -128,5 +142,32 @@ test("plays a segment from another server when its host blocks Sora, as nekotube
 		"shard.example/show/seg-1.webp",
 		"first.example/show/seg-1.webp",
 		"second.example/show/seg-1.webp",
+	]);
+});
+
+test("leaves a host that blocks Sora alone until its Retry-After has passed", async () => {
+	const hosts = new Hosts(
+		{
+			"spare.example/show/seg-1.ts": "one",
+			"spare.example/show/seg-2.ts": "two",
+			"spare.example/show/seg-3.ts": "three",
+		},
+		"blocked.example",
+	);
+
+	running.hosts = hosts;
+
+	const first = await Hosts.play(Hosts.spared(1));
+	const second = await Hosts.play(Hosts.spared(2));
+	setSystemTime(Date.now() + 2937 * 1000);
+	const third = await Hosts.play(Hosts.spared(3));
+
+	expect([first.body, second.body, third.body]).toEqual(["one", "two", "three"]);
+	expect(hosts.requested).toEqual([
+		"blocked.example/show/seg-1.ts",
+		"spare.example/show/seg-1.ts",
+		"spare.example/show/seg-2.ts",
+		"blocked.example/show/seg-3.ts",
+		"spare.example/show/seg-3.ts",
 	]);
 });
