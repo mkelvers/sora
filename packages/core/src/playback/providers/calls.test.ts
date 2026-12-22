@@ -20,6 +20,7 @@ const stream: ProviderStream = {
 		{
 			format: "hls",
 			headers: {},
+			mirrors: [],
 			quality: "auto",
 			subtitles: [],
 			url: "https://fake.example/master.m3u8",

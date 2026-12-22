@@ -2,6 +2,7 @@ import { attempt, hour } from "@sora/shared";
 
 import { config } from "../../config";
 import { StreamTokenError } from "../../errors";
+import type { ProviderVideo } from "../providers/provider";
 import type { TimelineShift } from "../streams/align";
 import { rewrite } from "./playlist";
 import { readahead } from "./readahead";
@@ -78,6 +79,9 @@ export const canFetchStream = async (
 	return true;
 };
 
+/** What reading a video's playlists takes. */
+export type VideoAddress = Pick<ProviderVideo, "url" | "mirrors" | "headers">;
+
 /** An HLS playlist's text, and the URL it came from once redirects were followed. */
 export interface Playlist {
 	content: string;
@@ -118,12 +122,12 @@ export const readPlaylist: PlaylistReader = async (url, headers, { mirrors = [],
 
 class Master {
 	readonly #playlist: Playlist;
-	readonly #headers: Record<string, string>;
+	readonly #video: VideoAddress;
 	readonly #read: PlaylistReader;
 
-	constructor(playlist: Playlist, headers: Record<string, string>, read: PlaylistReader) {
+	constructor(playlist: Playlist, video: VideoAddress, read: PlaylistReader) {
 		this.#playlist = playlist;
-		this.#headers = headers;
+		this.#video = video;
 		this.#read = read;
 	}
 
@@ -139,8 +143,11 @@ class Master {
 
 		const variantUrl = new URL(variant.trim(), this.#playlist.url).toString();
 
-		return this.#read(variantUrl, this.#headers, {
-			mirrors: playlistHostMirrors(variantUrl, this.#playlist.url),
+		return this.#read(variantUrl, this.#video.headers, {
+			mirrors: playlistHostMirrors(variantUrl, this.#playlist.url, [
+				this.#video.url,
+				...this.#video.mirrors,
+			]),
 		});
 	}
 }
@@ -182,11 +189,11 @@ export interface StreamTimeline {
 }
 
 export const streamTimeline = async (
-	url: string,
-	headers: Record<string, string>,
+	video: VideoAddress,
 	read: PlaylistReader = readPlaylist,
 ): Promise<StreamTimeline> => {
-	const { content } = await new Master(await read(url, headers), headers, read).first();
+	const master = await read(video.url, video.headers, { mirrors: video.mirrors });
+	const { content } = await new Master(master, video, read).first();
 
 	const starts: number[] = [];
 	let elapsed = 0;
@@ -209,17 +216,16 @@ export const streamTimeline = async (
 	};
 };
 
-export const warmStream = async (
-	url: string,
-	headers: Record<string, string>,
-	read: PlaylistReader = readPlaylist,
-) => {
+export const warmStream = async (video: VideoAddress, read: PlaylistReader = readPlaylist) => {
 	/** How many segments of a stream are loaded before it is played, an init section counting as one. */
 	const warmedSegments = 3;
 
 	const variantsPattern = /#EXT-X-STREAM-INF[^\n]*\n\s*(?<uri>[^#\s][^\n]*)/gu;
 
-	const { data: master, error } = await attempt(read(url, headers), StreamUpstreamError);
+	const { data: master, error } = await attempt(
+		read(video.url, video.headers, { mirrors: video.mirrors }),
+		StreamUpstreamError,
+	);
 
 	// With several qualities the player picks one, and a guess would load segments nobody asks
 	// for.
@@ -228,7 +234,7 @@ export const warmStream = async (
 	}
 
 	const { data: playlist, error: variantFailure } = await attempt(
-		new Master(master, headers, read).first(),
+		new Master(master, video, read).first(),
 		StreamUpstreamError,
 	);
 
@@ -242,9 +248,9 @@ export const warmStream = async (
 			segments.push({
 				accountId: "",
 				expiresAt: 0,
-				headers,
+				headers: video.headers,
 				kind,
-				mirrors: playlistHostMirrors(segmentUrl, playlist.url),
+				mirrors: playlistHostMirrors(segmentUrl, playlist.url, [video.url, ...video.mirrors]),
 				url: segmentUrl,
 			});
 		}

@@ -48,6 +48,8 @@ interface ProviderSubtitle {
 /** One upstream video of an episode. */
 export interface ProviderVideo {
 	url: string;
+	/** The same file on the provider's other servers, tried in order when `url`'s fails. */
+	mirrors: string[];
 	format: "hls" | "mp4";
 	quality: StreamQuality;
 	/** Headers the upstream host requires, such as a referer. */

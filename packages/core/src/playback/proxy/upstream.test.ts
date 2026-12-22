@@ -213,7 +213,15 @@ describe("a host that rate-limits", () => {
 		host.start();
 
 		const started = Date.now();
-		const failure = await fetchTarget(playlist, null).catch((error: Error) => error);
+
+		const failure = await fetchTarget(
+			{
+				...playlist,
+				url: "http://blocking.example.com/master.m3u8",
+			},
+			null,
+		).catch((error: Error) => error);
+
 		expect(failure).toBeInstanceOf(StreamUpstreamError);
 		expect(failure).toMatchObject({
 			status: 429,
@@ -256,7 +264,14 @@ describe("a host that rate-limits", () => {
 
 			host.start();
 
-			expect(await canFetchStream(playlist.url, {}, [], AbortSignal.timeout(500))).toBe(true);
+			expect(
+				await canFetchStream(
+					`http://throttling-${retryAfter}.example.com/master.m3u8`,
+					{},
+					[],
+					AbortSignal.timeout(500),
+				),
+			).toBe(true);
 		},
 	);
 });

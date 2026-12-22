@@ -8,20 +8,25 @@ import { listing, seriesResponseOf, skipSegments, sources } from "./anikoto.fixt
 const embedPage = "<html><head><title>File 23417 - MegaPlay</title></head></html>";
 
 /**
- * A provider whose HTTP requests are answered by `pages`, keyed by path, and
- * the URLs it requested.
+ * A provider whose HTTP requests are answered by `pages`, keyed by URL or path, and
+ * the URLs it requested. URLs that start with `hanging` are never answered.
  */
 class Site {
 	readonly requested: string[] = [];
 	readonly provider: AniKoto;
 
-	constructor(pages: Record<string, string>) {
+	constructor(pages: Record<string, string>, hanging?: string) {
 		const http = new HttpClient({
 			retry: false,
 			transport: {
 				fetch: (url) => {
 					this.requested.push(url);
-					const page = pages[new URL(url).pathname];
+
+					if (hanging && url.startsWith(hanging)) {
+						return Promise.withResolvers<Response>().promise;
+					}
+
+					const page = pages[url] ?? pages[new URL(url).pathname];
 
 					if (page === undefined) {
 						return Promise.resolve(
@@ -41,6 +46,24 @@ class Site {
 			locale: "en",
 		});
 	}
+
+	/** The pages of one player, naming `file` as episode 1's video. */
+	static serving(player: string, file: string) {
+		return {
+			[`${player}/getSources?id=23417`]: JSON.stringify({ sources: { file } }),
+			[`${player}/s-2/1/sub`]: embedPage,
+		};
+	}
+
+	/** Where episode 1's sub is served. */
+	async addresses() {
+		const { videos } = await this.provider.resolveStream("anikoto:1", "sub");
+
+		return videos.map(({ url, mirrors }) => ({
+			mirrors,
+			url,
+		}));
+	}
 }
 
 describe("AniKoto audio", () => {
@@ -58,6 +81,71 @@ describe("AniKoto audio", () => {
 
 		expect(dubbed.videos.map((video) => video.url)).toEqual(["https://cdn.example/master.m3u8"]);
 		expect(subbed.videos.map((video) => video.url)).toEqual(["https://cdn.example/master.m3u8"]);
+	});
+});
+
+describe("AniKoto servers", () => {
+	const players = {
+		vidPlay: "https://vidtube.site/stream",
+		vidstream1: "https://megaplay.buzz/videojs/stream",
+		vidstream2: "https://megaplay.buzz/stream",
+	};
+
+	test("gives Vidstream-1's video, with the other servers' copies as mirrors", async () => {
+		const site = new Site({
+			...Site.serving(players.vidstream1, "https://one.example/show/master.m3u8"),
+			...Site.serving(players.vidPlay, "https://play.example/show/master.m3u8"),
+			...Site.serving(players.vidstream2, "https://two.example/show/master.m3u8"),
+		});
+
+		expect(await site.addresses()).toEqual([
+			{
+				mirrors: ["https://play.example/show/master.m3u8", "https://two.example/show/master.m3u8"],
+				url: "https://one.example/show/master.m3u8",
+			},
+		]);
+	});
+
+	test("plays from the servers that are left when one is down", async () => {
+		const site = new Site(Site.serving(players.vidstream2, "https://two.example/show/master.m3u8"));
+
+		expect(await site.addresses()).toEqual([
+			{
+				mirrors: [],
+				url: "https://two.example/show/master.m3u8",
+			},
+		]);
+	});
+
+	test("never takes another encode as a mirror", async () => {
+		const site = new Site({
+			...Site.serving(players.vidstream1, "https://one.example/show/master.m3u8"),
+			...Site.serving(players.vidPlay, "https://play.example/other/master.m3u8"),
+		});
+
+		expect(await site.addresses()).toEqual([
+			{
+				mirrors: [],
+				url: "https://one.example/show/master.m3u8",
+			},
+		]);
+	});
+
+	test("does not wait long for a server that hangs once another has answered", async () => {
+		const site = new Site(
+			Site.serving(players.vidPlay, "https://play.example/show/master.m3u8"),
+			players.vidstream1,
+		);
+
+		const started = Date.now();
+
+		expect(await site.addresses()).toEqual([
+			{
+				mirrors: [],
+				url: "https://play.example/show/master.m3u8",
+			},
+		]);
+		expect(Date.now() - started).toBeLessThan(3000);
 	});
 });
 
@@ -93,17 +181,23 @@ describe("AniKoto skip segments", () => {
 		]);
 	});
 
-	test("come with the stream, requesting only the embed and its file's sources", async () => {
+	test("come with the stream, requesting only each server's embed and its file's sources", async () => {
 		const { provider, requested } = new Site({
 			"/stream/getSources": sources(undefined, undefined),
 			"/stream/s-2/107260/dub": embedPage,
+			"/videojs/stream/getSources": sources(undefined, undefined),
+			"/videojs/stream/s-2/107260/dub": embedPage,
 		});
 
 		await skipSegments(provider, "anikoto:107260", "dub");
 
-		expect(requested).toEqual([
-			"https://megaplay.buzz/stream/s-2/107260/dub",
+		expect(requested.toSorted()).toEqual([
 			"https://megaplay.buzz/stream/getSources?id=23417",
+			"https://megaplay.buzz/stream/s-2/107260/dub",
+			"https://megaplay.buzz/videojs/stream/getSources?id=23417",
+			"https://megaplay.buzz/videojs/stream/s-2/107260/dub",
+			"https://vidtube.site/stream/getSources?id=23417",
+			"https://vidtube.site/stream/s-2/107260/dub",
 		]);
 	});
 
@@ -182,6 +276,7 @@ describe("AniKoto skip segments", () => {
 	test("fails when MegaPlay has no source in that language", async () => {
 		const { provider } = new Site({
 			"/stream/s-2/1/dub": errorPage,
+			"/videojs/stream/s-2/1/dub": errorPage,
 		});
 
 		await expect(provider.resolveStream("anikoto:1", "dub")).rejects.toThrow(

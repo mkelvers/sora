@@ -157,6 +157,7 @@ export class Embed {
 					headers: {
 						Referer: mediaReferer,
 					},
+					mirrors: [],
 					quality: "auto",
 					subtitles: subtitles.map((track, index) => ({
 						...track,
@@ -189,7 +190,8 @@ export class Embed {
 			throw new Error("MegaPlay embed page has no file ID");
 		}
 
-		const sourcesUrl = new URL("/stream/getSources", this.#url);
+		// Each of MegaPlay's players has its own `getSources`, naming its own video host.
+		const sourcesUrl = new URL(this.#url.replace(/\/stream\/.*$/u, "/stream/getSources"));
 		sourcesUrl.searchParams.set("id", fileId);
 
 		const response = await this.#http.get(sourcesUrl.toString(), {

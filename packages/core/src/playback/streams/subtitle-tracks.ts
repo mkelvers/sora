@@ -45,7 +45,11 @@ export const readTracks = async (
 			let content: string | null = null;
 
 			if (format === "vtt") {
-				content = await read(url, video.headers, playlistHostMirrors(url, video.url));
+				content = await read(
+					url,
+					video.headers,
+					playlistHostMirrors(url, video.url, video.mirrors),
+				);
 			}
 
 			let cues: Cue[] | null = null;

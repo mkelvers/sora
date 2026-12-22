@@ -170,14 +170,22 @@ export const readTarget = async (
 	return await promise;
 };
 
-export const playlistHostMirrors = (url: string, playlistUrl: string) => {
+export const playlistHostMirrors = (
+	url: string,
+	playlistUrl: string,
+	playlistMirrors: readonly string[],
+) => {
 	const child = new URL(url);
-	const parent = new URL(playlistUrl);
 
-	if (child.host === parent.host) {
-		return [];
-	}
+	// Shard hosts are often unreachable or blocked while every host that serves the playlist
+	// serves the same paths.
+	const origins = new Set(
+		[playlistUrl, ...playlistMirrors].map((playlist) => new URL(playlist).origin),
+	);
 
-	// Shard hosts are often unreachable while the playlist's host serves the same paths.
-	return [new URL(`${child.pathname}${child.search}`, parent.origin).toString()];
+	origins.delete(child.origin);
+
+	return [...origins].map((origin) =>
+		new URL(`${child.pathname}${child.search}`, origin).toString(),
+	);
 };

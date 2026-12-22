@@ -7,6 +7,7 @@ const masterUrl = "https://fetch1.example/anime/show/episode/master.m3u8";
 
 const video = {
 	headers: {},
+	mirrors: [],
 	url: masterUrl,
 };
 

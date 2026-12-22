@@ -165,7 +165,7 @@ class Fake {
 
 			return Promise.resolve();
 		},
-		streamTimeline: (url) =>
+		streamTimeline: ({ url }) =>
 			Promise.resolve({
 				duration: durations.get(url) ?? null,
 				starts: timelines.get(url) ?? [],
@@ -272,6 +272,7 @@ class Fake {
 								{
 									format: "hls",
 									headers: {},
+									mirrors: [],
 									quality: "auto",
 									subtitles,
 									url: `https://${videoHost}/${playlist}.m3u8`,
@@ -1052,7 +1053,7 @@ describe("streams.resolve", () => {
 
 		await streams.resolve(request, options, {
 			...dependencies,
-			streamTimeline: async (url, headers, readPlaylist) => {
+			streamTimeline: async ({ url, headers }, readPlaylist) => {
 				await defined(readPlaylist)(url, headers);
 
 				return {
@@ -1060,7 +1061,7 @@ describe("streams.resolve", () => {
 					starts: [],
 				};
 			},
-			warmStream: async (url, headers, readPlaylist) => {
+			warmStream: async ({ url, headers }, readPlaylist) => {
 				await defined(readPlaylist)(url, headers);
 				warmed.resolve(undefined);
 			},
@@ -1097,7 +1098,7 @@ describe("streams.resolve", () => {
 					url,
 				});
 			},
-			streamTimeline: async (url, headers, readPlaylist) => {
+			streamTimeline: async ({ url, headers }, readPlaylist) => {
 				await defined(readPlaylist)(url, headers);
 
 				return {
@@ -1865,6 +1866,7 @@ describe("timelineShifts", () => {
 			{
 				format: "hls",
 				headers: {},
+				mirrors: [],
 				quality: "1080p",
 				subtitles: [],
 				url: "https://a.example/dub.m3u8",
@@ -1874,6 +1876,7 @@ describe("timelineShifts", () => {
 			{
 				format: "hls",
 				headers: {},
+				mirrors: [],
 				quality: "1080p",
 				subtitles: [],
 				url: "https://a.example/sub.m3u8",

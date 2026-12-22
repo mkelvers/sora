@@ -66,7 +66,7 @@ export class Resource {
 				expiresAt: target.expiresAt,
 				headers: target.headers,
 				kind,
-				mirrors: playlistHostMirrors(url, upstream.url),
+				mirrors: playlistHostMirrors(url, upstream.url, [target.url, ...target.mirrors]),
 				url,
 			};
 
