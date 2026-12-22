@@ -4,6 +4,7 @@
 	import Image from "$lib/components/ui/image.svelte";
 	import { audioLabel, cn, tmdbImage, tmdbSrcset } from "$lib/utils";
 	import { getLibrary } from "$routes/(app)/library.svelte";
+	import { act } from "$routes/(app)/notice.svelte";
 	import { markEpisode } from "$routes/(app)/series/[id]/series.remote";
 	import type { Episode, Progress, SeriesCard } from "@sora/sdk";
 	import { CalendarBlankIcon, DotsThreeVerticalIcon, PlayIcon } from "phosphor-svelte";
@@ -122,6 +123,31 @@
 
 		return episode.still_url ?? series.backdrop_url;
 	});
+
+	const mark = () => {
+		const { id: seriesId, title } = series;
+		const { number } = episode;
+		const next = !watched;
+		let name = special ?? `Episode ${number}`;
+
+		if (movie && !special) {
+			name = title;
+		}
+
+		let as = "watched";
+
+		if (!next) {
+			as = "unwatched";
+		}
+
+		return act(`Failed to mark ${name} as ${as}.`, () =>
+			markEpisode({
+				episode: number,
+				seriesId,
+				watched: next,
+			}),
+		);
+	};
 </script>
 
 <li class="group relative isolate flex min-w-0 flex-col self-start focus-within:z-10 hover:z-10">
@@ -239,16 +265,7 @@
 			{/snippet}
 			{#snippet children()}
 				<div role="menu" aria-label="Episode options">
-					<Button
-						role="menuitem"
-						variant="item"
-						onclick={() =>
-							markEpisode({
-								seriesId: series.id,
-								episode: episode.number,
-								watched: !watched,
-							})}
-					>
+					<Button role="menuitem" variant="item" onclick={mark}>
 						Mark as {watched ? "Unwatched" : "Watched"}
 					</Button>
 				</div>

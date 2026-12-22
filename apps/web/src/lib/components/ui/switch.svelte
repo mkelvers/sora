@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { cn } from "$lib/utils";
 	import { CheckIcon, XIcon } from "phosphor-svelte";
+	import { tick } from "svelte";
 	import type { Snippet } from "svelte";
 	import type { HTMLInputAttributes } from "svelte/elements";
 
@@ -21,21 +22,30 @@
 		onkeydown,
 		...props
 	}: Props = $props();
+
+	let input: HTMLInputElement;
+
+	const change = async (next: boolean) => {
+		checked = next;
+		await tick();
+		input.checked = checked;
+	};
 </script>
 
 <label class={cn("flex cursor-pointer items-center gap-4", className)}>
 	<input
 		{...props}
+		bind:this={input}
 		type="checkbox"
 		{role}
 		aria-checked={checked}
 		class="peer sr-only"
-		bind:checked
+		bind:checked={() => checked, change}
 		onkeydown={(event) => {
 			onkeydown?.(event);
 			if (event.key === "Enter" && !event.defaultPrevented) {
 				event.preventDefault();
-				checked = !checked;
+				void change(!checked);
 			}
 		}}
 	/>

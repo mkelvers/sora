@@ -3,13 +3,11 @@
 	import Dialog from "$lib/components/ui/dialog.svelte";
 	import Tooltip from "$lib/components/ui/tooltip.svelte";
 	import { getLibrary } from "$routes/(app)/library.svelte";
+	import { act, notice } from "$routes/(app)/notice.svelte";
 	import NameForm from "$routes/(app)/watchlist/components/name-form.svelte";
 	import * as commands from "$routes/(app)/watchlist/lists.remote";
 	import type { List, Series } from "@sora/sdk";
-	import { attempt } from "@sora/shared";
 	import { CheckIcon, PlusIcon, XIcon } from "phosphor-svelte";
-
-	import { notice } from "../series.svelte";
 
 	let {
 		series,
@@ -46,66 +44,46 @@
 			return `${title} added to ${list}.`;
 		}
 
-		return `${title} added to ${list} and your Watchlist.`;
+		return `${title} added to ${list} and your watchlist.`;
 	};
 
-	const add = async (list: List) => {
+	const add = (list: List) => {
 		const { id, title } = series;
 		const listed = library.status.has(id);
 		open = false;
 		notice.current = null;
 
-		const { error } = await attempt(
-			commands.add({
+		return act(`Failed to add ${title} to ${list.name}.`, async () => {
+			await commands.add({
 				listId: list.id,
 				seriesId: id,
-			}),
-		);
-
-		if (error) {
+			});
 			notice.current = {
-				message: `Couldn't add ${title} to ${list.name}. Try again.`,
-				tone: "error",
+				message: added(title, list.name, listed),
+				tone: "success",
 			};
-
-			return;
-		}
-
-		notice.current = {
-			message: added(title, list.name, listed),
-			tone: "success",
-		};
+		});
 	};
 
-	const remove = async (list: List) => {
+	const remove = (list: List) => {
 		const { id, title } = series;
 		open = false;
 		notice.current = null;
 
-		const { error } = await attempt(
-			commands.remove({
+		return act(`Failed to remove ${title} from ${list.name}.`, async () => {
+			await commands.remove({
 				listId: list.id,
 				seriesId: id,
-			}),
-		);
-
-		if (error) {
+			});
 			notice.current = {
-				message: `Couldn't remove ${title} from ${list.name}. Try again.`,
-				tone: "error",
+				action: {
+					label: "Undo",
+					onclick: () => add(list),
+				},
+				message: `${title} removed from ${list.name}.`,
+				tone: "success",
 			};
-
-			return;
-		}
-
-		notice.current = {
-			action: {
-				label: "Undo",
-				onclick: () => add(list),
-			},
-			message: `${title} removed from ${list.name}.`,
-			tone: "success",
-		};
+		});
 	};
 
 	const create = async (name: string) => {
@@ -114,29 +92,19 @@
 		creating = true;
 		notice.current = null;
 
-		const { error } = await attempt(
-			commands.create({
+		await act(`Failed to create ${name}.`, async () => {
+			await commands.create({
 				name,
 				seriesId: id,
-			}),
-		);
+			});
+			notice.current = {
+				message: added(title, name, listed),
+				tone: "success",
+			};
+		});
 
 		creating = false;
 		open = false;
-
-		if (error) {
-			notice.current = {
-				message: `Couldn't create ${name}. Try again.`,
-				tone: "error",
-			};
-
-			return;
-		}
-
-		notice.current = {
-			message: added(title, name, listed),
-			tone: "success",
-		};
 	};
 </script>
 

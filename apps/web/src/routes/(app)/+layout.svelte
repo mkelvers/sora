@@ -1,16 +1,22 @@
 <script lang="ts">
-	import { invalidate } from "$app/navigation";
+	import { beforeNavigate, invalidate } from "$app/navigation";
 	import { navigating } from "$app/state";
+	import StatusBanner from "$lib/components/status-banner.svelte";
 	import { attempt } from "@sora/shared";
 	import { untrack } from "svelte";
 
 	import Header from "./components/header.svelte";
 	import { Library, setLibrary } from "./library.svelte";
+	import { notice } from "./notice.svelte";
 	import { setTimeZone } from "./time-zone.remote";
 
 	let { data, children } = $props();
 
 	setLibrary(new Library());
+
+	beforeNavigate(() => {
+		notice.current = null;
+	});
 
 	$effect(() => {
 		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -32,6 +38,13 @@
 <main id="main-content" class="pt-26 sm:pt-14" tabindex="-1">
 	{@render children()}
 </main>
+
+<StatusBanner
+	message={notice.current?.message ?? ""}
+	tone={notice.current?.tone}
+	action={notice.current?.action}
+	ondismiss={() => (notice.current = null)}
+/>
 
 <style>
 	.navigation-progress {

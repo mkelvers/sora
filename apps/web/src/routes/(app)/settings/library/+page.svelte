@@ -1,8 +1,8 @@
 <script lang="ts">
 	import anilist from "$lib/assets/providers/anilist.svg";
 	import myanimelist from "$lib/assets/providers/myanimelist.svg";
-	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Button from "$lib/components/ui/button.svelte";
+	import { act, notice } from "$routes/(app)/notice.svelte";
 	import Panel from "$routes/(app)/settings/components/panel.svelte";
 	import type { LibraryImportReport } from "@sora/sdk";
 	import { attempt } from "@sora/shared";
@@ -39,15 +39,8 @@
 	let busy = $state<"connect" | "import" | "file" | null>(null);
 	let connecting = $state<AccountSource | null>(null);
 
-	let announcement = $state<{
-		message: string;
-		importId: string | null;
-		tone: "error" | "success";
-	} | null>(null);
-
 	const fail = (message: string) => {
-		announcement = {
-			importId: null,
+		notice.current = {
 			message,
 			tone: "error",
 		};
@@ -76,7 +69,7 @@
 		const messages: string[] = [];
 
 		if (report.watchlist_added) {
-			messages.push(`Added ${count(report.watchlist_added, "title")} to your Watchlist.`);
+			messages.push(`Added ${count(report.watchlist_added, "title")} to your watchlist.`);
 		}
 
 		if (report.lists_added) {
@@ -106,9 +99,25 @@
 		return messages.join(" ");
 	};
 
+	const undo = async (importId: string) => {
+		notice.current = null;
+		const { error } = await attempt(undoImport(importId), Error);
+
+		if (error) {
+			fail("That couldn't be undone.");
+
+			return;
+		}
+
+		notice.current = {
+			message: "Import undone.",
+			tone: "success",
+		};
+	};
+
 	const run = async (input: Parameters<typeof runImport>[0], kind: "import" | "file") => {
 		busy = kind;
-		announcement = null;
+		notice.current = null;
 		const { data, error } = await attempt(runImport(input), Error);
 		busy = null;
 		connecting = null;
@@ -125,36 +134,16 @@
 			return;
 		}
 
-		announcement = {
-			importId: data.import_id,
+		const { import_id: importId } = data;
+
+		notice.current = {
+			...(importId && {
+				action: {
+					label: "Undo",
+					onclick: () => undo(importId),
+				},
+			}),
 			message: summary(data),
-			tone: "success",
-		};
-	};
-
-	const undo = async () => {
-		const importId = announcement?.importId;
-
-		if (!importId) {
-			return;
-		}
-
-		announcement = null;
-		const { error } = await attempt(undoImport(importId), Error);
-
-		if (error) {
-			announcement = {
-				importId: null,
-				message: "That couldn't be undone.",
-				tone: "error",
-			};
-
-			return;
-		}
-
-		announcement = {
-			importId: null,
-			message: "Import undone.",
 			tone: "success",
 		};
 	};
@@ -300,7 +289,7 @@
 			return;
 		}
 
-		announcement = null;
+		notice.current = null;
 
 		if (chosen.size > 20_000_000) {
 			fail("That file is too large to import. The limit is 20 MB.");
@@ -352,13 +341,6 @@
 	<title>Import and Export - Settings - Sora</title>
 </svelte:head>
 
-<StatusBanner
-	message={announcement?.message ?? ""}
-	tone={announcement?.tone}
-	action={announcement?.importId ? { label: "Undo", onclick: undo } : undefined}
-	ondismiss={() => (announcement = null)}
-/>
-
 <Panel
 	title="Import and Export"
 	description="Bring your Watchlist, lists, history and ratings in, or take them with you."
@@ -389,7 +371,10 @@
 								class="mt-1 h-auto w-auto text-sm font-normal text-muted underline underline-offset-2"
 								disabled={busy !== null}
 								aria-label="Disconnect {provider.name}"
-								onclick={() => disconnectImport(provider.id)}
+								onclick={() =>
+									act(`Failed to disconnect ${provider.name}.`, () =>
+										disconnectImport(provider.id),
+									)}
 							>
 								Disconnect
 							</Button>

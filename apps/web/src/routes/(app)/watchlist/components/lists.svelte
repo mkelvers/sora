@@ -4,8 +4,8 @@
 	import Dropdown from "$lib/components/ui/dropdown.svelte";
 	import Sheet from "$lib/components/ui/sheet.svelte";
 	import { getLibrary } from "$routes/(app)/library.svelte";
+	import { act } from "$routes/(app)/notice.svelte";
 	import type { List } from "@sora/sdk";
-	import { attempt } from "@sora/shared";
 	import { CaretDownIcon, PlusIcon } from "phosphor-svelte";
 
 	import * as commands from "../lists.remote";
@@ -15,11 +15,9 @@
 	let {
 		selected,
 		oncreate,
-		onfail,
 	}: {
 		selected?: List;
 		oncreate: () => void;
-		onfail: (message: string) => void;
 	} = $props();
 
 	const library = getLibrary();
@@ -31,23 +29,17 @@
 	const create = async (name: string) => {
 		creating = true;
 
-		const { data, error } = await attempt(
-			commands.create({
+		await act(`Failed to create ${name}.`, async () => {
+			const { id } = await commands.create({
 				name,
-			}),
-		);
+			});
+
+			oncreate();
+			opened.list = id;
+		});
 
 		creating = false;
 		naming = false;
-
-		if (error) {
-			onfail(`Couldn't create ${name}. Try again.`);
-
-			return;
-		}
-
-		oncreate();
-		opened.list = data.id;
 	};
 </script>
 

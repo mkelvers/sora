@@ -1,7 +1,6 @@
-import { SORA_API_URL, WEB_CLIENT_KEY } from "$app/env/private";
-import { knownProfiles, listProfiles, profileCookie } from "$lib/server/sora";
+import { connect, knownProfiles, listProfiles, profileCookie } from "$lib/server/sora";
 import { handoverKey, startedInPopup } from "$routes/(app)/settings/library/connection";
-import { SoraClient, SoraError } from "@sora/sdk";
+import { SoraError } from "@sora/sdk";
 import { error, redirect } from "@sveltejs/kit";
 import type { RequestEvent } from "@sveltejs/kit";
 import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
@@ -51,7 +50,8 @@ class Visit {
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
-	if (event.route.id === "/live") {
+	// Signing out has to work while the API is down, and it needs no viewer.
+	if (event.route.id === "/live" || event.route.id === "/(auth)/logout") {
 		return resolve(event);
 	}
 
@@ -73,13 +73,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const token = event.cookies.get("sora_session");
 
 	if (token) {
-		const sora = new SoraClient({
-			baseUrl: SORA_API_URL,
-			headers: {
-				Authorization: `Bearer ${token}`,
-				"X-Sora-Client-Key": WEB_CLIENT_KEY,
-			},
-		});
+		const sora = connect(token);
 
 		const profiles = await listProfiles(sora, token);
 
@@ -162,8 +156,23 @@ export const handleError: HandleServerError = (caught) => {
 	}
 
 	if (caught.error instanceof SoraError) {
+		const { message, status } = caught.error;
+		const token = caught.event.cookies.get("sora_session");
+
+		if (status === 401 && token) {
+			knownProfiles.delete(token);
+		}
+
+		// An answer that breaks the contract keeps the API's own 200.
+		if (status < 400) {
+			return {
+				message,
+			};
+		}
+
 		return {
-			message: caught.error.message,
+			message,
+			status,
 		};
 	}
 };

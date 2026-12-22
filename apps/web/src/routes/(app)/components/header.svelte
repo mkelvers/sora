@@ -7,6 +7,7 @@
 	import { cn, pollWhileVisible } from "$lib/utils";
 	import { browse, filterBy } from "$routes/(app)/(catalog)/browse/browse.svelte";
 	import { getGenres } from "$routes/(app)/(catalog)/catalog.remote";
+	import { endSession } from "$routes/(app)/logout";
 	import { getUnread } from "$routes/(app)/notifications/notifications.remote";
 	import { picker } from "$routes/(auth)/profiles/profiles.svelte";
 	import type { Profile } from "@sora/sdk";
@@ -400,7 +401,15 @@
 								</Button>
 							</div>
 
-							<form class="contents" method="POST" action="/logout">
+							<form
+								class="contents"
+								method="POST"
+								action="/logout"
+								onsubmit={(event) => {
+									event.preventDefault();
+									void endSession();
+								}}
+							>
 								<Button
 									type="submit"
 									variant="item"

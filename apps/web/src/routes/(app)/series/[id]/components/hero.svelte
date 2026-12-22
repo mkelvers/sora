@@ -8,6 +8,7 @@
 	import { audioLabel, cn, tmdbImage, tmdbSrcset } from "$lib/utils";
 	import { filterBy } from "$routes/(app)/(catalog)/browse/browse.svelte";
 	import { getLibrary } from "$routes/(app)/library.svelte";
+	import { act } from "$routes/(app)/notice.svelte";
 	import { startRewatch } from "$routes/(app)/series/[id]/series.remote";
 	import type { FranchisePart, Series, SeriesProgress } from "@sora/sdk";
 	import { BookmarkSimpleIcon, DotsThreeVerticalIcon, PlayIcon, TrophyIcon } from "phosphor-svelte";
@@ -164,10 +165,14 @@
 
 	const notice = $derived(!!(next || missed || announced));
 
-	const rewatch = async (event: MouseEvent) => {
+	const rewatch = (event: MouseEvent) => {
 		event.preventDefault();
-		await startRewatch(series.id);
-		await goto(`/series/${series.id}/watch/1`);
+		const { id, title } = series;
+
+		return act(`Failed to start your rewatch of ${title}.`, async () => {
+			await startRewatch(id);
+			await goto(`/series/${id}/watch/1`);
+		});
 	};
 </script>
 

@@ -3,8 +3,8 @@
 	import Dialog from "$lib/components/ui/dialog.svelte";
 	import Dropdown from "$lib/components/ui/dropdown.svelte";
 	import Sheet from "$lib/components/ui/sheet.svelte";
+	import { act } from "$routes/(app)/notice.svelte";
 	import type { List } from "@sora/sdk";
-	import { attempt } from "@sora/shared";
 	import { DotsThreeVerticalIcon } from "phosphor-svelte";
 
 	import * as commands from "../lists.remote";
@@ -13,10 +13,8 @@
 
 	let {
 		list,
-		onfail,
 	}: {
 		list: List;
-		onfail: (message: string) => void;
 	} = $props();
 
 	let choosing = $state(false);
@@ -25,44 +23,33 @@
 	let busy = $state(false);
 
 	const rename = async (name: string) => {
-		const previous = list.name;
+		const { id, name: previous } = list;
 		busy = true;
 
-		const { error } = await attempt(
+		await act(`Failed to rename ${previous}.`, () =>
 			commands.rename({
-				listId: list.id,
+				listId: id,
 				name,
 			}),
 		);
 
 		busy = false;
 		naming = false;
-
-		if (error) {
-			onfail(`Couldn't rename ${previous}. Try again.`);
-		}
 	};
 
 	const discard = async () => {
 		const { id, name } = list;
 		busy = true;
 
-		const { error } = await attempt(
-			commands.discard({
+		await act(`Failed to delete ${name}.`, async () => {
+			await commands.discard({
 				listId: id,
-			}),
-		);
+			});
+			opened.list = null;
+		});
 
 		busy = false;
 		confirming = false;
-
-		if (error) {
-			onfail(`Couldn't delete ${name}. Try again.`);
-
-			return;
-		}
-
-		opened.list = null;
 	};
 </script>
 

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import EmptyState from "$lib/components/empty-state.svelte";
 	import Skeleton from "$lib/components/snippets/skeleton.svelte";
-	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Button from "$lib/components/ui/button.svelte";
 	import Sheet from "$lib/components/ui/sheet.svelte";
 	import Tabs from "$lib/components/ui/tabs.svelte";
@@ -26,7 +25,6 @@
 	let sort = $state(sorts[0]);
 	let statusSheet = $state(false);
 	let sortSheet = $state(false);
-	let failure = $state("");
 
 	const options = [
 		{
@@ -60,8 +58,6 @@
 	<title>{list?.name ?? "Watchlist"} - Sora</title>
 </svelte:head>
 
-<StatusBanner message={failure} tone="error" ondismiss={() => (failure = "")} />
-
 <div class="page">
 	<div class="mx-auto max-w-7xl">
 		<div class="-mt-1.5 mb-6.5 flex min-h-11 items-center gap-1">
@@ -77,14 +73,10 @@
 			{/if}
 			<h1 class="min-w-0 text-2xl font-bold wrap-anywhere">{list?.name ?? "Watchlist"}</h1>
 			{#if list}
-				<Manage {list} onfail={(message) => (failure = message)} />
+				<Manage {list} />
 			{/if}
 			<div class="ml-auto">
-				<Lists
-					selected={list}
-					oncreate={() => (status = "all")}
-					onfail={(message) => (failure = message)}
-				/>
+				<Lists selected={list} oncreate={() => (status = "all")} />
 			</div>
 		</div>
 

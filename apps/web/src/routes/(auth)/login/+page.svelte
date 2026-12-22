@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import { page } from "$app/state";
 	import logo from "$lib/assets/logo.png";
 	import tmdbLogo from "$lib/assets/tmdb.svg";
 	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Button from "$lib/components/ui/button.svelte";
 	import Field from "$lib/components/ui/field.svelte";
+	import { Failure } from "$lib/failure";
 	import { untrack } from "svelte";
 
 	import type { PageProps } from "./$types";
@@ -14,7 +16,18 @@
 	let username = $state(untrack(() => form?.username ?? ""));
 	let password = $state("");
 	let pending = $state(false);
-	let dismissed = $state(false);
+
+	let message = $derived.by(() => {
+		if (form) {
+			return form.message ?? "";
+		}
+
+		if (page.url.searchParams.has("signout")) {
+			return "Failed to fully sign you out. Sign in again and remove this device under devices.";
+		}
+
+		return "";
+	});
 </script>
 
 <svelte:head>
@@ -22,11 +35,7 @@
 	<meta name="description" content="Sign in to Sora" />
 </svelte:head>
 
-<StatusBanner
-	message={dismissed ? "" : (form?.message ?? "")}
-	tone="error"
-	ondismiss={() => (dismissed = true)}
-/>
+<StatusBanner {message} tone="error" ondismiss={() => (message = "")} />
 
 <form
 	class="w-full max-w-md"
@@ -36,8 +45,15 @@
 	aria-busy={pending}
 	use:enhance={() => {
 		pending = true;
-		dismissed = false;
-		return async ({ update }) => {
+		message = "";
+		return async ({ update, result }) => {
+			if (result.type === "error") {
+				message = Failure.ofForm("Failed to sign you in.", result).sentence;
+				pending = false;
+
+				return;
+			}
+
 			await update({
 				reset: false,
 			});
