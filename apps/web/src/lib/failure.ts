@@ -27,6 +27,13 @@ const causes = {
 	},
 } as const;
 
+export const unanswered = (status: number) => {
+	const byProxy = status >= 502 && status <= 504;
+	const byCloudflare = status >= 520 && status <= 530;
+
+	return byProxy || byCloudflare;
+};
+
 export class Failure {
 	readonly cause: keyof typeof causes;
 	readonly next: string;
@@ -59,9 +66,7 @@ export class Failure {
 			return "offline";
 		}
 
-		const unanswered = status === null || (status >= 502 && status <= 504);
-
-		if (unanswered) {
+		if (status === null || unanswered(status)) {
 			return "unreachable";
 		}
 
