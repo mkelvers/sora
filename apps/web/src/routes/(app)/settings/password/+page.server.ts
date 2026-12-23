@@ -1,5 +1,5 @@
 import { WEB_CLIENT_KEY } from "$app/env/private";
-import { knownProfiles } from "$lib/server/sora";
+import { knownProfiles, lastingCookie } from "$lib/server/sora";
 import { SoraError } from "@sora/sdk";
 import { attempt } from "@sora/shared";
 import { error, fail } from "@sveltejs/kit";
@@ -93,13 +93,7 @@ export const actions: Actions = {
 			knownProfiles.delete(previous);
 		}
 
-		cookies.set("sora_session", data.token, {
-			httpOnly: true,
-			maxAge: 90 * 24 * 60 * 60,
-			path: "/",
-			sameSite: "lax",
-			secure: url.protocol === "https:",
-		});
+		cookies.set("sora_session", data.token, lastingCookie(url));
 
 		return {
 			saved: true,

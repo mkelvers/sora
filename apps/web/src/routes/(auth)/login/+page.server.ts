@@ -1,5 +1,5 @@
 import { WEB_CLIENT_KEY } from "$app/env/private";
-import { sora } from "$lib/server/sora";
+import { lastingCookie, sora } from "$lib/server/sora";
 import { SoraError } from "@sora/sdk";
 import { attempt } from "@sora/shared";
 import { fail, redirect } from "@sveltejs/kit";
@@ -73,13 +73,7 @@ export const actions: Actions = {
 			path: "/",
 			secure: url.protocol === "https:",
 		});
-		cookies.set("sora_session", data.token, {
-			httpOnly: true,
-			maxAge: 90 * 24 * 60 * 60,
-			path: "/",
-			sameSite: "lax",
-			secure: url.protocol === "https:",
-		});
+		cookies.set("sora_session", data.token, lastingCookie(url));
 
 		redirect(303, `/profiles${url.search}`);
 	},

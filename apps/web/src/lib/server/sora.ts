@@ -28,7 +28,7 @@ export const connect = (token?: string) =>
 
 export const sora = connect();
 
-export const profileCookie = (url: URL) =>
+export const lastingCookie = (url: URL) =>
 	({
 		httpOnly: true,
 		maxAge: 90 * 24 * 60 * 60,
