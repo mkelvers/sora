@@ -157,7 +157,7 @@ export const WatchlistStatusSchema = z
 	.enum(["watching", "plan_to_watch", "completed", "dropped"])
 	.meta({
 		description:
-			"Where the profile is with a title on its watchlist. The profile picks it, and playing an episode moves it on: finishing an episode of a listed title makes it `watching`, and finishing the finale of a title that has finished airing makes it `completed`, adding it when it was not listed. A `completed` title stays completed.",
+			"Where the profile is with a title on its watchlist. The profile picks it, and playing an episode moves it on: playing any part of an episode makes the title `watching`, and finishing the finale of a title that has finished airing, with every other episode finished, makes it `completed`. Either adds a title that was not listed. A `completed` title stays completed, and a `dropped` one is picked back up only when an episode is finished.",
 		id: "WatchlistStatus",
 	});
 

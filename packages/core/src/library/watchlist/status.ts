@@ -16,7 +16,7 @@ export interface Playback {
 export const afterPlayback = (
 	current: WatchlistStatus | null,
 	playback: Playback,
-): WatchlistStatus | null => {
+): WatchlistStatus => {
 	// A rewatch never undoes a completed series.
 	if (current === "completed") {
 		return current;
@@ -29,9 +29,10 @@ export const afterPlayback = (
 		return "completed";
 	}
 
-	if (current && playback.finished) {
-		return "watching";
+	// Trying part of an episode is not picking a dropped series back up.
+	if (current === "dropped" && !playback.finished) {
+		return current;
 	}
 
-	return current;
+	return "watching";
 };

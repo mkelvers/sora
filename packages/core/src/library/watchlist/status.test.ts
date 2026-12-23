@@ -31,27 +31,27 @@ describe("afterPlayback", () => {
 		expect(afterPlayback("plan_to_watch", finished)).toBe("watching");
 	});
 
-	test("changes nothing when the episode is stopped partway", () => {
-		expect(afterPlayback("plan_to_watch", partway)).toBe("plan_to_watch");
-		expect(afterPlayback(null, partway)).toBeNull();
+	test("makes a series watching as soon as an episode is started", () => {
+		expect(afterPlayback("plan_to_watch", partway)).toBe("watching");
+		expect(afterPlayback(null, partway)).toBe("watching");
 	});
 
 	test("completes a series when its finale is finished", () => {
 		expect(afterPlayback("watching", finale)).toBe("completed");
 	});
 
-	test("leaves the status alone when the finale is finished without the episodes before it", () => {
+	test("does not complete a series when its finale is finished without the episodes before it", () => {
 		expect(afterPlayback("watching", skippedAhead)).toBe("watching");
 		expect(afterPlayback("plan_to_watch", skippedAhead)).toBe("watching");
-		expect(afterPlayback(null, skippedAhead)).toBeNull();
+		expect(afterPlayback(null, skippedAhead)).toBe("watching");
 	});
 
 	test("adds a series off the watchlist as completed when its finale is finished", () => {
 		expect(afterPlayback(null, finale)).toBe("completed");
 	});
 
-	test("leaves a series off the watchlist for any other episode", () => {
-		expect(afterPlayback(null, finished)).toBeNull();
+	test("adds a series off the watchlist as watching when any other episode is finished", () => {
+		expect(afterPlayback(null, finished)).toBe("watching");
 	});
 
 	test("keeps a completed series completed on a rewatch", () => {
@@ -59,7 +59,7 @@ describe("afterPlayback", () => {
 		expect(afterPlayback("completed", partway)).toBe("completed");
 	});
 
-	test("picks a dropped series back up when an episode is finished", () => {
+	test("picks a dropped series back up only when an episode is finished", () => {
 		expect(afterPlayback("dropped", finished)).toBe("watching");
 		expect(afterPlayback("dropped", partway)).toBe("dropped");
 	});
