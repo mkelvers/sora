@@ -151,7 +151,7 @@
 	{#if lists.length > 0}
 		<ul class="max-h-93 overflow-y-auto overscroll-contain pt-2">
 			{#each lists as list (list.id)}
-				{@const held = holds(list)}
+				{const held = $derived(holds(list))}
 				<li>
 					<Button
 						variant="item"

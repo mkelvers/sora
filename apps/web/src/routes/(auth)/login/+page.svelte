@@ -43,7 +43,7 @@
 	method="POST"
 	novalidate
 	aria-busy={pending}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		pending = true;
 		message = "";
 		return async ({ update, result }) => {
@@ -60,7 +60,7 @@
 			password = "";
 			pending = false;
 		};
-	}}
+	})}
 >
 	<header class="flex flex-col items-center text-center">
 		<img src={logo} alt="Sora logo" width="160" height="160" class="size-16" />

@@ -50,7 +50,7 @@
 		method="POST"
 		novalidate
 		aria-busy={pending}
-		use:enhance={() => {
+		{@attach enhance(() => {
 			pending = true;
 			notice.current = null;
 			return async ({ update, result }) => {
@@ -80,7 +80,7 @@
 				}
 				pending = false;
 			};
-		}}
+		})}
 	>
 		<div class="space-y-8">
 			{#each fields as field (field.name)}

@@ -15,6 +15,7 @@
 		CaretRightIcon,
 		DotsThreeVerticalIcon,
 	} from "phosphor-svelte";
+	import { untrack } from "svelte";
 
 	import type { PageProps } from "./$types";
 	import About from "./components/about.svelte";
@@ -26,16 +27,18 @@
 
 	let { params }: PageProps = $props();
 
+	const id = untrack(() => params.id);
+
 	const extraEvery = 2;
 
-	const series = $derived(await getDetails(params.id));
+	const series = $derived(await getDetails(id));
 
 	const [progress] = $derived(
 		await Promise.all([
-			getTitleProgress(params.id),
+			getTitleProgress(id),
 			getEpisodes({
 				backdrop: series.backdrop_url,
-				id: params.id,
+				id,
 				limit: pageSize,
 				offset: 0,
 			}),
@@ -82,7 +85,7 @@
 
 	const paging = $derived(position !== -1 && series.seasons.length > 1);
 
-	const similar = $derived(getSimilar(params.id));
+	const similar = $derived(getSimilar(id));
 
 	const alike = $derived.by(() => {
 		if (!similar.current) {
@@ -133,7 +136,7 @@
 
 	const mark = () => {
 		options = false;
-		const { id, title } = series;
+		const { title } = series;
 		const watched = !progress.finished;
 
 		let as = "watched";
@@ -151,7 +154,7 @@
 	};
 
 	const failure = $derived.by(() => {
-		if (failedPlayback.current?.seriesId !== params.id) {
+		if (failedPlayback.current?.seriesId !== id) {
 			return null;
 		}
 
@@ -300,13 +303,11 @@
 				class={[!paging && "pb-7 sm:pb-12 lg:pb-16", series.seasons.length > 1 ? "pt-3.5" : "pt-3"]}
 				aria-labelledby="episodes"
 			>
-				{#key series.id}
-					<Episodes
-						{series}
-						progress={progress.episodes}
-						specials={series.specials.filter((part) => part.season_id === series.id)}
-					/>
-				{/key}
+				<Episodes
+					{series}
+					progress={progress.episodes}
+					specials={series.specials.filter((part) => part.season_id === series.id)}
+				/>
 			</section>
 		{:else}
 			<section

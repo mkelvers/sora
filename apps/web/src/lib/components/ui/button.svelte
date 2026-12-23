@@ -173,7 +173,7 @@
 		{@render children?.()}
 	</a>
 {:else}
-	{@const attributes = props as HTMLButtonAttributes}
+	{const attributes = $derived(props as HTMLButtonAttributes)}
 	<button
 		type="button"
 		{...attributes}

@@ -66,9 +66,12 @@
 			{#snippet children()}
 				<Content class="gap-3 pb-4 pl-3 sm:gap-4 sm:pl-8 lg:gap-7.5 lg:pl-18">
 					{#each items as item (item.series.id)}
-						{@const where = item.series.format === "MOVIE" ? "" : `Episode ${item.episode}`}
-						{@const progress =
-							item.duration_seconds && Math.min(1, item.position_seconds / item.duration_seconds)}
+						{const where = $derived(
+							item.series.format === "MOVIE" ? "" : `Episode ${item.episode}`,
+						)}
+						{const progress = $derived(
+							item.duration_seconds && Math.min(1, item.position_seconds / item.duration_seconds),
+						)}
 						<Item
 							class="group relative basis-[calc((100vw-3.75rem)/1.35)] last:mr-3 xs:basis-[calc((100vw-4.75rem)/2.1)] sm:basis-[calc((100vw-8.75rem)/3.25)] sm:last:mr-8 lg:basis-[calc((100vw-20.375rem)/3.25)] lg:last:mr-18 2xl:basis-[calc((100vw-22.25rem)/4.25)] hero:basis-[calc((100vw-22.25rem)/5.25)]"
 						>

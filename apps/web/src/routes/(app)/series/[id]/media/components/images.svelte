@@ -50,9 +50,9 @@
 	)}
 >
 	{#each media.type === "poster" ? shown : [undefined, ...shown] as image (image?.url ?? "none")}
-		{@const chosen = image
-			? current === image.url.split("/").at(-1)
-			: series[`${media.type}_url`] === null}
+		{const chosen = $derived(
+			image ? current === image.url.split("/").at(-1) : series[`${media.type}_url`] === null,
+		)}
 		<li>
 			<button
 				type="button"
@@ -73,7 +73,9 @@
 					)}
 				>
 					{#if image}
-						{@const marked = image.upscaled || (image.upscale !== null && image.upscale !== "done")}
+						{const marked = $derived(
+							image.upscaled || (image.upscale !== null && image.upscale !== "done"),
+						)}
 						<img
 							src={tmdbImage(image.url, "w500")}
 							srcset={tmdbSrcset(image.url, srcsets[media.type])}
