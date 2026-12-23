@@ -173,7 +173,7 @@
 </svelte:head>
 
 {#snippet device(entry: SignedInDevice)}
-	{@const Icon = icons[entry.kind]}
+	{const Icon = $derived(icons[entry.kind])}
 	<li>
 		<div class="flex items-center gap-4">
 			<Icon

@@ -86,7 +86,7 @@
 				{@attach () => carousel.autoplay(delay)}
 			>
 				{#each featured as slide, index (slide.id)}
-					{@const listed = library.status.has(slide.id)}
+					{const listed = $derived(library.status.has(slide.id))}
 					<article
 						class={cn(
 							"col-start-1 row-start-1 min-w-0 self-end transition-opacity duration-500 motion-reduce:transition-none",

@@ -131,7 +131,9 @@
 
 									<ul class="grid gap-x-5 gap-y-5 sm:grid-cols-2 sm:gap-y-6 lg:grid-cols-3">
 										{#each slot.releases as release (`${release.series.id}:${release.audio}`)}
-											{@const image = release.series.backdrop_url ?? release.series.poster_url}
+											{const image = $derived(
+												release.series.backdrop_url ?? release.series.poster_url,
+											)}
 											<li
 												class="group relative isolate flex min-w-0 flex-col focus-within:z-10 hover:z-10"
 											>

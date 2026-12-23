@@ -24,7 +24,7 @@
 		{/if}
 	</h1>
 
-	<form method="POST" action="?/select{page.url.search.replace('?', '&')}" use:enhance>
+	<form method="POST" action="?/select{page.url.search.replace('?', '&')}" {@attach enhance()}>
 		<ul class="flex flex-wrap justify-center gap-x-8 gap-y-10">
 			{#each data.profiles as profile (profile.id)}
 				<li>

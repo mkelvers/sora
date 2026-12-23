@@ -120,7 +120,7 @@
 				{/snippet}
 
 				{#snippet children(current)}
-					{@const empty = options.find((option) => option.value === current)?.empty}
+					{const empty = $derived(options.find((option) => option.value === current)?.empty)}
 					{#if list?.series_ids.length === 0}
 						<div class="pt-6 pb-10">
 							<EmptyState

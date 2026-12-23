@@ -23,7 +23,7 @@
 <form
 	class="w-full max-w-104"
 	method="POST"
-	use:enhance={() => {
+	{@attach enhance(() => {
 		pending = true;
 		message = "";
 		return async ({ update, result }) => {
@@ -39,7 +39,7 @@
 			});
 			pending = false;
 		};
-	}}
+	})}
 >
 	<h1 class="text-center text-3xl font-bold">Add Profile</h1>
 	<p class="mt-4 text-center text-sm text-muted">

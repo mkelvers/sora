@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { cn } from "$lib/utils";
-	import useEmblaCarousel from "embla-carousel-svelte";
+	import EmblaCarousel from "embla-carousel";
 	import type { Snippet } from "svelte";
 
 	import { getCarousel } from "./context.svelte";
@@ -18,14 +18,20 @@
 
 <div
 	class="col-start-1 row-start-1 h-full min-w-0 overflow-hidden"
-	onemblaInit={(event) => carousel.attach(event.detail)}
-	use:useEmblaCarousel={{
-		options: {
-			...carousel.options(),
-			watchDrag: (_, event) => carousel.scrollable && !(event instanceof MouseEvent),
-			watchFocus: () => carousel.scrollable,
-		},
-		plugins: carousel.plugins(),
+	{@attach (viewport) => {
+		const api = EmblaCarousel(
+			viewport,
+			{
+				...carousel.options(),
+				watchDrag: (_, event) => carousel.scrollable && !(event instanceof MouseEvent),
+				watchFocus: () => carousel.scrollable,
+			},
+			carousel.plugins(),
+		);
+
+		api.on("init", () => carousel.attach(api));
+
+		return () => api.destroy();
 	}}
 >
 	<div class={cn("flex h-full", className)}>

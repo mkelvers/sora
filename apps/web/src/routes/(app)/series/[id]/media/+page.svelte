@@ -11,6 +11,7 @@
 		CaretLeftIcon,
 		ResizeIcon,
 	} from "phosphor-svelte";
+	import { untrack } from "svelte";
 
 	import type { PageProps } from "./$types";
 	import Filters from "./components/filters.svelte";
@@ -21,8 +22,10 @@
 
 	let { params }: PageProps = $props();
 
-	const series = $derived(await getDetails(params.id));
-	const media = new Media(() => params.id);
+	const id = untrack(() => params.id);
+
+	const series = $derived(await getDetails(id));
+	const media = new Media(() => id);
 
 	let sizing = $state(false);
 

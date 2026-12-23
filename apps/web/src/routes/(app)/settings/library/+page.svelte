@@ -349,7 +349,7 @@
 		<h3 id="import-heading" class="text-lg font-bold">Import</h3>
 
 		{#each providers as provider (provider.id)}
-			{@const account = connectedAs(provider.id)}
+			{const account = $derived(connectedAs(provider.id))}
 			<div class="flex items-start justify-between gap-6">
 				<div class="flex min-w-0 items-start gap-4">
 					<img src={provider.icon} alt="" class="mt-0.5 size-6 shrink-0" />

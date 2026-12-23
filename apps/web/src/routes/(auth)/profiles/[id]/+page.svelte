@@ -48,7 +48,7 @@
 	class="w-full max-w-xl"
 	method="POST"
 	action="?/save{page.url.search.replace('?', '&')}"
-	use:enhance={() => {
+	{@attach enhance(() => {
 		pending = true;
 		message = "";
 		return async ({ update, result }) => {
@@ -64,7 +64,7 @@
 			});
 			pending = false;
 		};
-	}}
+	})}
 >
 	<h1 class="text-center text-3xl font-bold">Edit Profile</h1>
 
@@ -142,7 +142,7 @@
 		class="px-4"
 		method="POST"
 		action="?/delete{page.url.search.replace('?', '&')}"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			deleting = true;
 			message = "";
 			return async ({ update, result }) => {
@@ -158,7 +158,7 @@
 				deleting = false;
 				confirming = false;
 			};
-		}}
+		})}
 	>
 		<p class="mt-4 text-center text-base text-muted">
 			All of this profile's data will be gone for good: its Watchlist, lists, history, ratings and
