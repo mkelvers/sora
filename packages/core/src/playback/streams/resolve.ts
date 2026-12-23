@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { attempt, second, defined, sequence } from "@sora/shared";
+import { attempt, second, sequence } from "@sora/shared";
 import { z } from "zod";
 
 import { catalog } from "../../catalog/queries/anime";
@@ -724,14 +724,30 @@ class Resolution {
 			  }
 			| undefined;
 
-		// Providers are asked for their episode lists at once; the lists are
-		// kept in priority order.
+		/** How long a provider may still take to list the episode once another has it. */
+		const listGraceMs = 2 * second;
+
 		const asked = dependencies.providers.filter(
 			(provider) =>
 				provider.locale === servedLocale && (locale === null || provider.locale === locale),
 		);
 
-		const unitLists = await Promise.all(asked.map((provider) => attempt(unitsOf(provider))));
+		const { promise: graceOver, resolve: endGrace } = Promise.withResolvers<null>();
+
+		// Providers are asked for their episode lists at once; the lists are
+		// kept in priority order. One left behind still stores its list for the
+		// next play.
+		const unitLists = await Promise.all(
+			asked.map(async (provider) => {
+				const units = await Promise.race([attempt(unitsOf(provider)), graceOver]);
+
+				if (units?.data?.some((unit) => unit.number === anilistEpisode)) {
+					void sleep(listGraceMs, null, { ref: false }).then(endGrace);
+				}
+
+				return units;
+			}),
+		);
 
 		const candidates: {
 			provider: StreamProvider;
@@ -739,7 +755,12 @@ class Resolution {
 		}[] = [];
 
 		for (const [index, provider] of asked.entries()) {
-			const units = defined(unitLists[index]);
+			const units = unitLists[index];
+
+			if (!units) {
+				fail(provider, "Took too long to list its episodes");
+				continue;
+			}
 
 			if (units.error) {
 				fail(provider, units.error.message);

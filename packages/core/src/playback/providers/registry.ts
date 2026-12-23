@@ -1,10 +1,9 @@
-import { AllmangaProvider, AnimeParadiseProvider, HttpClient, MappingClient } from "anime-sdk";
+import { HttpClient, MappingClient } from "anime-sdk";
 
 import { AniKoto } from "./anikoto";
 import { recorded } from "./calls";
 import { MegaPlay } from "./megaplay";
 import type { StreamProvider } from "./provider";
-import { SdkStreamProvider } from "./sdk";
 import { transport } from "./transport";
 
 /**
@@ -35,13 +34,6 @@ export const http = new HttpClient({
 	},
 	timeoutMs: 20_000,
 	transport,
-});
-
-/** Matches AniList entries to provider catalogues. Results are persisted separately. */
-const mappingClient = new MappingClient(http, {
-	// Anify's API redirects to itself, so every lookup spent about 15s failing
-	// before the mapping fell through to the other sources.
-	disableAnify: true,
 });
 
 /**
@@ -78,20 +70,20 @@ export const aniKoto = recorded(
  */
 export const providers: readonly StreamProvider[] = [
 	aniKoto,
-	...[
-		new SdkStreamProvider(new AnimeParadiseProvider(http), mappingClient, {
-			listsLanguages: true,
-			locale: "en",
-		}),
+	recorded(
 		// MegaPlay's lists are made up from AniList's episode count and claim sub
 		// and dub for every episode.
-		new MegaPlay(http, mappingClient, {
-			listsLanguages: false,
-			locale: "en",
-		}),
-		new SdkStreamProvider(new AllmangaProvider(http), mappingClient, {
-			listsLanguages: true,
-			locale: "en",
-		}),
-	].map((provider) => recorded(provider)),
+		new MegaPlay(
+			http,
+			new MappingClient(http, {
+				// Anify's API redirects to itself, so every lookup spent about 15s failing
+				// before the mapping fell through to the other sources.
+				disableAnify: true,
+			}),
+			{
+				listsLanguages: false,
+				locale: "en",
+			},
+		),
+	),
 ];
