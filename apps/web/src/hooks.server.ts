@@ -1,4 +1,4 @@
-import { connect, knownProfiles, listProfiles, profileCookie } from "$lib/server/sora";
+import { connect, knownProfiles, lastingCookie, listProfiles } from "$lib/server/sora";
 import { handoverKey, startedInPopup } from "$routes/(app)/settings/library/connection";
 import { SoraError } from "@sora/sdk";
 import { error, redirect } from "@sveltejs/kit";
@@ -12,16 +12,20 @@ class Visit {
 		this.#event = event;
 	}
 
-	get destination() {
-		const openPaths = ["/api", "/login", "/logout", "/profiles"];
-
-		const isPage =
+	get isPage() {
+		return (
 			this.#event.request.method === "GET" &&
 			!this.#event.isDataRequest &&
 			!this.#event.isRemoteRequest &&
-			!openPaths.some((path) => this.#event.url.pathname.startsWith(path));
+			!this.#event.url.pathname.startsWith("/api")
+		);
+	}
 
-		if (!isPage) {
+	get destination() {
+		const openPaths = ["/login", "/logout", "/profiles"];
+		const isOpen = openPaths.some((path) => this.#event.url.pathname.startsWith(path));
+
+		if (!this.isPage || isOpen) {
 			return null;
 		}
 
@@ -87,8 +91,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 				sora,
 			};
 
+			// Background requests could put back a cookie that signing out or a new password just replaced.
+			if (new Visit(event).isPage) {
+				event.cookies.set("sora_session", token, lastingCookie(event.url));
+			}
+
 			if (profile) {
-				event.cookies.set("sora_profile", profile.id, profileCookie(event.url));
+				event.cookies.set("sora_profile", profile.id, lastingCookie(event.url));
 			}
 		} else {
 			event.cookies.delete("sora_session", {
