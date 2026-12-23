@@ -7,13 +7,13 @@
 		mascot,
 		title,
 		hint,
-		retry = false,
+		retry,
 		class: className,
 	}: {
 		mascot: Mascot;
 		title: string;
 		hint: string;
-		retry?: boolean;
+		retry?: () => void;
 		class?: string;
 	} = $props();
 </script>
@@ -37,7 +37,7 @@
 	<p class="mt-1 text-sm text-muted">{hint}</p>
 	{#if retry}
 		<div class="mt-8 flex flex-wrap items-center justify-center gap-4">
-			<Button variant="primary" onclick={() => location.reload()}>Retry page</Button>
+			<Button variant="primary" onclick={retry}>Retry page</Button>
 			<Button href="/" variant="link">Go to Home Feed</Button>
 		</div>
 	{:else}
