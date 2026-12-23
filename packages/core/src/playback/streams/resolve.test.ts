@@ -29,6 +29,8 @@ interface FakeProvider {
 	streams?: ContentLanguage[];
 	/** How long it takes to answer, in milliseconds. */
 	delayMs?: number;
+	/** How long it takes to list its episodes, in milliseconds. */
+	listDelayMs?: number;
 	fails?: boolean;
 	/** Whether its streams come without their usual subtitle tracks, such as hardsubbed ones. */
 	noSubtitles?: boolean;
@@ -49,6 +51,9 @@ interface FakeProvider {
 }
 
 const units = new Map<string, ContentLanguage[]>();
+
+/** How long each provider takes to list its episodes, in milliseconds. */
+const listDelays = new Map<string, number>();
 
 /** The audio languages each playlist lists, by playlist URL; none named when missing. */
 const audioLanguages = new Map<string, string[]>();
@@ -112,8 +117,10 @@ class Fake {
 			return token;
 		},
 		getAnime: (id) => Promise.resolve(anime(id)),
-		getProviderUnits: (_anime, provider) =>
-			Promise.resolve([
+		getProviderUnits: async (_anime, provider) => {
+			await Bun.sleep(listDelays.get(provider.id) ?? 0);
+
+			return [
 				{
 					addedAt: null,
 					id: `${provider.id}:3`,
@@ -122,7 +129,8 @@ class Fake {
 					number: 3,
 					title: "Episode 3",
 				},
-			]),
+			];
+		},
 		getSkipDetections: (keys) =>
 			Promise.resolve(
 				new Map(
@@ -177,12 +185,14 @@ class Fake {
 	/** Makes `list` the providers resolving asks. */
 	use(list: FakeProvider[]) {
 		units.clear();
+		listDelays.clear();
 		audioLanguages.clear();
 		this.providers.splice(
 			0,
 			this.providers.length,
 			...list.map((provider) => {
 				units.set(provider.id, provider.languages);
+				listDelays.set(provider.id, provider.listDelayMs ?? 0);
 
 				let dubPlaylist = "dub";
 
@@ -1827,6 +1837,45 @@ describe("streams.resolve", () => {
 		fake.offered = [dub()];
 
 		expect(await fake.versions()).toEqual(["dub/en@allmanga"]);
+	});
+
+	test.each([
+		["with a dub", ["sub", "dub"], ["dub/en@anikoto", "sub/en@anikoto"]],
+		["without a dub", ["sub"], ["sub/en@anikoto"]],
+	] satisfies [string, ContentLanguage[], string[]][])(
+		"plays an episode %s while another provider hangs on its list",
+		async (_name, languages, versions) => {
+			fake.use([
+				{
+					id: "anikoto",
+					languages,
+					locale: "en",
+				},
+				{
+					id: "megaplay",
+					languages: ["sub", "dub"],
+					listDelayMs: 4000,
+					locale: "en",
+				},
+			]);
+
+			const started = performance.now();
+			expect(await fake.versions()).toEqual(versions);
+			expect(performance.now() - started).toBeLessThan(3000);
+		},
+	);
+
+	test("waits for a slow list when no other provider has the episode", async () => {
+		fake.use([
+			{
+				id: "megaplay",
+				languages: ["sub"],
+				listDelayMs: 2500,
+				locale: "en",
+			},
+		]);
+
+		expect(await fake.versions()).toEqual(["sub/en@megaplay"]);
 	});
 
 	test("reports playback unavailable when providers list the episode but none can stream it", async () => {

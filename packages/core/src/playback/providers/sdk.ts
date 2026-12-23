@@ -152,7 +152,7 @@ export class SdkStreamProvider<
 			throw new Error("No video streams returned");
 		}
 
-		// AnimeParadise answers a dub request with its Japanese-audio sub.
+		// Some providers answer a dub request with their Japanese-audio sub.
 		const streams = resolved.streams.filter(
 			(stream) => stream.language === undefined || stream.language === language,
 		);

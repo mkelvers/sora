@@ -659,6 +659,13 @@
       "when": 1797926763338,
       "tag": "0093_thick_edwin_jarvis",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798032480487,
+      "tag": "0094_removed_animeparadise_allmanga",
+      "breakpoints": true
     }
   ]
 }
