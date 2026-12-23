@@ -72,7 +72,7 @@ export const watchlist = {
 			playedThrough: (unfinished?.count ?? 0) === 0,
 		});
 
-		if (next !== null && next !== current?.status) {
+		if (next !== current?.status) {
 			await watchlist.set(userId, seriesId, next);
 		}
 	},

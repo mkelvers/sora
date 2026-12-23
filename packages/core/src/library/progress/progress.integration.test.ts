@@ -7,6 +7,7 @@ import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
 import { series, titleEpisode } from "../../database/schema/series";
 import type { ProgressInput } from "../../models/library";
+import { watchlist } from "../watchlist/watchlist";
 import { progress } from "./progress";
 
 /** One user's first viewing of a series made up for a test. */
@@ -93,6 +94,12 @@ class Viewing {
 		return rows.filter((row) => row.rewatch);
 	}
 
+	async status() {
+		const [entry] = await watchlist.statuses(this.userId);
+
+		return entry?.status ?? null;
+	}
+
 	async rewatchStartedAt() {
 		const [state] = await db
 			.select({
@@ -106,6 +113,47 @@ class Viewing {
 }
 
 describe("progress.save", () => {
+	test("lists a series as watching when the user stops partway into an episode", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([false, false]);
+
+		await viewing.save(1, {
+			duration_seconds: 1400,
+			finished: false,
+			position_seconds: 10,
+		});
+
+		expect(await viewing.status()).toBe("watching");
+	});
+
+	test("lists a removed series again when the user replays part of a finished episode", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "watching");
+		await watchlist.remove(viewing.userId, viewing.seriesId);
+
+		await viewing.save(1, {
+			duration_seconds: 1400,
+			finished: false,
+			position_seconds: 10,
+		});
+
+		expect(await viewing.status()).toBe("watching");
+	});
+
+	test("lists nothing when the user opens an episode without playing it", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([false, false]);
+
+		await viewing.save(1, {
+			duration_seconds: 1400,
+			finished: false,
+			position_seconds: 0,
+		});
+
+		expect(await viewing.status()).toBeNull();
+	});
+
 	test("starts a rewatch when the user stops partway into an episode of a series they finished, as for the Slime OADs", async () => {
 		const viewing = new Viewing();
 		await viewing.watch([true, true]);

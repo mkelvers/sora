@@ -367,11 +367,11 @@ export const progress = {
 			})
 			.returning();
 
+		await viewer.after(address, values.finished);
+
 		if (!row) {
 			return progress.get(userId, address);
 		}
-
-		await viewer.after(address, values.finished);
 
 		return new Played(row).progress;
 	},
