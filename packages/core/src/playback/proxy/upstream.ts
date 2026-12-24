@@ -38,7 +38,17 @@ export const fetchTarget = async (
 		timeoutMs = segmentTimeoutMs;
 	}
 
-	const hops = new Hops(headers, timeoutMs, signal);
+	// A font host throttles hard, and the subtitles it also serves must not be shut out with it.
+	let throttled: ConstructorParameters<typeof Hops>[3];
+
+	if (target.kind === "font") {
+		throttled = {
+			blocks: false,
+			retries: 1,
+		};
+	}
+
+	const hops = new Hops(headers, timeoutMs, signal, throttled);
 	const primary = await attempt(hops.follow(target.url), StreamUpstreamError);
 
 	if (!primary.error) {

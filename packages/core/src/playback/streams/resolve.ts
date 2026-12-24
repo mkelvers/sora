@@ -658,6 +658,25 @@ class Resolution {
 				label = Menu.qualify(label, "Translation");
 			}
 
+			let script: PlaybackSubtitle["script"] = null;
+
+			if (track.script) {
+				const mirrors = playlistHostMirrors(track.script.url, video.url, video.mirrors);
+
+				script = {
+					fonts: this.#tokenUrl(track.script.url, "fonts", video.headers, {
+						accountId,
+						fonts: track.script.fonts,
+						mirrors,
+					}),
+					url: this.#tokenUrl(track.script.url, "script", video.headers, {
+						accountId,
+						mirrors,
+						shifts,
+					}),
+				};
+			}
+
 			subtitles.set(track.url, {
 				default: false,
 				format: track.format,
@@ -665,6 +684,7 @@ class Resolution {
 				kind,
 				label,
 				language: track.language,
+				script,
 				url: this.#tokenUrl(track.url, "subtitle", video.headers, {
 					accountId,
 					mirrors: playlistHostMirrors(track.url, video.url, video.mirrors),
@@ -920,11 +940,19 @@ class Resolution {
 		}
 
 		const missing = Resolution.#entries(videos).filter(({ track }) => {
-			if (track.format !== "vtt" || tracks.get(track.url)?.kind === "signs") {
+			if (track.format !== "vtt") {
 				return false;
 			}
 
 			const language = new LanguageTag(track.language);
+
+			// Signs go only to a dub without its own; a sub's dialogue track already shows them.
+			if (tracks.get(track.url)?.kind === "signs") {
+				return (
+					target.audio === "dub" &&
+					!target.subtitles.some((other) => other.kind === "signs" && language.is(other.language))
+				);
+			}
 
 			// An AI transcript is no reason to go without a script a person wrote.
 			return !target.subtitles.some(

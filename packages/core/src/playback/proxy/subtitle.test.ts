@@ -516,7 +516,10 @@ test("cleanWebVtt counts a sign whose bold is left unclosed or nested as a sign"
 <b>The Secret World of <b>Cryptids</b></b>
 
 00:00:05.000 --> 00:00:06.000
-<b>Run</b>, he said.`),
+<b>Run</b>, he said.
+
+00:00:07.000 --> 00:00:08.000
+So I ran.`),
 	).toBe(`WEBVTT
 
 00:00:01.000 --> 00:00:02.000 line:0
@@ -526,7 +529,10 @@ test("cleanWebVtt counts a sign whose bold is left unclosed or nested as a sign"
 <b>The Secret World of <b>Cryptids</b></b>
 
 00:00:05.000 --> 00:00:06.000
-<b>Run</b>, he said.`);
+<b>Run</b>, he said.
+
+00:00:07.000 --> 00:00:08.000
+So I ran.`);
 });
 
 test("cleanWebVtt leaves the dialogue of a track bold throughout at the bottom, in plain text, as That Time I Got Reincarnated as a Slime season 4's dub carries it", () => {
@@ -535,6 +541,41 @@ test("cleanWebVtt leaves the dialogue of a track bold throughout at the bottom, 
 	expect(cleanWebVtt(script.file(script.onSub, (line) => `<b>${line}</b>`))).toBe(
 		script.file(script.onSub),
 	);
+});
+
+test("cleanWebVtt leaves bold dialogue at the bottom when only its songs are plain, as Death Note's fansub track carries it", () => {
+	// A fifth of the lines are plain, as the opening's lyrics are.
+	const script = new Script();
+
+	expect(
+		cleanWebVtt(
+			script.file(script.onSub, (line) => {
+				if (Number(/\d+/u.exec(line)?.[0]) % 5 === 0) {
+					return line;
+				}
+
+				return `<b>${line}</b>`;
+			}),
+		),
+	).toBe(script.file(script.onSub));
+});
+
+test("cleanWebVtt drops the comments a script keeps beside its text, as Solo Leveling's alternate honorifics", () => {
+	expect(
+		cleanWebVtt(`WEBVTT
+
+01:36.707 --> 01:38.047
+{*}Yoonho{*Yoonho-san}!
+
+01:39.000 --> 01:40.000
+Fine.{よかろう。}`),
+	).toBe(`WEBVTT
+
+01:36.707 --> 01:38.047
+Yoonho!
+
+01:39.000 --> 01:40.000
+Fine.`);
 });
 
 test("cleanWebVtt keeps the bold of a track of signs alone, as forced tracks are", () => {
@@ -582,7 +623,10 @@ The analysis failed.
 <b>Consistency not found among theoretical values.
 
 00:04:40.000 --> 00:04:41.000
-<b>Consistency not found among theoretical values.</b>`),
+<b>Consistency not found among theoretical values.</b>
+
+00:04:42.000 --> 00:04:43.000
+Try again.`),
 	).toBe(`WEBVTT
 
 00:04:30.000 --> 00:04:31.000
@@ -592,7 +636,10 @@ The analysis failed.
 <b>Consistency not found among theoretical values.</b>
 
 00:04:40.000 --> 00:04:41.000 line:0
-<b>Consistency not found among theoretical values.</b>`);
+<b>Consistency not found among theoretical values.</b>
+
+00:04:42.000 --> 00:04:43.000
+Try again.`);
 });
 
 describe("paceWebVtt", () => {

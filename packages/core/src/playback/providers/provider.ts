@@ -37,12 +37,20 @@ export interface ProviderEpisode {
 
 export type StreamQuality = "1080p" | "720p" | "480p" | "360p" | "auto";
 
+export interface ProviderScript {
+	url: string;
+	/** Every font file the provider ships with the episode, used or not. */
+	fonts: string[];
+}
+
 interface ProviderSubtitle {
 	url: string;
 	/** BCP 47 language tag, for example `en` or `pt-BR`. */
 	language: string;
 	label: string;
 	format: "vtt" | "srt" | "ass" | null;
+	/** The track's original ASS script, of which `url` is a WebVTT copy. */
+	script?: ProviderScript;
 }
 
 /** One upstream video of an episode. */

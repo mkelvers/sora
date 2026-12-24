@@ -1,4 +1,6 @@
 import { config } from "../../config";
+import { Script } from "../subtitles/ass";
+import { FontFiles } from "./font";
 import { rewrite, withDefaultAudio } from "./playlist";
 import { readahead } from "./readahead";
 import { isDisguised, unwrapDisguised } from "./segment";
@@ -144,6 +146,55 @@ export class Resource {
 			headers,
 			status: 200,
 		});
+	}
+
+	async script(signal: AbortSignal | undefined) {
+		const target = this.#target;
+		const upstream = await readTarget(target, signal, largestSubtitleBytes);
+		let body = new TextDecoder().decode(upstream.bytes);
+
+		if (target.shifts) {
+			body = new Script(body).retime(target.shifts);
+		}
+
+		return new Response(body, {
+			headers: {
+				"Cache-Control": "private, max-age=3600",
+				"Content-Type": "text/plain; charset=utf-8",
+			},
+			status: 200,
+		});
+	}
+
+	async fonts(signal: AbortSignal | undefined) {
+		const target = this.#target;
+		const upstream = await readTarget(target, signal, largestSubtitleBytes);
+		const used = new Script(new TextDecoder().decode(upstream.bytes)).fonts;
+		const { complete, urls } = new FontFiles(target.fonts ?? []).for(used);
+		const token = new StreamToken(config.streamSigningSecret);
+
+		return Response.json(
+			{
+				complete,
+				// Tokens are relative to this one, under the same route.
+				fonts: urls.map((url) =>
+					token.sign({
+						accountId: target.accountId,
+						expiresAt: target.expiresAt,
+						headers: target.headers,
+						kind: "font",
+						// Another host would only be throttled by the same 429.
+						mirrors: [],
+						url,
+					}),
+				),
+			},
+			{
+				headers: {
+					"Cache-Control": "private, max-age=3600",
+				},
+			},
+		);
 	}
 
 	async stream(range: string | null, signal: AbortSignal | undefined) {

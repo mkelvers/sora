@@ -4,6 +4,7 @@ import { Preferences } from "$lib/preferences";
 import type { PlaybackMedia } from "@sora/sdk";
 import { attempt } from "@sora/shared";
 import type Hls from "hls.js";
+import type JASSUB from "jassub";
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 import { createSubscriber } from "svelte/reactivity";
@@ -13,6 +14,8 @@ import { fitQuality, HlsStream, loadHls } from "./hls-stream";
 import type { Quality } from "./hls-stream";
 
 type Source = PlaybackMedia["sources"][number];
+
+type Subtitle = PlaybackMedia["subtitles"][number];
 
 interface Range {
 	start: number;
@@ -41,6 +44,7 @@ export class Player {
 	});
 
 	root?: HTMLElement;
+	video = $state.raw<HTMLVideoElement>();
 	frame?: HTMLCanvasElement;
 	holdingFrame = $state(false);
 	paused = $state(false);
@@ -53,6 +57,7 @@ export class Player {
 	readyState = $state(0);
 	idle = $state(false);
 	cues = $state<VTTCue[]>([]);
+	scripted = $state(false);
 	qualities = $state<Quality[]>([]);
 	quality = $state<number | null>(null);
 
@@ -443,6 +448,184 @@ export class Player {
 			this.#instance = undefined;
 			this.qualities = [];
 		};
+	}
+
+	script =
+		(track: Subtitle | undefined): Attachment<HTMLElement> =>
+		(layer) => {
+			const { video } = this;
+			const script = track?.script;
+
+			const drawable = track && script && video;
+
+			if (!drawable) {
+				return;
+			}
+
+			const covered = new Set(["Latn", "Cyrl", "Grek", "Hebr"]);
+			const stopped = new AbortController();
+			const canvas = document.createElement("canvas");
+			canvas.className = "absolute";
+			layer.append(canvas);
+
+			let renderer: JASSUB | undefined;
+
+			const draw = async () => {
+				const scriptMs = 15_000;
+				const fontMs = 4000;
+
+				const signal = AbortSignal.any([stopped.signal, AbortSignal.timeout(scriptMs)]);
+				const base = new URL(script.fonts, location.href);
+
+				const [library, content, listed] = await Promise.all([
+					import("jassub"),
+					fetch(script.url, {
+						signal,
+					}).then((response) => {
+						if (!response.ok) {
+							throw new Error(`The subtitle script answered ${response.status}`);
+						}
+
+						return response.text();
+					}),
+					fetch(base, {
+						signal,
+					})
+						.then((response) => response.json())
+						.then((body) =>
+							z
+								.object({
+									complete: z.boolean(),
+									fonts: z.array(z.string().min(1)),
+								})
+								.parse(body),
+						),
+				]);
+
+				const loaded: Uint8Array[] = [];
+				const downloaded = Player.#download(listed.fonts, base, stopped.signal, loaded);
+
+				const late = Promise.withResolvers<false>();
+				setTimeout(() => late.resolve(false), fontMs);
+				const intime = await Promise.race([downloaded, late.promise]);
+
+				if (stopped.signal.aborted) {
+					return;
+				}
+
+				const fonts = loaded.splice(0);
+				const writing = new Intl.Locale(track.language).maximize().script ?? "";
+				const unreadable = (!intime || !listed.complete) && !covered.has(writing);
+
+				if (unreadable) {
+					throw new Error("The subtitle script's fonts didn't arrive");
+				}
+
+				renderer = new library.default({
+					canvas,
+					fonts,
+					maxRenderHeight: 1080,
+					queryFonts: false,
+					subContent: content,
+					video,
+				});
+
+				const slow = Promise.withResolvers<never>();
+
+				setTimeout(
+					() => slow.reject(new Error("The subtitle renderer took too long to start")),
+					scriptMs,
+				);
+
+				const ready = await attempt(Promise.race([renderer.ready, slow.promise]));
+
+				if (ready.error) {
+					throw ready.error;
+				}
+
+				if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+					await renderer.manualRender(
+						{
+							expectedDisplayTime: performance.now(),
+							height: video.videoHeight,
+							mediaTime: video.currentTime,
+							width: video.videoWidth,
+						},
+						true,
+					);
+				}
+
+				this.scripted = !stopped.signal.aborted;
+
+				await downloaded;
+				const arrived = loaded.splice(0);
+				const addable = arrived.length > 0 && renderer && !stopped.signal.aborted;
+
+				if (addable) {
+					await renderer.renderer.addFonts(arrived);
+					await renderer.resize(true);
+				}
+			};
+
+			const run = async () => {
+				const { error } = await attempt(draw());
+
+				const failed = error && !stopped.signal.aborted && !this.scripted;
+
+				if (failed) {
+					console.warn(`Showing plain subtitles: ${error.message}`);
+					const failing = renderer;
+					renderer = undefined;
+					await attempt(failing?.destroy() ?? Promise.resolve());
+				}
+			};
+
+			void run();
+
+			return () => {
+				stopped.abort();
+				this.scripted = false;
+				void attempt(renderer?.destroy() ?? Promise.resolve());
+				canvas.remove();
+			};
+		};
+
+	static async #download(fonts: string[], base: URL, signal: AbortSignal, loaded: Uint8Array[]) {
+		const parallel = 3;
+		const queue = [...fonts];
+		let complete = true;
+
+		const take = async (): Promise<void> => {
+			const font = queue.shift();
+
+			if (font === undefined) {
+				return;
+			}
+
+			const { data, error } = await attempt(
+				fetch(new URL(font, base), {
+					signal,
+				}).then(async (response) => {
+					if (!response.ok) {
+						throw new Error(`A subtitle font answered ${response.status}`);
+					}
+
+					return new Uint8Array(await response.arrayBuffer());
+				}),
+			);
+
+			if (error) {
+				complete = false;
+			} else {
+				loaded.push(data);
+			}
+
+			await take();
+		};
+
+		await Promise.all(Array.from({ length: parallel }, take));
+
+		return complete;
 	}
 
 	caption =

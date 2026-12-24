@@ -138,5 +138,15 @@ export const subtitleKind = (label: string, content: string | null): SubtitleKin
 		return named;
 	}
 
+	// Typeset signs come as many lines a minute, so a track named for signs only
+	// measures as dialogue; one named for dialogue too is a full track.
+	const fullLabel = /dialogue|\bfull\b/iu;
+
+	const busySigns = named === "signs" && measured === "dialogue" && !fullLabel.test(label);
+
+	if (busySigns) {
+		return named;
+	}
+
 	return null;
 };

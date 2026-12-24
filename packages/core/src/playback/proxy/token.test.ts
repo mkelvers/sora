@@ -96,6 +96,40 @@ describe("stream tokens", () => {
 		expect(tokens.verify(tokens.sign(dubbed), new Date(0))).toEqual(dubbed);
 	});
 
+	test("round-trip the fonts shipped beside a script, on its host or another", () => {
+		const fonts: StreamTarget = {
+			...target,
+			fonts: [
+				"https://cdn.example.com/anime/a/b/fonts/Arial%20Bold.ttf",
+				"https://cdn.example.com/anime/a/b/subtitles/a:b.otf",
+				"https://fonts.example.org/Cabin.ttf",
+			],
+			kind: "fonts",
+			url: "https://cdn.example.com/anime/a/b/subtitles/track_0_eng.ass",
+		};
+
+		expect(tokens.verify(tokens.sign(fonts), new Date(0))).toEqual(fonts);
+	});
+
+	test("keep the token of a script shipping Death Note's 61 fonts short enough for a URL", () => {
+		const folder =
+			"https://mjmff.mysubsplay.com/anime/072b030ba126b2f4b2374f342be9ed44/6ffd6c176a9bd407bd5e0a04740b32ba";
+
+		const token = tokens.sign({
+			...target,
+			fonts: Array.from(
+				{
+					length: 61,
+				},
+				(_, index) => `${folder}/fonts/A-OTF-CapieNStd-DeBold-${index}.otf`,
+			),
+			kind: "fonts",
+			url: `${folder}/subtitles/track_0_English_Dialogue__Redc4t__eng.ass`,
+		});
+
+		expect(token.length).toBeLessThan(4096);
+	});
+
 	test("are URL-safe", () => {
 		expect(tokens.sign(target)).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u);
 	});

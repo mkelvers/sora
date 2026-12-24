@@ -84,11 +84,30 @@ export class Hops {
 	readonly #headers: Headers;
 	readonly #timeoutMs: number;
 	readonly #signal: AbortSignal | undefined;
+	readonly #throttled: {
+		/** How often a 429 is waited out and asked again. */
+		retries: number;
+		/** Whether a long `Retry-After` shuts the host out for everything else. */
+		blocks: boolean;
+	};
 
-	constructor(headers: Headers, timeoutMs: number, signal?: AbortSignal) {
+	constructor(
+		headers: Headers,
+		timeoutMs: number,
+		signal?: AbortSignal,
+		throttled?: {
+			retries: number;
+			blocks: boolean;
+		},
+	) {
 		this.#headers = headers;
 		this.#timeoutMs = timeoutMs;
 		this.#signal = signal;
+
+		this.#throttled = throttled ?? {
+			blocks: true,
+			retries: Number.POSITIVE_INFINITY,
+		};
 	}
 
 	async follow(url: string, redirects = 0): Promise<Upstream> {
@@ -119,7 +138,7 @@ export class Hops {
 			deadline = AbortSignal.any([this.#signal, timeout]);
 		}
 
-		const data = await this.#request(url, endsAt, deadline);
+		const data = await this.#request(url, endsAt, deadline, this.#throttled.retries);
 
 		const location = data.headers.get("Location");
 
@@ -152,12 +171,15 @@ export class Hops {
 		/**
 		 * The most a body read in full may hold, by what it is. A host that sends
 		 * more is not serving that, and reading on would fill memory until the
-		 * timeout. A file is streamed, never read in full, so it has no limit.
+		 * timeout. A file or font is streamed, never read in full, so it has no limit.
 		 */
 		const maximumBodyBytes: Record<StreamTargetKind, number> = {
 			file: Number.POSITIVE_INFINITY,
+			font: Number.POSITIVE_INFINITY,
+			fonts: 32 * 1024 * 1024,
 			key: 64 * 1024,
 			playlist: 4 * 1024 * 1024,
+			script: 32 * 1024 * 1024,
 			segment: 32 * 1024 * 1024,
 			subtitle: 4 * 1024 * 1024,
 		};
@@ -204,7 +226,12 @@ export class Hops {
 		};
 	}
 
-	async #request(url: string, endsAt: number, deadline: AbortSignal): Promise<Response> {
+	async #request(
+		url: string,
+		endsAt: number,
+		deadline: AbortSignal,
+		retries: number,
+	): Promise<Response> {
 		/** The shortest wait before asking a host that answered 429 again, so `Retry-After: 0` is not a busy loop. */
 		const minimumWaitMs = 0.5 * second;
 
@@ -238,12 +265,14 @@ export class Hops {
 		const wait = Math.max(parseRetryAfter(data.headers.get("Retry-After")) ?? 0, minimumWaitMs);
 
 		if (wait > maximumWaitMs) {
-			blockedHosts.block(host, wait);
+			if (this.#throttled.blocks) {
+				blockedHosts.block(host, wait);
+			}
 
 			return data;
 		}
 
-		if (Date.now() + wait >= endsAt) {
+		if (retries <= 0 || Date.now() + wait >= endsAt) {
 			return data;
 		}
 
@@ -259,7 +288,7 @@ export class Hops {
 			return data;
 		}
 
-		return await this.#request(url, endsAt, deadline);
+		return await this.#request(url, endsAt, deadline, retries - 1);
 	}
 
 	#connect(url: string, signal: AbortSignal): Promise<Response> {

@@ -252,6 +252,66 @@ describe("a host that rate-limits", () => {
 		expect(Date.now() - started).toBeLessThan(1500);
 	});
 
+	test("still serves subtitles after it throttles a font for long", async () => {
+		const host = new ThrottlingHost([
+			{
+				retryAfter: "120",
+				status: 429,
+			},
+			{
+				body: "WEBVTT\n",
+				status: 200,
+			},
+		]);
+
+		host.start();
+
+		const font = await fetchTarget(
+			{
+				...playlist,
+				kind: "font",
+				url: "http://fonts.example.com/fonts/Cabin.ttf",
+			},
+			null,
+		).catch((error: Error) => error);
+
+		const subtitle = await readTarget({
+			...playlist,
+			kind: "subtitle",
+			url: "http://fonts.example.com/subtitles/eng.vtt",
+		});
+
+		expect(font).toMatchObject({
+			status: 429,
+		});
+		expect(new TextDecoder().decode(subtitle.bytes)).toBe("WEBVTT\n");
+	});
+
+	test("asks for a font only once more after a short Retry-After", async () => {
+		const host = new ThrottlingHost([
+			{
+				retryAfter: "1",
+				status: 429,
+			},
+		]);
+
+		host.start();
+
+		const font = await fetchTarget(
+			{
+				...playlist,
+				kind: "font",
+				url: "http://retried-font.example.com/fonts/Cabin.ttf",
+			},
+			null,
+		).catch((error: Error) => error);
+
+		expect(font).toMatchObject({
+			status: 429,
+		});
+		expect(host.requests).toBe(2);
+	});
+
 	test.each(["10", "2"])(
 		"counts as reachable while it throttles with Retry-After %s",
 		async (retryAfter) => {
