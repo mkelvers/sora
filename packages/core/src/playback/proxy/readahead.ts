@@ -2,6 +2,7 @@ import { attempt, minute } from "@sora/shared";
 
 import { Download } from "./download";
 import type { Segment } from "./download";
+import { MediaPlaylist } from "./media-playlist";
 import type { StreamTarget } from "./token";
 import { StreamUpstreamError } from "./upstream-error";
 
@@ -9,28 +10,46 @@ import { StreamUpstreamError } from "./upstream-error";
 const cacheBudgetBytes = 256 * 1024 * 1024;
 
 interface Position {
-	targets: StreamTarget[];
+	playlist: MediaPlaylist;
 	index: number;
+}
+
+/** Someone watching a playlist, as of the last segment they read. */
+interface Viewer extends Position {
+	/** The segments they reach next, without those that failed to load. */
+	ahead: StreamTarget[];
+	/** How many segments past `index` their next read may be. */
+	reach: number;
+	readAt: number;
 }
 
 export class Readahead {
 	readonly #positions = new Map<string, Position>();
 	readonly #segments = new Map<string, Promise<Segment>>();
 	readonly #sizes = new Map<string, number>();
-	/** When each segment a viewer has yet to reach was last in the stretch ahead of them. */
-	readonly #neededAt = new Map<string, number>();
+	readonly #viewers = new Set<Viewer>();
+	/** Segments being fetched ahead, by the playlist they are from. */
+	readonly #loadingAhead = new Map<string, MediaPlaylist>();
 	#cachedBytes = 0;
-	#reservedBytes = 0;
 
 	remember(targets: StreamTarget[]) {
 		/** Playlists whose segment order is remembered, oldest dropped first. */
 		const rememberedSegments = 20_000;
 
+		const [first] = targets;
+
+		if (!first) {
+			return;
+		}
+
+		const playlist = this.#positions.get(first.url)?.playlist ?? new MediaPlaylist();
+		playlist.targets = targets;
+
 		for (const [index, target] of targets.entries()) {
 			this.#positions.delete(target.url);
 			this.#positions.set(target.url, {
 				index,
-				targets,
+				playlist,
 			});
 		}
 
@@ -44,9 +63,15 @@ export class Readahead {
 	}
 
 	warm(targets: StreamTarget[]) {
-		for (const target of targets) {
-			void this.#loadAhead(target);
-		}
+		this.#viewers.add({
+			ahead: targets,
+			index: -1,
+			playlist: new MediaPlaylist(),
+			reach: 0,
+			readAt: Date.now(),
+		});
+
+		this.#fill();
 	}
 
 	async read(target: StreamTarget, preparing = false) {
@@ -61,32 +86,105 @@ export class Readahead {
 		}
 
 		const segment = this.#load(target);
-		this.#fetchAhead(target, segmentsAhead);
+		this.#follow(target, segmentsAhead);
 
 		return await segment;
 	}
 
-	#evict(incomingBytes: number, keep: string) {
-		/** Viewers read a segment every few seconds, so by then they left, paused or skipped. */
-		const abandonedAfter = minute;
+	#follow(target: StreamTarget, segmentsAhead: number) {
+		const position = this.#positions.get(target.url);
 
-		for (const url of this.#segments.keys()) {
-			if (this.#cachedBytes + this.#reservedBytes + incomingBytes <= cacheBudgetBytes) {
+		if (!position) {
+			return;
+		}
+
+		const { index, playlist } = position;
+
+		// Two people can watch the same episode, so only whoever was right behind this moves on.
+		const [reader] = [...this.#viewers]
+			.filter(
+				(viewer) =>
+					viewer.playlist === playlist &&
+					viewer.index <= index &&
+					index <= viewer.index + viewer.reach,
+			)
+			.toSorted((left, right) => right.index - left.index);
+
+		if (reader) {
+			this.#viewers.delete(reader);
+		}
+
+		this.#viewers.add({
+			ahead: playlist.targets.slice(index + 1, index + 1 + segmentsAhead),
+			index,
+			playlist,
+			reach: segmentsAhead,
+			readAt: Date.now(),
+		});
+
+		this.#fill();
+	}
+
+	#makeRoom(incomingBytes: number, needed: Set<string>) {
+		let bytes = this.#cachedBytes + incomingBytes;
+
+		for (const playlist of this.#loadingAhead.values()) {
+			bytes += playlist.expectedBytes;
+		}
+
+		for (const [url, size] of this.#sizes) {
+			if (bytes <= cacheBudgetBytes) {
 				break;
 			}
 
-			const size = this.#sizes.get(url);
-			const needed = Date.now() - (this.#neededAt.get(url) ?? 0) < abandonedAfter;
-			const spared = url === keep || needed;
-
-			if (spared || size === undefined) {
+			if (needed.has(url)) {
 				continue;
 			}
 
 			this.#segments.delete(url);
 			this.#sizes.delete(url);
-			this.#neededAt.delete(url);
 			this.#cachedBytes -= size;
+			bytes -= size;
+		}
+
+		return bytes <= cacheBudgetBytes;
+	}
+
+	#fill() {
+		/** Viewers read a segment every few seconds, so by then they left, paused or skipped. */
+		const abandonedAfter = minute;
+
+		for (const viewer of this.#viewers) {
+			if (Date.now() - viewer.readAt >= abandonedAfter) {
+				this.#viewers.delete(viewer);
+			}
+		}
+
+		const upcoming = [...this.#viewers].flatMap(({ ahead, playlist }) =>
+			ahead.map((target, distance) => ({
+				distance,
+				playlist,
+				target,
+			})),
+		);
+
+		const needed = new Set(upcoming.map(({ target }) => target.url));
+		this.#makeRoom(0, needed);
+
+		// Nearest first, so viewers share the room evenly.
+		for (const { playlist, target } of upcoming.toSorted(
+			(left, right) => left.distance - right.distance,
+		)) {
+			if (this.#segments.has(target.url)) {
+				continue;
+			}
+
+			if (!this.#makeRoom(playlist.expectedBytes, needed)) {
+				break;
+			}
+
+			this.#loadingAhead.set(target.url, playlist);
+			void this.#load(target);
 		}
 	}
 
@@ -94,8 +192,13 @@ export class Readahead {
 		const cached = this.#segments.get(target.url);
 
 		if (cached) {
-			this.#segments.delete(target.url);
-			this.#segments.set(target.url, cached);
+			const size = this.#sizes.get(target.url);
+
+			// Moved to the end, where what was used last is dropped last.
+			if (size !== undefined) {
+				this.#sizes.delete(target.url);
+				this.#sizes.set(target.url, size);
+			}
 
 			return cached;
 		}
@@ -109,82 +212,30 @@ export class Readahead {
 
 	async #track(target: StreamTarget, pending: Promise<Segment>) {
 		const { data: segment, error } = await attempt(pending);
+		const wasAhead = this.#loadingAhead.delete(target.url);
 
 		if (error) {
-			if (this.#segments.get(target.url) === pending) {
-				this.#segments.delete(target.url);
-				this.#neededAt.delete(target.url);
+			this.#segments.delete(target.url);
+
+			// Otherwise every arrival would ask the failing host again.
+			for (const viewer of this.#viewers) {
+				viewer.ahead = viewer.ahead.filter(({ url }) => url !== target.url);
+			}
+
+			const unexpected = wasAhead && !(error instanceof StreamUpstreamError);
+
+			if (unexpected) {
+				console.error(`Fetching ${target.url} ahead failed: ${error.message}`);
 			}
 
 			return;
 		}
 
-		if (this.#segments.get(target.url) !== pending) {
-			return;
-		}
-
-		this.#sizes.set(target.url, segment.bytes.byteLength);
-		this.#cachedBytes += segment.bytes.byteLength;
-		this.#evict(0, target.url);
-	}
-
-	#expectedBytes(target: StreamTarget) {
-		/** Assumed until enough is known; init sections and opening segments can be tiny. */
-		const unknownSegmentBytes = 8 * 1024 * 1024;
-		const enoughSizes = 3;
-
-		const targets = this.#positions.get(target.url)?.targets ?? [];
-		const sizes = targets.flatMap(({ url }) => this.#sizes.get(url) ?? []);
-
-		if (sizes.length < enoughSizes) {
-			return unknownSegmentBytes;
-		}
-
-		return Math.max(...sizes);
-	}
-
-	async #loadAhead(target: StreamTarget) {
-		if (this.#segments.has(target.url)) {
-			return;
-		}
-
-		const expectedBytes = this.#expectedBytes(target);
-		this.#evict(expectedBytes, target.url);
-
-		if (this.#cachedBytes + this.#reservedBytes + expectedBytes > cacheBudgetBytes) {
-			return;
-		}
-
-		this.#neededAt.set(target.url, Date.now());
-		this.#reservedBytes += expectedBytes;
-		const { error } = await attempt(this.#load(target));
-		this.#reservedBytes -= expectedBytes;
-
-		if (error && !(error instanceof StreamUpstreamError)) {
-			console.error(`Fetching ${target.url} ahead failed: ${error.message}`);
-		}
-	}
-
-	#fetchAhead(target: StreamTarget, segmentsAhead: number) {
-		const position = this.#positions.get(target.url);
-
-		if (!position) {
-			return;
-		}
-
-		const ahead = position.targets.slice(position.index + 1, position.index + 1 + segmentsAhead);
-		this.#neededAt.delete(target.url);
-
-		// Marked before anything loads, or loading one could drop another further ahead.
-		for (const { url } of ahead) {
-			if (this.#segments.has(url)) {
-				this.#neededAt.set(url, Date.now());
-			}
-		}
-
-		for (const next of ahead) {
-			void this.#loadAhead(next);
-		}
+		const size = segment.bytes.byteLength;
+		this.#sizes.set(target.url, size);
+		this.#cachedBytes += size;
+		this.#positions.get(target.url)?.playlist.arrived(size);
+		this.#fill();
 	}
 }
 

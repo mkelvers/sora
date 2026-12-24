@@ -5,6 +5,7 @@ import { minute, sequence } from "@sora/shared";
 import { Download } from "./download";
 import { Readahead } from "./readahead";
 import type { StreamTarget } from "./token";
+import { StreamUpstreamError } from "./upstream-error";
 
 const megabyte = 1024 * 1024;
 const budget = 256 * megabyte;
@@ -15,13 +16,20 @@ class Playback {
 	downloads = 0;
 	/** Downloads finish once this does. */
 	hosts = Promise.resolve();
+	/** Which download fails, counting from one. */
+	failing = 0;
 
 	constructor(segmentMegabytes: number) {
 		this.#bytes = new Uint8Array(segmentMegabytes * megabyte);
 
 		spyOn(Download.prototype, "segment").mockImplementation(async () => {
 			this.downloads += 1;
+			const fails = this.downloads === this.failing;
 			await this.hosts;
+
+			if (fails) {
+				throw new StreamUpstreamError("The host is down", 503);
+			}
 
 			return {
 				bytes: this.#bytes,
@@ -67,8 +75,9 @@ class Playback {
 
 	async bytesInMemory(videos: StreamTarget[][]) {
 		const targets = videos.flat();
+		setSystemTime(new Date(Date.now() + minute));
 
-		// Without a playlist nothing loads ahead, and what is gone from memory comes back empty.
+		// With no viewers or playlists nothing loads ahead, and what is gone comes back empty.
 		for (const target of targets) {
 			this.#readahead.remember([target]);
 		}
@@ -114,8 +123,8 @@ test("downloads nothing twice when the segments ahead take up the whole budget",
 	expect(playback.downloads).toBe(130);
 });
 
-test("keeps downloads in progress within the budget when viewers start together", async () => {
-	const playback = new Playback(8);
+test("keeps downloads in progress within the budget before segment sizes are known", async () => {
+	const playback = new Playback(20);
 	const { promise, resolve } = Promise.withResolvers<undefined>();
 	playback.hosts = promise;
 
@@ -123,12 +132,52 @@ test("keeps downloads in progress within the budget when viewers start together"
 	const playing = videos.map((video) => playback.play([video], 0, 1));
 
 	// The four segments being watched come on top of what is loaded ahead.
-	const loadingAhead = (playback.downloads - videos.length) * 8 * megabyte;
+	const loadingAhead = (playback.downloads - videos.length) * 20 * megabyte;
 
 	resolve(undefined);
 	await Promise.all(playing);
 
 	expect(loadingAhead).toBeLessThanOrEqual(budget);
+});
+
+test("shares the room evenly with a viewer who joins when it is full", async () => {
+	const playback = new Playback(2.5);
+	const early = [playback.open("first"), playback.open("second"), playback.open("third")];
+	await playback.play(early, 0, 10);
+
+	const late = playback.open("late");
+	await playback.play([...early, late], 10, 50);
+
+	const evenShare = budget / 4;
+	const held = await playback.bytesInMemory([late.slice(50)]);
+	expect(held).toBeGreaterThan(0.8 * evenShare);
+	expect(held).toBeLessThan(1.2 * evenShare);
+});
+
+test("downloads nothing twice while two viewers are at different points of one episode", async () => {
+	const playback = new Playback(2.5);
+	await playback.play([playback.open("played")], 0, 130);
+	playback.downloads = 0;
+
+	const episode = playback.open("episode");
+	await playback.play([episode.slice(0, 40), episode.slice(90)], 0, 40);
+
+	// The first viewer has read 40 and has 32 ahead; the second has read the last 40.
+	expect(playback.downloads).toBe(40 + 32 + 40);
+});
+
+test("asks for a failing segment once per read", async () => {
+	const playback = new Playback(1);
+	const targets = playback.open("failing");
+
+	// The first download is the segment being read, so this is the one right after it.
+	playback.failing = 2;
+	await playback.play([targets], 0, 1);
+	expect(playback.downloads).toBe(33);
+
+	// Reading it asks again, and one more is loaded ahead.
+	await playback.play([targets], 1, 2);
+	expect(playback.downloads).toBe(35);
 });
 
 test("does not judge a video's segments by its tiny init section", async () => {
