@@ -67,6 +67,8 @@ export const readTarget = async (
 	target: StreamTarget,
 	signal?: AbortSignal,
 	maximumBytes?: number,
+	/** Told the most the body can hold once a host answers, before it is read. */
+	announced?: (mostBytes: number) => void,
 ): Promise<UpstreamBytes> => {
 	/**
 	 * How long a host that answered may go without sending a byte of a segment
@@ -155,7 +157,11 @@ export const readTarget = async (
 		const position = launched;
 		hedge = setTimeout(launch, hedgeDelayMs);
 
-		const answered = () => {
+		const answered = (mostBytes?: number) => {
+			if (mostBytes !== undefined) {
+				announced?.(mostBytes);
+			}
+
 			if (!settled && position === launched) {
 				clearTimeout(hedge);
 				hedge = setTimeout(launch, bodyHedgeMs);

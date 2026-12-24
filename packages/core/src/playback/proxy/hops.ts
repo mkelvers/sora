@@ -146,7 +146,7 @@ export class Hops {
 	async read(
 		url: string,
 		kind: StreamTargetKind,
-		answered: () => void,
+		answered: (mostBytes?: number) => void,
 		maximumBytes?: number,
 	): Promise<UpstreamBytes> {
 		/**
@@ -163,11 +163,14 @@ export class Hops {
 		};
 
 		const upstream = await this.follow(url);
-		answered();
+		const limit = maximumBytes ?? maximumBodyBytes[kind];
+		answered(Number(upstream.response.headers.get("Content-Length")) || limit);
 
 		const body = await attempt(
-			readBounded(upstream.response, maximumBytes ?? maximumBodyBytes[kind], {
-				received: answered,
+			readBounded(upstream.response, limit, {
+				received: () => {
+					answered();
+				},
 				withoutDrawings: kind === "subtitle" && maximumBytes !== undefined,
 			}),
 		);

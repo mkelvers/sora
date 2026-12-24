@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 
-import { minute, sequence } from "@sora/shared";
+import { attempt, minute, sequence } from "@sora/shared";
 
 import { Download } from "./download";
 import { Readahead } from "./readahead";
@@ -14,7 +14,12 @@ class Playback {
 	readonly #readahead = new Readahead();
 	#bytes: Uint8Array<ArrayBuffer>;
 	downloads = 0;
-	/** Downloads finish once this does. */
+	/** How many downloads delivered their segment. */
+	finished = 0;
+	/** Bytes of the segments hosts are sending right now, and the most there have been. */
+	inTransit = 0;
+	mostInTransit = 0;
+	/** Hosts answer at once with the size, and deliver the segment once this is done. */
 	hosts = Promise.resolve();
 	/** Which download fails, counting from one. */
 	failing = 0;
@@ -22,17 +27,35 @@ class Playback {
 	constructor(segmentMegabytes: number) {
 		this.#bytes = new Uint8Array(segmentMegabytes * megabyte);
 
-		spyOn(Download.prototype, "segment").mockImplementation(async () => {
+		spyOn(Download.prototype, "segment").mockImplementation(async (signal, announced) => {
 			this.downloads += 1;
 			const fails = this.downloads === this.failing;
-			await this.hosts;
+			const bytes = this.#bytes;
+			const cancelled = Promise.withResolvers<never>();
+			await Bun.sleep(0);
+
+			this.inTransit += bytes.byteLength;
+			signal?.addEventListener("abort", () => {
+				cancelled.reject(new StreamUpstreamError("Cancelled", null));
+			});
+			announced?.(bytes.byteLength);
+			this.mostInTransit = Math.max(this.mostInTransit, this.inTransit);
+
+			const { error } = await attempt(Promise.race([cancelled.promise, this.hosts]));
+			this.inTransit -= bytes.byteLength;
+
+			if (error) {
+				throw error;
+			}
 
 			if (fails) {
 				throw new StreamUpstreamError("The host is down", 503);
 			}
 
+			this.finished += 1;
+
 			return {
-				bytes: this.#bytes,
+				bytes,
 				contentType: null,
 			};
 		});
@@ -42,14 +65,14 @@ class Playback {
 		this.#bytes = new Uint8Array(segmentMegabytes * megabyte);
 	}
 
-	open(name: string) {
+	open(name: string, host = "cdn") {
 		const targets = Array.from({ length: 130 }, (_, index): StreamTarget => ({
 			accountId: "account",
 			expiresAt: 0,
 			headers: {},
 			kind: "segment",
 			mirrors: [],
-			url: `http://cdn.example.com/${name}/${index}.ts`,
+			url: `http://${host}.example.com/${name}/${index}.ts`,
 		}));
 
 		this.#readahead.remember(targets);
@@ -59,7 +82,7 @@ class Playback {
 
 	async warm(targets: StreamTarget[]) {
 		this.#readahead.warm(targets);
-		await Bun.sleep(0);
+		await Playback.settle();
 	}
 
 	/** Plays the videos side by side, one segment of each at a time. */
@@ -69,8 +92,13 @@ class Playback {
 
 		await sequence.all(targets, async (target) => {
 			await this.#readahead.read(target);
-			await Bun.sleep(0);
+			await Playback.settle();
 		});
+	}
+
+	/** Waits until hosts have answered and what they sent has led to nothing more. */
+	static async settle() {
+		await sequence.all(Array.from({ length: 6 }), () => Bun.sleep(0));
 	}
 
 	async bytesInMemory(videos: StreamTarget[][]) {
@@ -123,21 +151,67 @@ test("downloads nothing twice when the segments ahead take up the whole budget",
 	expect(playback.downloads).toBe(130);
 });
 
-test("keeps downloads in progress within the budget before segment sizes are known", async () => {
+test("cancels what is furthest ahead when segments turn out too large to hold", async () => {
 	const playback = new Playback(20);
+	const { promise, resolve } = Promise.withResolvers<undefined>();
+	playback.hosts = promise;
+
+	const video = [playback.open("large")];
+	const playing = playback.play(video, 0, 1);
+	await Playback.settle();
+
+	expect(playback.downloads).toBe(33);
+	expect(playback.inTransit).toBe(12 * 20 * megabyte);
+
+	resolve(undefined);
+	await playing;
+
+	// The segment that was read makes room for one that was cancelled.
+	expect(playback.finished).toBe(13);
+
+	await playback.play(video, 1, 130);
+
+	// The 21 cancelled ones were asked for again only once there was room.
+	expect(playback.downloads).toBe(130 + 21);
+	expect(playback.finished).toBe(130);
+});
+
+test("stays near the budget when a video's segments suddenly grow", async () => {
+	const playback = new Playback(0.5);
+	const videos = [playback.open("first"), playback.open("second"), playback.open("third")];
+	await playback.play(videos, 0, 30);
+
+	playback.resize(25);
+	const { promise, resolve } = Promise.withResolvers<undefined>();
+	playback.hosts = promise;
+	const playing = playback.play(videos, 30, 40);
+	await Playback.settle();
+	resolve(undefined);
+	await playing;
+
+	expect(playback.mostInTransit).toBeLessThanOrEqual(budget + 3 * 25 * megabyte);
+	expect(await playback.bytesInMemory(videos)).toBeLessThanOrEqual(budget + 3 * 25 * megabyte);
+});
+
+test("loads at most 32 segments ahead from one host, however many are watching", async () => {
+	const playback = new Playback(1);
 	const { promise, resolve } = Promise.withResolvers<undefined>();
 	playback.hosts = promise;
 
 	const videos = ["first", "second", "third", "fourth"].map((name) => playback.open(name));
 	const playing = videos.map((video) => playback.play([video], 0, 1));
+	await Playback.settle();
+	const together = playback.downloads;
 
-	// The four segments being watched come on top of what is loaded ahead.
-	const loadingAhead = (playback.downloads - videos.length) * 20 * megabyte;
+	const elsewhere = playback.play([playback.open("fifth", "other")], 0, 1);
+	await Playback.settle();
+	const withAnotherHost = playback.downloads;
 
 	resolve(undefined);
-	await Promise.all(playing);
+	await Promise.all([...playing, elsewhere]);
 
-	expect(loadingAhead).toBeLessThanOrEqual(budget);
+	expect(together).toBe(4 + 32);
+	expect(withAnotherHost).toBe(together + 33);
 });
 
 test("shares the room evenly with a viewer who joins when it is full", async () => {
@@ -180,22 +254,6 @@ test("asks for a failing segment once per read", async () => {
 	expect(playback.downloads).toBe(35);
 });
 
-test("does not judge a video's segments by its tiny init section", async () => {
-	const playback = new Playback(2.5);
-	await playback.play([playback.open("first"), playback.open("second")], 0, 10);
-	const neededByOthers = 2 * 32 * 2.5 * megabyte;
-
-	const large = playback.open("large");
-	playback.resize(0);
-	await playback.warm(large.slice(0, 1));
-
-	playback.resize(8);
-	playback.downloads = 0;
-	await playback.play([large], 0, 1);
-
-	expect(neededByOthers + playback.downloads * 8 * megabyte).toBeLessThanOrEqual(budget);
-});
-
 test("stays near the budget when several viewers play very large segments", async () => {
 	const playback = new Playback(20);
 	const videos = [playback.open("first"), playback.open("second"), playback.open("third")];
@@ -210,13 +268,13 @@ test("makes room by dropping segments loaded for viewers who left", async () => 
 
 	const left = [playback.open("first"), playback.open("second"), playback.open("third")];
 	await playback.play(left, 0, 2);
-	playback.downloads = 0;
+	playback.finished = 0;
 
 	const watched = [playback.open("new")];
 	await playback.play(watched, 0, 1);
-	expect(playback.downloads).toBeLessThan(33);
+	expect(playback.finished).toBeLessThan(33);
 
 	setSystemTime(new Date(Date.now() + minute));
 	await playback.play(watched, 1, 2);
-	expect(playback.downloads).toBe(34);
+	expect(playback.finished).toBe(34);
 });

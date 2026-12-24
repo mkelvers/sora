@@ -15,8 +15,8 @@ export class Download {
 		this.#target = target;
 	}
 
-	async segment(): Promise<Segment> {
-		const { bytes: body, headers } = await readTarget(this.#target);
+	async segment(signal?: AbortSignal, announced?: (mostBytes: number) => void): Promise<Segment> {
+		const { bytes: body, headers } = await readTarget(this.#target, signal, undefined, announced);
 		const disguised = isDisguised(body);
 		const contentType = headers.get("Content-Type");
 		let bytes = body;
