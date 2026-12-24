@@ -276,6 +276,41 @@ describe("a host that rate-limits", () => {
 	);
 });
 
+test("tells how large a segment is before reading it, and asks no mirror once cancelled", async () => {
+	const host = new ThrottlingHost([
+		{
+			body: "segment",
+			status: 200,
+		},
+	]);
+
+	host.start();
+
+	const cancelling = new AbortController();
+	const announced: number[] = [];
+
+	const read = readTarget(
+		{
+			accountId: "account",
+			expiresAt: 0,
+			headers: {},
+			kind: "segment",
+			mirrors: ["http://mirror.example.com/1.ts"],
+			url: "http://cdn.example.com/1.ts",
+		},
+		cancelling.signal,
+		undefined,
+		(mostBytes) => {
+			announced.push(mostBytes);
+			cancelling.abort();
+		},
+	);
+
+	await expect(read).rejects.toBeInstanceOf(StreamUpstreamError);
+	expect(announced).toEqual(["segment".length]);
+	expect(host.requests).toBe(1);
+});
+
 describe("readBounded", () => {
 	test("reads a body that fits", async () => {
 		const bytes = await readBounded(new Response("hello"), 5);
