@@ -1250,6 +1250,52 @@ describe("streams.resolve", () => {
 		]);
 	});
 
+	test("borrows the sub's signs for a dub without its own, as Death Note's Signs & Songs track", async () => {
+		fake.use([
+			{
+				extraSubtitles: { sub: ["English (English Signs & Songs [Redc4t])"] },
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+		fake.offered = [dub(), sub()];
+		const subTimeline = new Encode(1).boundaries;
+		timelines.set("https://anikoto.example/sub.m3u8", subTimeline);
+		timelines.set(
+			"https://anikoto.example/dub.m3u8",
+			subTimeline.map((time) => time + 2),
+		);
+
+		const playback = await streams.resolve(request, options, dependencies);
+		const [dubbed, subbed] = playback.media;
+		const signs = encodeURIComponent("English (English Signs & Songs [Redc4t])");
+
+		expect(
+			dubbed?.subtitles.map((track) => [
+				track.label,
+				track.kind,
+				decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+			]),
+		).toEqual([
+			[
+				"English (Translation)",
+				null,
+				'https://anikoto.example/en.vtt@[{"from":0,"offset":2,"rate":0}]',
+			],
+			[
+				"English (Signs, Translation)",
+				"signs",
+				`https://anikoto.example/sub/${signs}.vtt@[{"from":0,"offset":2,"rate":0}]`,
+			],
+		]);
+		expect(subbed?.subtitles.map((track) => track.label)).toEqual([
+			"English",
+			"English (Signs)",
+			"Portuguese",
+		]);
+	});
+
 	test("keeps the dub's own captions, transcript and signs without duplicate English tracks", async () => {
 		fake.use([
 			{

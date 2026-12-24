@@ -133,8 +133,16 @@ describe("subtitleKind", () => {
 	});
 
 	test("gives no kind when the cues contradict the label", () => {
-		expect(subtitleKind("English Signs", dialogue)).toBeNull();
 		expect(subtitleKind("English Closed Captions", signs)).toBeNull();
+	});
+
+	test("trusts a label naming signs alone over cues as many as dialogue's, as typeset signs come in Solo Leveling's Signs & Songs track", () => {
+		expect(subtitleKind("English (Signs & Songs / English / ASS / FLE)", dialogue)).toBe("signs");
+		expect(subtitleKind("English Signs", dialogue)).toBe("signs");
+		expect(
+			subtitleKind("English (English [Dialogue, Signs & Song (CicakRumah)])", dialogue),
+		).toBeNull();
+		expect(subtitleKind("English (Full Subtitles / Signs)", dialogue)).toBeNull();
 	});
 
 	test("falls back to the cues when the label says nothing", () => {

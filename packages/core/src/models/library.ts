@@ -60,6 +60,10 @@ export const SubtitleStyleSchema = z
 		edge_width: z.enum(["thin", "medium", "thick"]).meta({
 			description: "How thick the outline or shadow is.",
 		}),
+		original: z.boolean().meta({
+			description:
+				"Whether a track with an original ASS script shows it as made, with its own fonts, colours and placement, rather than in this style. The rest of this style applies to tracks without one, and to every track when false.",
+		}),
 		size: z.enum(["small", "medium", "large"]).meta({
 			description:
 				"How large the text is: `small` is three quarters of `medium`, `large` one and a half times it.",

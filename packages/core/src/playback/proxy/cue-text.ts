@@ -1,9 +1,10 @@
 export class CueText {
 	/**
-	 * ASS override blocks, such as `{\an8}` or `{\i1}`, and the `{=1393}` some
-	 * conversions number an animated sign's frames with.
+	 * ASS braces, which never show: override blocks such as `{\an8}`, the `{=1393}`
+	 * some conversions number an animated sign's frames with, and comments such as
+	 * the `{*Yoonho-san}` a script keeps an alternate wording in.
 	 */
-	static readonly #override = /\{[\\=][^}]*\}/gu;
+	static readonly #override = /\{[^}]*\}/gu;
 
 	/** A vector drawing, such as `m 0 0 l 300 0 300 70 0 70`: nothing but commands and points. */
 	static readonly #drawing = /^m(?:\s+-?[\d.]+){2}(?:\s+(?:[mnlbspc]|-?[\d.]+))*$/u;
@@ -24,9 +25,10 @@ export class CueText {
 
 	static marksSigns(texts: readonly CueText[]) {
 		/** The least share of a track's cues its plain dialogue makes up when bold marks signs. */
-		const dialogueShare = 0.1;
+		const dialogueShare = 0.5;
 
-		// Some tracks bold their dialogue too, and their bold marks no signs.
+		// Some tracks bold their dialogue too, and leave only their songs plain,
+		// as Death Note's fansub track does; their bold marks no signs.
 		const plain = texts.filter((text) => !text.sign).length;
 
 		return plain >= texts.length * dialogueShare;

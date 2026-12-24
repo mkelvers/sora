@@ -54,6 +54,22 @@ export const SubtitleTrackSchema = z.object({
 		description: "BCP 47 language tag.",
 		example: "en",
 	}),
+	script: z
+		.object({
+			fonts: z.url().meta({
+				description:
+					"JSON `{ complete: boolean, fonts: string[] }`: the font files the script uses, each relative to this URL, and whether they cover every font it names. Expires with the playback.",
+			}),
+			url: z.url().meta({
+				description:
+					"The ASS script through Sora's proxy, timed to these sources. Expires with the playback.",
+			}),
+		})
+		.nullable()
+		.meta({
+			description:
+				"The track's original ASS script, with its own fonts, colours and placement, when the provider ships one; `url` is then a WebVTT copy that lost them. Null for a track with no script.",
+		}),
 	url: z.url().meta({
 		description:
 			"The subtitle file through Sora's proxy; hand it to the player as is. Expires with the playback.",

@@ -119,10 +119,22 @@ export const resolveEpisode = async (
 				...source,
 				url: `/api/stream/${new URL(source.url).pathname.split("/").pop()}`,
 			})),
-			subtitles: media.subtitles.map((track) => ({
-				...track,
-				url: `/api/stream/${new URL(track.url).pathname.split("/").pop()}`,
-			})),
+			subtitles: media.subtitles.map((track) => {
+				let script = null;
+
+				if (track.script) {
+					script = {
+						fonts: `/api/stream/${new URL(track.script.fonts).pathname.split("/").pop()}`,
+						url: `/api/stream/${new URL(track.script.url).pathname.split("/").pop()}`,
+					};
+				}
+
+				return {
+					...track,
+					script,
+					url: `/api/stream/${new URL(track.url).pathname.split("/").pop()}`,
+				};
+			}),
 		})),
 		status: "ready",
 	};

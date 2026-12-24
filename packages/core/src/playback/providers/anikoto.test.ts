@@ -50,7 +50,9 @@ class Site {
 	/** The pages of one player, naming `file` as episode 1's video. */
 	static serving(player: string, file: string) {
 		return {
-			[`${player}/getSources?id=23417`]: JSON.stringify({ sources: { file } }),
+			[`${player}/getSources?id=23417&platform=OTHER&st=other`]: JSON.stringify({
+				sources: { file },
+			}),
 			[`${player}/s-2/1/sub`]: embedPage,
 		};
 	}
@@ -192,11 +194,11 @@ describe("AniKoto skip segments", () => {
 		await skipSegments(provider, "anikoto:107260", "dub");
 
 		expect(requested.toSorted()).toEqual([
-			"https://megaplay.buzz/stream/getSources?id=23417",
+			"https://megaplay.buzz/stream/getSources?id=23417&platform=OTHER&st=other",
 			"https://megaplay.buzz/stream/s-2/107260/dub",
-			"https://megaplay.buzz/videojs/stream/getSources?id=23417",
+			"https://megaplay.buzz/videojs/stream/getSources?id=23417&platform=OTHER&st=other",
 			"https://megaplay.buzz/videojs/stream/s-2/107260/dub",
-			"https://vidtube.site/stream/getSources?id=23417",
+			"https://vidtube.site/stream/getSources?id=23417&platform=OTHER&st=other",
 			"https://vidtube.site/stream/s-2/107260/dub",
 		]);
 	});
@@ -304,6 +306,69 @@ describe("AniKoto skip segments", () => {
 				end: 1390,
 				kind: "ending",
 				start: 1300,
+			},
+		]);
+	});
+});
+
+describe("AniKoto subtitles", () => {
+	test("pairs a styled track's script with the WebVTT copy MegaPlay also lists, as for Death Note episode 1, past entries that are no URL", async () => {
+		const folder = "https://cdn.example.com/anime/a/b";
+
+		const { provider } = new Site({
+			"/stream/getSources": JSON.stringify({
+				sources: {
+					file: "https://cdn.example.com/master.m3u8",
+				},
+				tracks: [
+					{
+						file: `${folder}/subtitles/track_0_eng.ass`,
+						fonts: [`${folder}/fonts/Gandhi Sans.ttf`, "fonts/Cabin.ttf"],
+						kind: "captions",
+						label: "English (English Dialogue [Redc4t])",
+						styled: true,
+					},
+					{
+						file: `${folder}/subtitles/track_0_eng.vtt`,
+						kind: "captions",
+						label: "English (English Dialogue [Redc4t])",
+					},
+					{
+						file: `${folder}/subtitles/track_1_ita.vtt`,
+						kind: "captions",
+						label: "Italian",
+					},
+					{
+						file: `${folder}/thumbnails.vtt`,
+						kind: "thumbnails",
+					},
+					{
+						file: "thumbnails/sprite.vtt",
+						kind: "thumbnails",
+					},
+				],
+			}),
+			"/stream/s-2/1/sub": embedPage,
+		});
+
+		const { videos } = await provider.resolveStream("anikoto:1", "sub");
+
+		expect(
+			videos[0]?.subtitles.map(({ script, url }) => ({
+				script,
+				url,
+			})),
+		).toEqual([
+			{
+				script: {
+					fonts: [`${folder}/fonts/Gandhi Sans.ttf`],
+					url: `${folder}/subtitles/track_0_eng.ass`,
+				},
+				url: `${folder}/subtitles/track_0_eng.vtt`,
+			},
+			{
+				script: undefined,
+				url: `${folder}/subtitles/track_1_ita.vtt`,
 			},
 		]);
 	});

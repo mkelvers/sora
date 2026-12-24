@@ -7,8 +7,19 @@ import { StreamTokenError } from "../../errors";
 import type { TimelineShift } from "../streams/align";
 import { Secret } from "./secret";
 
-/** `file` is a progressive video. `subtitle` may be retimed by `shifts`. */
-export type StreamTargetKind = "playlist" | "segment" | "subtitle" | "key" | "file";
+/**
+ * `file` is a progressive video. `subtitle` and `script`, an ASS script, may be
+ * retimed by `shifts`. `fonts` lists the fonts its script uses, and `font` is one.
+ */
+export type StreamTargetKind =
+	| "playlist"
+	| "segment"
+	| "subtitle"
+	| "key"
+	| "file"
+	| "script"
+	| "fonts"
+	| "font";
 
 /** An upstream resource the proxy is authorized to fetch. */
 export interface StreamTarget {
@@ -26,14 +37,18 @@ export interface StreamTarget {
 	shifts?: TimelineShift[];
 	/** For a master playlist, the BCP 47 language of the audio players should start with, such as a dub's `en`. */
 	audio?: string;
+	/** For `fonts`, every font file shipped beside the script `url` names. */
+	fonts?: string[];
 }
 
 export class StreamToken {
 	static readonly #schema = z.object({
 		a: z.string().min(1),
 		e: z.number().int().positive(),
+		/** Font files, relative to `u` to keep the token short enough for a URL. */
+		f: z.array(z.string().min(1)).optional(),
 		h: z.record(z.string(), z.string()),
-		k: z.enum(["playlist", "segment", "subtitle", "key", "file"]),
+		k: z.enum(["playlist", "segment", "subtitle", "key", "file", "script", "fonts", "font"]),
 		l: z.string().min(1).optional(),
 		m: z.array(
 			z.url({
@@ -55,6 +70,28 @@ export class StreamToken {
 
 	readonly #secret: Secret;
 
+	static #relative(base: string, target: string) {
+		const from = new URL(base);
+		const to = new URL(target);
+
+		const elsewhere = from.origin !== to.origin || to.search || to.hash;
+
+		if (elsewhere) {
+			return to.toString();
+		}
+
+		const folders = from.pathname.split("/").slice(0, -1);
+		const segments = to.pathname.split("/");
+		let shared = 0;
+
+		while (shared < folders.length && folders[shared] === segments[shared]) {
+			shared += 1;
+		}
+
+		// `./` keeps a name with a colon from reading as a scheme.
+		return [".", ...folders.slice(shared).map(() => ".."), ...segments.slice(shared)].join("/");
+	}
+
 	constructor(secret: string) {
 		this.#secret = new Secret(secret);
 	}
@@ -68,6 +105,7 @@ export class StreamToken {
 				JSON.stringify({
 					a: target.accountId,
 					e: target.expiresAt,
+					f: target.fonts?.map((font) => StreamToken.#relative(target.url, font)),
 					h: target.headers,
 					k: target.kind,
 					l: target.audio,
@@ -134,6 +172,7 @@ export class StreamToken {
 			accountId: parsed.data.a,
 			audio: parsed.data.l,
 			expiresAt: parsed.data.e,
+			fonts: parsed.data.f?.map((font) => new URL(font, parsed.data.u).toString()),
 			headers: parsed.data.h,
 			kind: parsed.data.k,
 			mirrors: parsed.data.m,

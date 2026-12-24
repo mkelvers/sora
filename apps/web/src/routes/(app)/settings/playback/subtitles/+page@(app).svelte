@@ -97,6 +97,17 @@
 		},
 	];
 
+	const looks: Choice<"original" | "mine">[] = [
+		{
+			label: "Original When Available",
+			value: "original",
+		},
+		{
+			label: "Always My Style",
+			value: "mine",
+		},
+	];
+
 	const opacities: Choice<SubtitleStyle["background_opacity"]>[] = [
 		{
 			label: "0%",
@@ -233,7 +244,18 @@
 			</div>
 		</figure>
 
-		<section class="mt-8" aria-labelledby="subtitle-text">
+		<section class="mt-8" aria-labelledby="subtitle-look">
+			<h2 id="subtitle-look" class="text-lg font-semibold">Look</h2>
+			<div class="mt-4 grid gap-x-6 gap-y-6 sm:grid-cols-2">
+				{@render field("Styling", looks, style.original ? "original" : "mine", (value) =>
+					save({
+						original: value === "original",
+					}),
+				)}
+			</div>
+		</section>
+
+		<section class="mt-10" aria-labelledby="subtitle-text">
 			<h2 id="subtitle-text" class="text-lg font-semibold">Text</h2>
 			<div class="mt-4 grid gap-x-6 gap-y-6 sm:grid-cols-2">
 				{@render field("Size", sizes, style.size, (value) =>

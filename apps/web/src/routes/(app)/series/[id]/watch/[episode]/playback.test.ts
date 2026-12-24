@@ -153,6 +153,7 @@ const media = {
 			kind: "dialogue",
 			label: "English",
 			language: "en",
+			script: null,
 			url: "https://sora.test/v1/streams/subtitle",
 		},
 	],
@@ -247,6 +248,7 @@ test("resolves fresh media and uses playback metadata on retry", async () => {
 						kind: "dialogue",
 						label: "English",
 						language: "en",
+						script: null,
 						url: "/api/stream/subtitle",
 					},
 				],
@@ -278,6 +280,40 @@ test("asks for another provider and keeps its identity with the replacement stre
 			{
 				provider: "replacement",
 				sources: [{ url: "/api/stream/video" }],
+			},
+		],
+		status: "ready",
+	});
+});
+
+test("serves a track's ASS script and its font list through the web app too", async () => {
+	const { sora } = new Fixture().resolve([
+		{
+			...media,
+			subtitles: [
+				{
+					...media.subtitles[0],
+					script: {
+						fonts: "https://sora.test/v1/streams/fonts",
+						url: "https://sora.test/v1/streams/script",
+					},
+				},
+			],
+		},
+	]);
+
+	expect(await resolveEpisode(sora, address)).toMatchObject({
+		media: [
+			{
+				subtitles: [
+					{
+						script: {
+							fonts: "/api/stream/fonts",
+							url: "/api/stream/script",
+						},
+						url: "/api/stream/subtitle",
+					},
+				],
 			},
 		],
 		status: "ready",
