@@ -53,6 +53,21 @@ export const getPlayback = query(
 	(address) => resolveEpisode(remoteViewer().sora, address),
 );
 
+export const startPlayback = command(
+	z.object({
+		episode: z.number().int().positive(),
+		seriesId: z.string(),
+	}),
+	async ({ seriesId, episode }) => {
+		await remoteViewer().sora.request(route.startPlayback, {
+			params: {
+				episode,
+				series_id: seriesId,
+			},
+		});
+	},
+);
+
 export const getPlaybackPreferences = query(async () => {
 	const { sora, profile } = remoteViewer();
 

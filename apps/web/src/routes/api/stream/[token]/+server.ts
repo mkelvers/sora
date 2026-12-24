@@ -33,6 +33,10 @@ export const GET: RequestHandler = async ({ params, request, locals, cookies }) 
 		headers.set("Range", range);
 	}
 
+	if (request.headers.has("x-sora-preparing")) {
+		headers.set("X-Sora-Preparing", "1");
+	}
+
 	const { data: upstream, error: unreachable } = await attempt(
 		fetch(`${SORA_API_URL}/v1/streams/${encodeURIComponent(params.token)}`, {
 			headers,

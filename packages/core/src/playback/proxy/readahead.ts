@@ -47,9 +47,19 @@ class Readahead {
 		}
 	}
 
-	async read(target: StreamTarget) {
+	async read(target: StreamTarget, preparing = false) {
+		/**
+		 * Hosts serve new segments at about the stream's own bitrate, so only parallel fetches
+		 * let playback get ahead.
+		 */
+		let segmentsAhead = 32;
+
+		if (preparing) {
+			segmentsAhead = 2;
+		}
+
 		const segment = this.#load(target);
-		this.#fetchAhead(target);
+		this.#fetchAhead(target, segmentsAhead);
 
 		return await segment;
 	}
@@ -131,13 +141,7 @@ class Readahead {
 		}
 	}
 
-	#fetchAhead(target: StreamTarget) {
-		/**
-		 * Hosts serve new segments at about the stream's own bitrate, so only parallel fetches
-		 * let playback get ahead.
-		 */
-		const segmentsAhead = 32;
-
+	#fetchAhead(target: StreamTarget, segmentsAhead: number) {
 		const position = this.#positions.get(target.url);
 
 		if (!position) {

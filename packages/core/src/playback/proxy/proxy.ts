@@ -266,6 +266,8 @@ export const serveStream = async (
 		/** The signed-in account asking; the token must have been issued to it. */
 		accountId: string;
 		range: string | null;
+		/** Whether the player only gets ready for an episode that may never be played. */
+		preparing?: boolean;
 		signal?: AbortSignal;
 	},
 ): Promise<Response> => {
@@ -278,7 +280,7 @@ export const serveStream = async (
 	const resource = new Resource(target);
 
 	if (target.kind === "segment" && !request.range) {
-		return await resource.whole();
+		return await resource.whole(request.preparing);
 	}
 
 	// Rewritten playlists use bare relative tokens, so the token must be the last path

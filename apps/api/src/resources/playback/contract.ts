@@ -44,7 +44,7 @@ export const contract = {
 	}),
 	getStream: createRoute({
 		description:
-			"Serves a playlist, segment, file, or subtitle through the stream proxy. `getPlayback` hands out these URLs. Only the Sora web app's server may call this and `getPlayback`, with its client key in `X-Sora-Client-Key`, for the account the token was issued to; players reach it through the web app, never directly. Playlists reference their children by relative token, so the token must stay the last path segment. `Range` is honoured for seeking.",
+			"Serves a playlist, segment, file, or subtitle through the stream proxy. `getPlayback` hands out these URLs. Only the Sora web app's server may call this and `getPlayback`, with its client key in `X-Sora-Client-Key`, for the account the token was issued to; players reach it through the web app, never directly. A player loading an episode that isn't being watched yet sends `X-Sora-Preparing`, so only a few segments are fetched ahead. Playlists reference their children by relative token, so the token must stay the last path segment. `Range` is honoured for seeking.",
 		method: "get",
 		operationId: "getStream",
 		path: "/streams/{token}",
@@ -79,6 +79,23 @@ export const contract = {
 			502: problem("The upstream host failed."),
 		},
 		summary: "Fetch a stream resource",
+		tags: ["Playback"],
+	}),
+	startPlayback: createRoute({
+		description:
+			"Tells Sora that someone started watching the episode, so its openings and endings, and the next episode's, are looked for. `getPlayback` alone doesn't say so, since players also resolve episodes that are never opened.",
+		method: "post",
+		operationId: "startPlayback",
+		path: "/series/{series_id}/episodes/{episode}/playback/started",
+		request: {
+			params: EpisodeParams,
+		},
+		responses: {
+			204: {
+				description: "Noted.",
+			},
+		},
+		summary: "Report that an episode started playing",
 		tags: ["Playback"],
 	}),
 };

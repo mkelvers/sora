@@ -220,11 +220,7 @@ export const detectSegmentsTask = "detect-skip-segments";
 export interface SkipDetectionPayload {
 	seriesId: string;
 	episode: number;
-	/**
-	 * Asked for ahead of the episode being played, rather than by its own
-	 * playback, so an episode already looked at is passed over without
-	 * resolving its videos.
-	 */
+	/** Passes over an episode already looked at, without resolving its videos. */
 	ahead?: boolean;
 }
 
