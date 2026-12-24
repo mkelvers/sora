@@ -70,9 +70,20 @@ export const handlers = new OpenAPIHono<V1Env>({
 		);
 	})
 
+	.openapi(contract.startPlayback, async (c) => {
+		const { series_id, episode } = c.req.valid("param");
+		await streams.started({
+			episode,
+			seriesId: series_id,
+		});
+
+		return c.body(null, 204);
+	})
+
 	.openapi(contract.getStream, (c) =>
 		serveStream(c.req.valid("param").token, {
 			accountId: c.get("accountId"),
+			preparing: c.req.header("x-sora-preparing") !== undefined,
 			range: c.req.header("range") ?? null,
 			signal: c.req.raw.signal,
 		}),

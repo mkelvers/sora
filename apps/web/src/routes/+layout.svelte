@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onNavigate } from "$app/navigation";
 	import favicon from "$lib/assets/favicon.png";
+	import Intent from "$routes/(app)/series/[id]/watch/[episode]/components/intent.svelte";
 	import { prefersReducedMotion } from "svelte/motion";
 
 	import "./layout.css";
@@ -49,5 +50,7 @@
 	<meta name="theme-color" content="#000000" />
 	<meta property="og:site_name" content="Sora" />
 </svelte:head>
+
+<Intent />
 
 {@render children()}

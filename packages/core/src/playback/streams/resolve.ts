@@ -30,7 +30,7 @@ import type { Playlist, PlaylistReader } from "../proxy/proxy";
 import type { StreamTargetKind } from "../proxy/token";
 import { playlistHostMirrors } from "../proxy/upstream";
 import { StreamUpstreamError } from "../proxy/upstream-error";
-import { loadDetections, isDue, videoKey } from "../skips/store";
+import { loadDetections, videoKey } from "../skips/store";
 import type { SkipDetection, StoredSkipDetection } from "../skips/store";
 import { align, invertShifts, shiftTime } from "./align";
 import type { TimelineShift } from "./align";
@@ -453,7 +453,7 @@ class Resolution {
 		return aligned.data;
 	}
 
-	async settleSkips(results: VersionResult[], request: z.output<typeof PlaybackRequestSchema>) {
+	async settleSkips(results: VersionResult[]) {
 		/**
 		 * How long checking skip segments against a video's length may hold playback;
 		 * past it they go unchecked.
@@ -496,19 +496,6 @@ class Resolution {
 					fitToVideo(version.skip_segments, timeline.data?.duration ?? null),
 					detections.get(key)?.detection,
 				);
-			}),
-		);
-
-		if (versions.some(({ key }) => isDue(detections.get(key)))) {
-			void attempt(dependencies.requestSkipDetection(request));
-		}
-
-		// Looked at ahead of time, so its segments are settled before it is played.
-		void attempt(
-			dependencies.requestSkipDetection({
-				...request,
-				ahead: true,
-				episode: request.episode + 1,
 			}),
 		);
 	}
@@ -1047,7 +1034,7 @@ export const streams = {
 		}
 
 		await resolution.shareSubtitles(results);
-		await resolution.settleSkips(results, parsed.data);
+		await resolution.settleSkips(results);
 
 		const media = results.flatMap((result) => {
 			if (result.version) {
@@ -1076,6 +1063,24 @@ export const streams = {
 			seriesId,
 			episode,
 			results.flatMap((result) => result.attempts),
+		);
+	},
+
+	async started(
+		request: PlaybackRequest,
+		dependencies: Pick<PlaybackDependencies, "requestSkipDetection"> = live,
+	) {
+		const { seriesId, episode } = PlaybackRequestSchema.parse(request);
+
+		// The next episode's segments are then settled before it is played.
+		await Promise.all(
+			[episode, episode + 1].map((number) =>
+				dependencies.requestSkipDetection({
+					ahead: true,
+					episode: number,
+					seriesId,
+				}),
+			),
 		);
 	},
 

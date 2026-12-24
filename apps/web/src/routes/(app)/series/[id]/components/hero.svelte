@@ -10,6 +10,7 @@
 	import { getLibrary } from "$routes/(app)/library.svelte";
 	import { act } from "$routes/(app)/notice.svelte";
 	import { startRewatch } from "$routes/(app)/series/[id]/series.remote";
+	import { preparations } from "$routes/(app)/series/[id]/watch/[episode]/preparation.svelte";
 	import type { FranchisePart, Series, SeriesProgress } from "@sora/sdk";
 	import { BookmarkSimpleIcon, DotsThreeVerticalIcon, PlayIcon, TrophyIcon } from "phosphor-svelte";
 
@@ -116,10 +117,20 @@
 		}
 
 		return {
+			episode,
 			href: `/series/${series.id}/watch/${episode}`,
 			label,
 			rewatch,
 		};
+	});
+
+	$effect(() => {
+		if (play) {
+			preparations.renew({
+				episode: String(play.episode),
+				seriesId: series.id,
+			});
+		}
 	});
 
 	const announced = $derived.by(() => {

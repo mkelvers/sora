@@ -9,6 +9,9 @@ import { on } from "svelte/events";
 import { createSubscriber } from "svelte/reactivity";
 import { z } from "zod";
 
+import { fitQuality, HlsStream, loadHls } from "./hls-stream";
+import type { Quality } from "./hls-stream";
+
 type Source = PlaybackMedia["sources"][number];
 
 interface Range {
@@ -16,14 +19,9 @@ interface Range {
 	end: number;
 }
 
-interface Quality {
-	height: number;
-	level: number;
-}
+type TakePrepared = (url: string, start: number) => HlsStream | undefined;
 
 const preferences = new Preferences("player");
-
-const forwardBufferSeconds = 120;
 
 if (browser) {
 	attempt(import("hls.js"));
@@ -58,15 +56,7 @@ export class Player {
 	qualities = $state<Quality[]>([]);
 	quality = $state<number | null>(null);
 
-	chosen = $derived.by(() => {
-		const { quality } = this;
-
-		if (quality === null) {
-			return;
-		}
-
-		return this.qualities.find((candidate) => candidate.height <= quality) ?? this.qualities.at(-1);
-	});
+	chosen = $derived(fitQuality(this.qualities, this.quality));
 
 	silent = $derived(this.muted || this.volume === 0);
 
@@ -309,6 +299,7 @@ export class Player {
 		(
 			source: Source | undefined,
 			onFailure: (source: Source) => void,
+			take: TakePrepared,
 		): Attachment<HTMLVideoElement> =>
 		(video) => {
 			if (!source) {
@@ -356,7 +347,7 @@ export class Player {
 				onFailure(source);
 			};
 
-			const stop = this.#loadStream(video, source, start, failed);
+			const stop = this.#loadStream(video, source, start, failed, take);
 
 			return () => {
 				this.#resume ??= video.currentTime || start;
@@ -375,109 +366,80 @@ export class Player {
 			};
 		};
 
-	#loadStream(video: HTMLVideoElement, { format, url }: Source, start: number, failed: () => void) {
+	#loadStream(
+		video: HTMLVideoElement,
+		{ format, url }: Source,
+		start: number,
+		failed: () => void,
+		take: TakePrepared,
+	) {
 		if (format !== "hls") {
 			return Player.#native(video, url, start, failed);
 		}
 
-		const megabyte = 1000 * 1000;
-
-		let hls: Hls | undefined;
+		let stream = take(url, start);
 		let stopNative: (() => void) | undefined;
 		let detached = false;
 
 		void (async () => {
-			const loaded = await attempt(import("hls.js"));
+			const HlsPlayer = await loadHls();
 
 			if (detached) {
 				return;
 			}
 
-			if (loaded.error || !loaded.data.default.isSupported()) {
+			if (!HlsPlayer) {
 				stopNative = Player.#native(video, url, start, failed);
 
 				return;
 			}
 
-			const Hls = loaded.data.default;
-			let memory = 4;
+			const prepared = stream;
 
-			if ("deviceMemory" in navigator) {
-				memory = Number(navigator.deviceMemory);
-			}
+			const current =
+				prepared ??
+				new HlsStream(HlsPlayer, {
+					quality: this.quality,
+					start,
+					url,
+				});
 
-			hls = new Hls({
-				abrEwmaDefaultEstimate: 10_000_000,
-				backBufferLength: 30,
-				fragLoadPolicy: {
-					default: {
-						errorRetry: {
-							maxNumRetry: 2,
-							maxRetryDelayMs: 4000,
-							retryDelayMs: 500,
-						},
-						maxLoadTimeMs: 120_000,
-						maxTimeToFirstByteMs: 30_000,
-						timeoutRetry: {
-							maxNumRetry: 4,
-							maxRetryDelayMs: 0,
-							retryDelayMs: 0,
-						},
-					},
-				},
-				maxBufferLength: forwardBufferSeconds,
-				maxBufferSize: Math.min(memory * 25, 200) * megabyte,
-				maxMaxBufferLength: forwardBufferSeconds,
-				startPosition: start,
-			});
+			const { hls } = current;
+			stream = current;
 			this.#instance = hls;
 
-			hls.on(Hls.Events.MANIFEST_PARSED, () => {
-				const best = new Map<number, number>();
-
-				for (const [index, level] of (hls?.levels ?? []).entries()) {
-					if (level.height > 0) {
-						best.set(level.height, index);
-					}
-				}
-
-				this.qualities = [...best]
-					.map(([height, level]): Quality => ({
-						height,
-						level,
-					}))
-					.toSorted((left, right) => right.height - left.height);
-
-				if (hls && this.chosen) {
-					hls.nextLevel = this.chosen.level;
-				}
-			});
-
 			let recovered = false;
-			hls.on(Hls.Events.ERROR, (_, data) => {
+			hls.on(HlsPlayer.Events.ERROR, (_, data) => {
 				if (!data.fatal) {
 					return;
 				}
 
-				const canRecover = data.type === Hls.ErrorTypes.MEDIA_ERROR && video.error && !recovered;
+				const canRecover =
+					data.type === HlsPlayer.ErrorTypes.MEDIA_ERROR && video.error && !recovered;
 
 				if (canRecover) {
 					recovered = true;
-					hls?.recoverMediaError();
+					hls.recoverMediaError();
 
 					return;
 				}
 
 				failed();
 			});
-			hls.loadSource(url);
-			hls.attachMedia(video);
+
+			if (!prepared) {
+				current.load();
+			}
+
+			current.attach(video, (qualities) => {
+				this.qualities = qualities;
+			});
 		})();
 
 		return () => {
 			detached = true;
 			stopNative?.();
-			hls?.destroy();
+			stream?.destroy();
 			this.#instance = undefined;
 			this.qualities = [];
 		};

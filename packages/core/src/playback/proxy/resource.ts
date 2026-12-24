@@ -15,8 +15,8 @@ export class Resource {
 		this.#target = target;
 	}
 
-	async whole() {
-		const segment = await readahead.read(this.#target);
+	async whole(preparing?: boolean) {
+		const segment = await readahead.read(this.#target, preparing);
 
 		const headers = new Headers({
 			"Cache-Control": "private, max-age=3600",

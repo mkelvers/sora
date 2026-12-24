@@ -624,24 +624,16 @@ describe("streams.resolve", () => {
 			expect(playback.media.length).toBeGreaterThan(0);
 		});
 
-		test("asks for the episode's songs to be looked for, and the next episode's", async () => {
+		test("asks for no songs to be looked for, since the episode may never be played", async () => {
 			await subSkipSegments();
 
-			expect(detectionRequests.toSorted()).toEqual([3, 4]);
+			expect(detectionRequests).toEqual([]);
 		});
 
-		test("asks only for the next episode once this one has been looked at", async () => {
-			detections.set(videoKey(subUrl), {
-				checkedAt: new Date(),
-				detection: {
-					ending: null,
-					opening: null,
-				},
-				songs: 2,
-			});
-			await subSkipSegments();
+		test("asks for the episode's songs to be looked for once it starts, and the next episode's", async () => {
+			await streams.started(request, dependencies);
 
-			expect(detectionRequests).toEqual([4]);
+			expect(detectionRequests.toSorted()).toEqual([3, 4]);
 		});
 	});
 

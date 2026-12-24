@@ -83,6 +83,8 @@ const webClient = createMiddleware<V1Env>(async (c, proceed) => {
 // Media goes only to the web app's server. Segments arrive by the hundred, so streams get their own limit.
 api.use(playback.getPlayback.getRoutingPath(), webClient);
 
+api.use(playback.startPlayback.getRoutingPath(), webClient);
+
 api.use(
 	playback.getStream.getRoutingPath(),
 	webClient,

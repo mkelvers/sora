@@ -7,12 +7,17 @@
 	import { nextEpisodeAddress } from "$lib/series-navigation";
 	import { failedPlayback } from "$routes/(app)/series/[id]/series.svelte";
 	import {
-		getEpisode,
+		prepareNextFrom,
+		resumePosition,
+	} from "$routes/(app)/series/[id]/watch/[episode]/address";
+	import type { WatchMedia } from "$routes/(app)/series/[id]/watch/[episode]/playback.server";
+	import { preparations } from "$routes/(app)/series/[id]/watch/[episode]/preparation.svelte";
+	import {
 		getPlayback,
 		getPlaybackPreferences,
-		getProgress,
 		savePlaybackPreferences,
 		saveProgress,
+		startPlayback,
 	} from "$routes/(app)/series/[id]/watch/[episode]/watch.remote";
 	import { Player } from "$routes/(app)/series/[id]/watch/[episode]/watch.svelte";
 	import { chooseVersion } from "@sora/sdk";
@@ -27,7 +32,6 @@
 	import { CaretLeftIcon, CircleNotchIcon } from "phosphor-svelte";
 	import { onDestroy, untrack } from "svelte";
 
-	import type { WatchMedia } from "../playback.server";
 	import Controls from "./controls.svelte";
 	import { ProgressReports } from "./progress-reports";
 	import type { ProgressAddress, ProgressSnapshot } from "./progress-reports";
@@ -106,11 +110,7 @@
 			return resume.position;
 		}
 
-		if (progress && !progress.finished) {
-			return progress.position_seconds;
-		}
-
-		return 0;
+		return resumePosition(progress);
 	});
 
 	const player = new Player(
@@ -138,28 +138,6 @@
 		| { status: "failed" };
 
 	let recovery = $state.raw<Recovery>();
-
-	$effect(() => {
-		if (player.duration > 0 && player.duration - player.time <= 60) {
-			nearing = true;
-		}
-	});
-
-	const upcoming = $derived.by(() => {
-		if (!nearing) {
-			return;
-		}
-
-		return nextAddress;
-	});
-
-	$effect(() => {
-		if (upcoming) {
-			void [getEpisode(upcoming), getPlayback(upcoming), getProgress(upcoming)].map(
-				(query) => query.current,
-			);
-		}
-	});
 
 	const media = $derived.by(() => {
 		if (recovery?.status === "ready") {
@@ -320,7 +298,20 @@
 
 	const progressError = "Your progress couldn’t be saved.";
 
+	$effect(() => {
+		if (player.duration > 0 && player.time >= prepareNextFrom(player.duration, ending)) {
+			nearing = true;
+		}
+	});
+
+	$effect(() => {
+		if (nearing && nextAddress) {
+			preparations.prepare(nextAddress);
+		}
+	});
+
 	interface Session {
+		started?: boolean;
 		address: ProgressAddress;
 		ending?: number;
 		lastSnapshot?: ProgressSnapshot;
@@ -574,6 +565,17 @@
 		onclick={player.onclick}
 		ondblclick={player.toggleFullscreen}
 		onplay={() => (player.paused = false)}
+		onplaying={() => {
+			if (!session.started) {
+				session.started = true;
+				void attempt(
+					startPlayback({
+						episode: address.episode,
+						seriesId: address.seriesId,
+					}),
+				);
+			}
+		}}
 		onpause={() => {
 			if (selected) {
 				player.paused = true;
@@ -595,7 +597,16 @@
 				reset: false,
 			});
 		}}
-		{@attach player.stream(selected?.sources[0], streamFailed)}
+		{@attach player.stream(selected?.sources[0], streamFailed, (url, from) =>
+			preparations.take(
+				{
+					episode: String(session.address.episode),
+					seriesId: session.address.seriesId,
+				},
+				url,
+				from,
+			),
+		)}
 		{@attach selected ? player.playback : undefined}
 	>
 		{#each selected?.subtitles ?? [] as track (track.url)}

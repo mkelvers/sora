@@ -10,6 +10,7 @@
 	import { audioLabel, tmdbImage, tmdbSrcset } from "$lib/utils";
 	import { dismissContinueWatching, getContinueWatching } from "$routes/(app)/(home)/home.remote";
 	import { act } from "$routes/(app)/notice.svelte";
+	import { preparations } from "$routes/(app)/series/[id]/watch/[episode]/preparation.svelte";
 	import type { ContinueWatching } from "@sora/sdk";
 	import { TrashIcon } from "phosphor-svelte";
 
@@ -18,6 +19,17 @@
 	}: {
 		items: ContinueWatching[];
 	} = $props();
+
+	$effect(() => {
+		const [first] = items;
+
+		if (first) {
+			preparations.renew({
+				episode: String(first.episode),
+				seriesId: first.series.id,
+			});
+		}
+	});
 
 	const label = (item: ContinueWatching, where: string) => {
 		const started = item.position_seconds > 0;
