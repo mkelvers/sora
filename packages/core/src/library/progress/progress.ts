@@ -384,6 +384,7 @@ export const progress = {
 		const [state] = await db
 			.select({
 				rewatchStartedAt: seriesState.rewatchStartedAt,
+				status: seriesState.status,
 			})
 			.from(seriesState)
 			.where(and(eq(seriesState.userId, userId), eq(seriesState.seriesId, seriesId)))
@@ -419,6 +420,25 @@ export const progress = {
 		} else if (last && !finished) {
 			const upcoming = await viewer.next([last]);
 			next = upcoming.get(seriesId) ?? null;
+		}
+
+		const done = new Set(rows.filter((row) => row.finished).map((row) => row.episode));
+		const skipped = seriesEpisodes.find((candidate) => !done.has(candidate.number));
+
+		// Someone who marked the series completed is not coming back for what they skipped.
+		const offersSkipped = last && !next && !rewatch && skipped && state?.status !== "completed";
+
+		if (offersSkipped) {
+			const resumed = await viewer.next([
+				{
+					episode: skipped.number,
+					finished: false,
+					rewatch,
+					seriesId,
+				},
+			]);
+
+			next = resumed.get(seriesId) ?? null;
 		}
 
 		return {

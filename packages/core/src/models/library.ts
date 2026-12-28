@@ -251,7 +251,7 @@ export const SeriesProgressSchema = z
 		}),
 		next: NextEpisodeSchema.nullable().meta({
 			description:
-				"The episode to play next, as `listContinueWatching` picks it; null when the profile played none of the title, or finished the last episode that is out.",
+				"The episode to play next, as `listContinueWatching` picks it. After the last episode that is out, it is the first one the profile skipped, unless it marked the title `completed`. Null when the profile played none of the title, or has nothing left to watch.",
 		}),
 		rewatch_started_at: z.string().nullable().meta({
 			description:

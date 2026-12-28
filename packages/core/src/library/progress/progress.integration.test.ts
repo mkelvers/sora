@@ -200,6 +200,31 @@ describe("completing a series", () => {
 	});
 });
 
+describe("progress.series", () => {
+	test("offers a skipped episode once nothing is left after the last one played", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, true]);
+
+		const { next } = await progress.series(viewing.userId, viewing.seriesId);
+
+		expect(next).toEqual({
+			duration_seconds: 1400,
+			episode: 2,
+			position_seconds: 100,
+		});
+	});
+
+	test("offers no skipped episode of a series the user marked completed", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		const { next } = await progress.series(viewing.userId, viewing.seriesId);
+
+		expect(next).toBeNull();
+	});
+});
+
 describe("progress.save", () => {
 	test("lists a series as watching when the user stops partway into an episode", async () => {
 		const viewing = new Viewing();
