@@ -93,7 +93,8 @@
 									style: choice.style,
 									seed: crypto.randomUUID().slice(0, 8),
 								},
-					))}
+					))
+				}
 			>
 				<ShuffleIcon size="1rem" />
 				More Avatars

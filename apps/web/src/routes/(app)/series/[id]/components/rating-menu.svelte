@@ -115,9 +115,7 @@
 						style:width="{share(star) * 100}%"
 					></span>
 				</span>
-				<span class="w-10 shrink-0 text-right tabular-nums">
-					{Math.round(share(star) * 100)}%
-				</span>
+				<span class="w-10 shrink-0 text-right tabular-nums">{Math.round(share(star) * 100)}%</span>
 			</li>
 		{/each}
 	</ul>

@@ -178,7 +178,8 @@
 												onclick={() =>
 													filterBy({
 														genres: [genre],
-													})}
+													})
+												}
 											>
 												{genre}
 											</Button>
@@ -260,7 +261,8 @@
 											onclick={() =>
 												filterBy({
 													genres: [genre],
-												})}
+												})
+											}
 										>
 											{genre}
 										</Button>
@@ -306,9 +308,11 @@
 				<Dropdown
 					variant="nav"
 					class="mobile-menu w-[min(21rem,calc(100vw-1rem))] bg-surface max-sm:fixed! max-sm:inset-x-0! max-sm:top-14! max-sm:bottom-0! max-sm:h-[calc(100dvh-3.5rem)] max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:overflow-hidden max-sm:**:aria-[current]:text-accent! max-sm:**:aria-[current]:shadow-[inset_0.125rem_0_0_var(--color-accent)]!"
-					label={unread.current
-						? `Account menu for ${profile.name}, new notifications`
-						: `Account menu for ${profile.name}`}
+					label={
+						unread.current
+							? `Account menu for ${profile.name}, new notifications`
+							: `Account menu for ${profile.name}`
+					}
 				>
 					{#snippet trigger()}
 						<Avatar avatar={profile.avatar} alt="Avatar of {profile.name}" class="size-8" />

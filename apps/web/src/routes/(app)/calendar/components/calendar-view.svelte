@@ -207,16 +207,20 @@
 						<div class="pt-8">
 							<EmptyState
 								mascot={mascots.emptyCalendar}
-								title={quiet
-									? shown.weeks > 1
-										? "The schedule for this week isn't out yet."
-										: "There's no schedule for this week."
-									: `Nothing airs on ${day.name}.`}
-								hint={quiet
-									? shown.weeks > 1
-										? "Check back closer to the week."
-										: "Try another week."
-									: "Pick another day to see what's coming out."}
+								title={
+									quiet
+										? shown.weeks > 1
+											? "The schedule for this week isn't out yet."
+											: "There's no schedule for this week."
+										: `Nothing airs on ${day.name}.`
+								}
+								hint={
+									quiet
+										? shown.weeks > 1
+											? "Check back closer to the week."
+											: "Try another week."
+										: "Pick another day to see what's coming out."
+								}
 							/>
 						</div>
 					{/if}

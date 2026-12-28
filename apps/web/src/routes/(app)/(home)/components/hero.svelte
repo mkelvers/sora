@@ -127,7 +127,8 @@
 											onclick={() =>
 												filterBy({
 													genres: [genre],
-												})}
+												})
+											}
 											class="pointer-events-auto transition-colors comma-separated hover:text-foreground"
 										>
 											{genre}

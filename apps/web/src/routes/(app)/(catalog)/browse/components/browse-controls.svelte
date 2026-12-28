@@ -56,7 +56,8 @@
 			onchange({
 				...filters,
 				hideMature: event.currentTarget.checked,
-			})}
+			})
+		}
 	>
 		Hide mature
 	</Switch>
@@ -79,7 +80,8 @@
 								onchange({
 									...filters,
 									sort: sort.value,
-								})}
+								})
+							}
 						>
 							{sort.label}
 						</Button>

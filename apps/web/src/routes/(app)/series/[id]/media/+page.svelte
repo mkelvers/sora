@@ -133,7 +133,8 @@
 									scale: 1,
 									x: 0,
 									y: 0,
-								})}
+								})
+							}
 						>
 							<ArrowCounterClockwiseIcon size="1rem" weight="bold" />
 							Reset

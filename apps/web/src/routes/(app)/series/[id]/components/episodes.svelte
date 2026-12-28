@@ -134,7 +134,8 @@
 					episode,
 					seriesId: series.id,
 					watched: !!played.get(episode)?.finished,
-				})}
+				})
+			}
 		/>
 	{/each}
 	{#if loaded >= series.episode_count}
@@ -147,7 +148,8 @@
 						episode,
 						seriesId: part.series_id,
 						watched,
-					})}
+					})
+				}
 			/>
 		{/each}
 	{/if}

@@ -372,9 +372,8 @@
 								disabled={busy !== null}
 								aria-label="Disconnect {provider.name}"
 								onclick={() =>
-									act(`Failed to disconnect ${provider.name}.`, () =>
-										disconnectImport(provider.id),
-									)}
+									act(`Failed to disconnect ${provider.name}.`, () => disconnectImport(provider.id))
+								}
 							>
 								Disconnect
 							</Button>
