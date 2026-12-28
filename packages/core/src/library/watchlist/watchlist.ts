@@ -1,8 +1,9 @@
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
 import { series } from "../../database/schema/series";
+import { WatchlistStatusSchema } from "../../models/library";
 import type { WatchlistEntry, WatchlistStatus, WatchlistStatusEntry } from "../../models/library";
 import { toCards, titles } from "../../series/queries";
 import { clearSeries } from "../state";
@@ -50,16 +51,23 @@ export const watchlist = {
 
 		const watched = new Set([playback.episode, ...finished.map((row) => row.episode)]);
 
-		const next = afterPlayback(current?.status ?? null, {
+		const outcome = {
 			finished: playback.finished,
 			hasEnded: title?.status === "FINISHED",
 			isLast: playback.episode >= Math.max(...expected),
 			playedThrough: expected.length > 0 && expected.every((episode) => watched.has(episode)),
 			rewatching: Boolean(current?.rewatchStartedAt),
-		});
+		};
+
+		const next = afterPlayback(current?.status ?? null, outcome);
+
+		// Another request can set the status after it was read, to one this playback leaves alone.
+		const kept = WatchlistStatusSchema.options.filter(
+			(status) => afterPlayback(status, outcome) === status,
+		);
 
 		if (next !== current?.status) {
-			await watchlist.set(userId, seriesId, next);
+			await watchlist.set(userId, seriesId, next, kept);
 		}
 	},
 
@@ -110,7 +118,12 @@ export const watchlist = {
 		});
 	},
 
-	async set(userId: string, seriesId: string, status: WatchlistStatus) {
+	async set(
+		userId: string,
+		seriesId: string,
+		status: WatchlistStatus,
+		kept: readonly WatchlistStatus[] = [],
+	) {
 		await titles.assertExists(seriesId);
 		await db
 			.insert(seriesState)
@@ -127,7 +140,7 @@ export const watchlist = {
 					status,
 					statusChangedAt: sql`now()`,
 				},
-				setWhere: sql`${seriesState.status} is distinct from ${status}`,
+				setWhere: or(isNull(seriesState.status), notInArray(seriesState.status, [status, ...kept])),
 				target: [seriesState.userId, seriesState.seriesId],
 			});
 	},

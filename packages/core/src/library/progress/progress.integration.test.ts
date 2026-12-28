@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import { and, eq } from "drizzle-orm";
 
@@ -7,7 +7,8 @@ import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
 import { providerEpisodes } from "../../database/schema/playback";
 import { series, titleEpisode } from "../../database/schema/series";
-import type { ProgressInput } from "../../models/library";
+import type { ProgressInput, WatchlistStatus } from "../../models/library";
+import { titles } from "../../series/queries";
 import { watchlist } from "../watchlist/watchlist";
 import { progress } from "./progress";
 
@@ -196,6 +197,82 @@ describe("completing a series", () => {
 		expect(await viewing.status()).toBe("watching");
 
 		await viewing.save(3, played);
+		expect(await viewing.status()).toBe("completed");
+	});
+});
+
+describe("requests at the same moment", () => {
+	const played = {
+		duration_seconds: 1400,
+		finished: true,
+		position_seconds: 1400,
+	};
+
+	const partway = {
+		duration_seconds: 1400,
+		finished: false,
+		position_seconds: 10,
+	};
+
+	test.each([null, "plan_to_watch", "dropped"] as const)(
+		"keeps a series completed by another request, from %p",
+		async (status) => {
+			const viewing = new Viewing();
+			await viewing.watch([true, false, false]);
+
+			if (status) {
+				await watchlist.set(viewing.userId, viewing.seriesId, status);
+			}
+
+			// Between the first request's decision and its write.
+			const original = titles.assertExists;
+
+			using overtaken = spyOn(titles, "assertExists").mockImplementationOnce(async (id) => {
+				await viewing.save(3, played);
+				await original(id);
+			});
+
+			await viewing.save(2, played);
+
+			expect(overtaken).toHaveBeenCalled();
+			expect(await viewing.status()).toBe("completed");
+		},
+	);
+
+	test.each(["completed", "dropped"] as const satisfies WatchlistStatus[])(
+		"keeps %s the user sets while part of an episode is saved",
+		async (status) => {
+			const viewing = new Viewing();
+			await viewing.watch([false, false]);
+
+			const original = titles.assertExists;
+
+			using overtaken = spyOn(titles, "assertExists").mockImplementationOnce(async (id) => {
+				await watchlist.set(viewing.userId, viewing.seriesId, status);
+				await original(id);
+			});
+
+			await viewing.save(1, partway);
+
+			expect(overtaken).toHaveBeenCalled();
+			expect(await viewing.status()).toBe(status);
+		},
+	);
+
+	test("completes a series another request just made watching", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, false]);
+
+		const original = titles.assertExists;
+
+		using overtaken = spyOn(titles, "assertExists").mockImplementationOnce(async (id) => {
+			await watchlist.set(viewing.userId, viewing.seriesId, "watching");
+			await original(id);
+		});
+
+		await viewing.save(3, played);
+
+		expect(overtaken).toHaveBeenCalled();
 		expect(await viewing.status()).toBe("completed");
 	});
 });
