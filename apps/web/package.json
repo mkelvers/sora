@@ -25,7 +25,7 @@
 		"hls.js": "^1.7.5",
 		"jassub": "2.5.38",
 		"melt": "^0.44.0",
-		"tailwind-merge": "^3.6.0",
+		"tailwind-merge": "^3.7.3",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
@@ -34,11 +34,11 @@
 		"@sveltejs/adapter-node": "^6.0.1",
 		"@sveltejs/kit": "^3.7.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.0",
-		"@tailwindcss/vite": "^4.3.3",
+		"@tailwindcss/vite": "^4.3.5",
 		"phosphor-svelte": "^3.1.0",
 		"svelte": "^5.63.0",
 		"svelte-check": "^4.7.6",
-		"tailwindcss": "^4.3.3",
+		"tailwindcss": "^4.3.5",
 		"typescript": "^6.0.3",
 		"vite": "^8.2.2"
 	}
