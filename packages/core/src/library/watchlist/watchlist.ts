@@ -10,6 +10,45 @@ import { clearSeries } from "../state";
 import { afterPlayback } from "./status";
 
 export const watchlist = {
+	async followEnding(seriesId: string, total: number | null) {
+		const episodes = await titles.episodes(seriesId);
+		const listed = episodes.map(({ number }) => number);
+
+		// AniList calls a series finished once its finale airs, before AniKoto carries it.
+		const isAllOut = listed.length > 0 && Math.max(...listed) >= (total ?? 0);
+
+		if (!isAllOut) {
+			return;
+		}
+
+		await db
+			.update(seriesState)
+			.set({
+				status: "completed",
+				statusChangedAt: sql`now()`,
+			})
+			.where(
+				and(
+					eq(seriesState.seriesId, seriesId),
+					eq(seriesState.status, "watching"),
+					isNull(seriesState.rewatchStartedAt),
+					eq(
+						db.$count(
+							episodeProgress,
+							and(
+								eq(episodeProgress.userId, seriesState.userId),
+								eq(episodeProgress.seriesId, seriesState.seriesId),
+								eq(episodeProgress.finished, true),
+								eq(episodeProgress.rewatch, false),
+								inArray(episodeProgress.episode, listed),
+							),
+						),
+						listed.length,
+					),
+				),
+			);
+	},
+
 	async followPlayback(
 		userId: string,
 		seriesId: string,
