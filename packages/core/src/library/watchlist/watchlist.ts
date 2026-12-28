@@ -77,13 +77,19 @@ export const watchlist = {
 		carried: {
 			before: readonly number[];
 			now: readonly number[];
+			/** How many episodes AniList counts. */
+			total: number | null;
 		},
 	) {
-		const earlier = carried.before.filter((number) => Number.isInteger(number) && number > 0);
+		// AniKoto also files a sequel's episodes after the series' own, and lists some twice.
+		const isOwn = (number: number) =>
+			Number.isInteger(number) && number > 0 && number <= (carried.total ?? Infinity);
 
-		const added = carried.now.filter(
-			(number) => Number.isInteger(number) && number > 0 && !earlier.includes(number),
-		);
+		const earlier = [...new Set(carried.before.filter((number) => isOwn(number)))];
+
+		const added = [
+			...new Set(carried.now.filter((number) => isOwn(number) && !earlier.includes(number))),
+		];
 
 		if (earlier.length === 0 || added.length === 0) {
 			return;

@@ -61,6 +61,7 @@ class Looks {
 		await watchlist.followRelease(anilistId, {
 			before: stored?.units.map((unit) => unit.number) ?? [],
 			now: units.map((unit) => unit.number),
+			total: data.episodes,
 		});
 
 		return units;

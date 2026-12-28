@@ -204,6 +204,7 @@ describe("an episode AniKoto adds to a series", () => {
 		await watchlist.followRelease(viewing.anilistId, {
 			before: [1, 2],
 			now: [1, 2, 3],
+			total: 3,
 		});
 
 		expect(await viewing.status()).toBe("watching");
@@ -217,6 +218,7 @@ describe("an episode AniKoto adds to a series", () => {
 		await watchlist.followRelease(viewing.anilistId, {
 			before: [1, 2],
 			now: [1, 2, 3],
+			total: 3,
 		});
 
 		expect(await viewing.status()).toBe("completed");
@@ -230,6 +232,7 @@ describe("an episode AniKoto adds to a series", () => {
 		await watchlist.followRelease(viewing.anilistId, {
 			before: [1, 2],
 			now: [1, 2, 3],
+			total: 3,
 		});
 
 		expect(await viewing.status()).toBe("completed");
@@ -243,6 +246,7 @@ describe("an episode AniKoto adds to a series", () => {
 		await watchlist.followRelease(viewing.anilistId, {
 			before: [1, 2],
 			now: [0, 1, 1.5, 2],
+			total: 3,
 		});
 
 		expect(await viewing.status()).toBe("completed");
@@ -256,6 +260,7 @@ describe("an episode AniKoto adds to a series", () => {
 		await watchlist.followRelease(viewing.anilistId, {
 			before: [],
 			now: [1, 2, 3],
+			total: 3,
 		});
 
 		expect(await viewing.status()).toBe("completed");
@@ -269,9 +274,66 @@ describe("an episode AniKoto adds to a series", () => {
 		await watchlist.followRelease(viewing.anilistId, {
 			before: [1, 2],
 			now: [1, 2, 3],
+			total: 3,
 		});
 
 		expect(await viewing.status()).toBe("dropped");
+	});
+
+	test("ignores a sequel's episodes filed after the series' own", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [1, 2, 3],
+			total: 2,
+		});
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("puts the series back to watching when AniList does not know how many there are", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [1, 2, 3],
+			total: null,
+		});
+
+		expect(await viewing.status()).toBe("watching");
+	});
+
+	test("counts an episode AniKoto lists twice before the new one once", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2, 2],
+			now: [1, 2, 2, 3],
+			total: 3,
+		});
+
+		expect(await viewing.status()).toBe("watching");
+	});
+
+	test("counts a finished episode AniKoto adds twice once", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [1, 2, 3, 3],
+			total: 3,
+		});
+
+		expect(await viewing.status()).toBe("completed");
 	});
 
 	test("completes the series again once it is finished", async () => {
@@ -289,6 +351,7 @@ describe("an episode AniKoto adds to a series", () => {
 		await watchlist.followRelease(viewing.anilistId, {
 			before: [1, 2],
 			now: [1, 2, 3],
+			total: 3,
 		});
 		expect(await viewing.status()).toBe("watching");
 

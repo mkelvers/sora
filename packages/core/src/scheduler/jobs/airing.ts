@@ -63,6 +63,7 @@ export const track: Task = async (rawPayload, helpers) => {
 	await watchlist.followRelease(anime.data.id, {
 		before: episodesBefore.numbers,
 		now: onAniKoto.numbers,
+		total: anime.data.episodes,
 	});
 
 	let latestAired: AiringState["latestAiredEpisode"] = null;
