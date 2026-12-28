@@ -64,7 +64,15 @@ export function attempt<TData>(
 	});
 
 	if ("then" in work) {
-		return Promise.resolve(work).then(succeeded, failed);
+		const settle = async () => {
+			try {
+				return succeeded(await work);
+			} catch (error) {
+				return failed(error);
+			}
+		};
+
+		return settle();
 	}
 
 	try {

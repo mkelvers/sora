@@ -9,8 +9,11 @@ import { series } from "../database/schema/series";
  */
 export const excludedFormats = ["TV_SHORT"] as const;
 
-export const isVisibleFormat = (format: string | null | undefined) =>
-	!excludedFormats.some((excluded) => excluded === format);
+export const isVisibleFormat = (format: string | null | undefined) => {
+	const excluded: readonly (string | null | undefined)[] = excludedFormats;
+
+	return !excluded.includes(format);
+};
 
 export const formatAllowed = (format: SQLWrapper) =>
 	sql`(${format} is null or ${format} not in (${sql.join(

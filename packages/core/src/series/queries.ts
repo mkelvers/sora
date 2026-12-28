@@ -927,11 +927,12 @@ export const titles = {
 		const [formats, languages] = await Promise.all([formatsOf(), languagesOf()]);
 
 		const formatOf = new Map(formats.map((row) => [row.anilistId, row.format]));
+		const wanted: readonly (string | null | undefined)[] | undefined = format;
 
 		const matching = latest
 			.filter(
 				(release) =>
-					(!format || format.some((wanted) => wanted === formatOf.get(release.anilistId))) &&
+					(!wanted || wanted.includes(formatOf.get(release.anilistId))) &&
 					(!audio || !!languages.get(release.anilistId)?.includes(audio)),
 			)
 			.toSorted(
