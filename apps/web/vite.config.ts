@@ -10,6 +10,7 @@ import type { Plugin } from "vite";
 export default defineConfig({
 	optimizeDeps: {
 		exclude: ["phosphor-svelte", "jassub"],
+		include: ["jassub > throughput"],
 	},
 	plugins: [
 		{
