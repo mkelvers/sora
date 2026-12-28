@@ -33,8 +33,8 @@
 	"dependencies": {
 		"@graphql-typed-document-node/core": "^3.2.0",
 		"@huggingface/transformers": "^4.3.2",
-		"@pgtyped/parser": "^2.4.2",
-		"@pgtyped/runtime": "^2.4.2",
+		"@pgtyped/parser": "^2.6.0",
+		"@pgtyped/runtime": "^2.6.0",
 		"@sora/shared": "workspace:*",
 		"anime-sdk": "^1.1.0",
 		"better-auth": "^1.7.32",
@@ -48,7 +48,7 @@
 		"@graphql-codegen/typed-document-node": "^7.1.0",
 		"@graphql-codegen/typescript-operations": "^6.1.7",
 		"@nxgt/graphql-codegen-zod": "^0.4.1",
-		"@pgtyped/cli": "^2.4.3",
+		"@pgtyped/cli": "^2.6.0",
 		"@types/bun": "^1.5.0",
 		"drizzle-kit": "^0.31.11",
 		"graphql": "^17.0.2"
