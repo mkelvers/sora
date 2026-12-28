@@ -182,12 +182,26 @@ test("leaving an episode that played to its end leaves it finished", async () =>
 	});
 });
 
-test("playing an episode again after its end is not finishing it", async () => {
+test("going back in an episode that was over leaves it finished", async () => {
 	const { finishWrite, report, writes } = new Deferred();
 
 	report(address, 120, true);
 	await finishWrite(0);
-	report(address, 30);
+	report(address, 30, false, true);
+
+	expect(writes[1]?.payload).toMatchObject({
+		finished: true,
+		leaving: true,
+		position_seconds: 30,
+	});
+});
+
+test("opening an episode again after its end is not finishing it", async () => {
+	const { finishWrite, report, writes } = new Deferred();
+
+	report(address, 120, true);
+	await finishWrite(0);
+	report({ ...address }, 30);
 
 	expect(writes[1]?.payload.finished).toBe(false);
 });
