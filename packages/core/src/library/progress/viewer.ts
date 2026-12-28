@@ -1,4 +1,4 @@
-import { and, count, eq, or } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
@@ -35,7 +35,7 @@ export class Viewer {
 		const [rows, episodes] = await Promise.all([
 			db
 				.select({
-					finished: count(),
+					episode: episodeProgress.episode,
 				})
 				.from(episodeProgress)
 				.where(
@@ -49,9 +49,9 @@ export class Viewer {
 			titles.episodes(seriesId),
 		]);
 
-		const finished = rows[0]?.finished ?? 0;
+		const done = new Set(rows.map((row) => row.episode));
 
-		return finished > 0 && finished >= episodes.length;
+		return done.size > 0 && episodes.every(({ number }) => done.has(number));
 	}
 
 	async forgetRewatch(seriesId: string) {

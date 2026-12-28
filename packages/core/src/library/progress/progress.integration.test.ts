@@ -325,6 +325,18 @@ describe("progress.series", () => {
 		});
 	});
 
+	test("counts only the episodes a series lists, not one AniKoto never carried", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, true, false]);
+		await viewing.carry([1, 3, 4]);
+
+		const found = await progress.series(viewing.userId, viewing.seriesId);
+
+		expect(found.episodes.map(({ episode }) => episode).toSorted()).toEqual([1, 3, 4]);
+		expect(found.finished).toBe(false);
+		expect(found.next?.episode).toBe(4);
+	});
+
 	test("offers no skipped episode of a series the user marked completed", async () => {
 		const viewing = new Viewing();
 		await viewing.watch([true, false, true]);
@@ -333,6 +345,18 @@ describe("progress.series", () => {
 		const { next } = await progress.series(viewing.userId, viewing.seriesId);
 
 		expect(next).toBeNull();
+	});
+});
+
+describe("progress.continueWatching", () => {
+	test("keeps a series with a listed episode left, whatever unlisted ones are finished", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, true, false]);
+		await viewing.carry([1, 3, 4]);
+
+		const [entry] = await progress.continueWatching(viewing.userId);
+
+		expect(entry?.episode).toBe(4);
 	});
 });
 
@@ -411,6 +435,21 @@ describe("progress.save", () => {
 			},
 		]);
 		expect(await viewing.position(1)).toBe(600);
+	});
+
+	test("starts no rewatch while a listed episode is unwatched, whatever unlisted ones are finished", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, true, false]);
+		await viewing.carry([1, 3, 4]);
+
+		await viewing.save(4, {
+			duration_seconds: 1400,
+			finished: false,
+			position_seconds: 600,
+		});
+
+		expect(await viewing.rewatchStartedAt()).toBeNull();
+		expect(await viewing.position(4)).toBe(600);
 	});
 
 	test("leaves a finished episode as it was when the user has not finished the series", async () => {

@@ -243,7 +243,7 @@ export const SeriesProgressSchema = z
 	.object({
 		episodes: z.array(ProgressSchema).meta({
 			description:
-				"The progress in every episode of the title the profile played, the most recently played first: in the rewatch it is in the middle of, if any, else in its first viewing.",
+				"The progress in every episode the title lists that the profile played, the most recently played first: in the rewatch it is in the middle of, if any, else in its first viewing.",
 		}),
 		finished: z.boolean().meta({
 			description:

@@ -14,7 +14,7 @@ import type {
 	SeriesProgress,
 } from "../../models/library";
 import { locate } from "../../series/episodes";
-import { toCards, titles } from "../../series/queries";
+import { listedDatesOf, toCards, titles } from "../../series/queries";
 import { clearSeries } from "../state";
 import { Played } from "./played";
 import { Viewer } from "./viewer";
@@ -94,16 +94,17 @@ export const progress = {
 			return [];
 		}
 
-		const [cards, finishedCounts] = await Promise.all([
-			toCards(
-				await db
-					.select()
-					.from(series)
-					.where(inArray(series.id, [...next.keys()])),
-			),
+		const rows = await db
+			.select()
+			.from(series)
+			.where(inArray(series.id, [...next.keys()]));
+
+		const [cards, listed, finishedRows] = await Promise.all([
+			toCards(rows),
+			listedDatesOf(rows),
 			db
 				.select({
-					finished: sql<number>`count(*)::int`,
+					episode: episodeProgress.episode,
 					seriesId: episodeProgress.seriesId,
 				})
 				.from(episodeProgress)
@@ -114,16 +115,18 @@ export const progress = {
 						eq(episodeProgress.rewatch, false),
 						inArray(episodeProgress.seriesId, [...next.keys()]),
 					),
-				)
-				.groupBy(episodeProgress.seriesId),
+				),
 		]);
 
-		const finished = new Map(finishedCounts.map((row) => [row.seriesId, row.finished]));
+		const finished = Map.groupBy(finishedRows, (row) => row.seriesId);
 
 		return played.flatMap(({ seriesId, rewatch }) => {
 			const card = cards.get(seriesId);
 			const episode = next.get(seriesId);
-			const complete = !rewatch && (finished.get(seriesId) ?? 0) >= (card?.episode_count ?? 0);
+			const done = new Set(finished.get(seriesId)?.map((row) => row.episode));
+
+			const complete =
+				!rewatch && (listed.get(seriesId) ?? []).every(({ number }) => done.has(number));
 
 			const isShown = card && episode && !complete;
 
@@ -409,9 +412,11 @@ export const progress = {
 			.orderBy(desc(episodeProgress.watchedAt), desc(episodeProgress.episode));
 
 		const [last] = rows;
-		const finishedCount = rows.filter((row) => row.finished).length;
 		const seriesEpisodes = await titles.episodes(seriesId);
-		const finished = !rewatch && finishedCount > 0 && finishedCount >= seriesEpisodes.length;
+		const listed = new Set(seriesEpisodes.map((candidate) => candidate.number));
+		const done = new Set(rows.filter((row) => row.finished).map((row) => row.episode));
+		const skipped = seriesEpisodes.find((candidate) => !done.has(candidate.number));
+		const finished = !rewatch && done.size > 0 && !skipped;
 		let next: NextEpisode | null = null;
 
 		if (rewatch && !last) {
@@ -424,9 +429,6 @@ export const progress = {
 			const upcoming = await viewer.next([last]);
 			next = upcoming.get(seriesId) ?? null;
 		}
-
-		const done = new Set(rows.filter((row) => row.finished).map((row) => row.episode));
-		const skipped = seriesEpisodes.find((candidate) => !done.has(candidate.number));
 
 		// Someone who marked the series completed is not coming back for what they skipped.
 		const offersSkipped = last && !next && !rewatch && skipped && state?.status !== "completed";
@@ -445,7 +447,10 @@ export const progress = {
 		}
 
 		return {
-			episodes: rows.map((row) => new Played(row).progress),
+			// An import also marks episodes the series does not list.
+			episodes: rows
+				.filter((row) => listed.has(row.episode))
+				.map((row) => new Played(row).progress),
 			finished,
 			next,
 			rewatch_started_at: startedAt?.toISOString() ?? null,
