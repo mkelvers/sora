@@ -75,6 +75,8 @@ export interface SeriesLayout {
 		anilistId: number;
 		relation: MediaRelation;
 	}[];
+	/** When its data began to be read; a change from then on may be missing from it. */
+	laidOutAt: Date;
 	/** The entry's announced upcoming episode. */
 	nextAiring: {
 		episode: number;
@@ -157,6 +159,8 @@ export const layOut = async (anilistId: number): Promise<SeriesLayout> => {
 	}
 
 	const mapping = await new Mapper(entry).resolve();
+	// After the mapping, which would otherwise look newer than its own layout and have it done again.
+	const laidOutAt = new Date();
 	const storedCards = await catalog.cards([anilistId]);
 
 	const card = {
@@ -189,6 +193,7 @@ export const layOut = async (anilistId: number): Promise<SeriesLayout> => {
 		episodes,
 		key,
 		kind: shownKind,
+		laidOutAt,
 		logoUrl,
 		mayGainEpisodes: mayGainEpisodes(entry, new Date()),
 		nextAiring: card.nextEpisode && {

@@ -77,7 +77,7 @@ export const series = pgTable(
 		 */
 		key: text("key").notNull(),
 		kind: kind("kind").notNull(),
-		/** When the episodes were last laid out. */
+		/** When the data of the last layout began to be read; a change from then on needs another. */
 		laidOutAt: timestamptz("laid_out_at").notNull(),
 		logoUrl: text("logo_url"),
 		nextEpisodeAiringAt: timestamptz("next_episode_airing_at"),

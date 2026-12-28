@@ -6,13 +6,16 @@ import { Logger } from "graphile-worker";
 import { addProfiles } from "../../../test/fixtures";
 import * as animeQueries from "../../catalog/queries/anime";
 import { catalog } from "../../catalog/queries/anime";
+import * as schedule from "../../catalog/queries/schedule";
 import { db } from "../../database/client";
 import { anime } from "../../database/schema/catalog";
 import { providerEpisodes, providerMapping } from "../../database/schema/playback";
-import { series, titleEpisode } from "../../database/schema/series";
+import { series, titleEpisode, tmdbMapping } from "../../database/schema/series";
 import { progress } from "../../library/progress/progress";
 import { watchlist } from "../../library/watchlist/watchlist";
 import * as providerUnits from "../../playback/episodes/episodes";
+import { loadByIds } from "../../series/entries";
+import { matchingVersion } from "../../series/mapping";
 import { store } from "../../series/store";
 import { track } from "./airing";
 import { storeEntry } from "./series";
@@ -147,14 +150,76 @@ export class Airing {
 			return this.id;
 		});
 
+		await this.layOut(new Date());
+		save.mockRestore();
+	}
+
+	/** Runs the job that lays the series out, queued at `queuedAt`. */
+	async layOut(queuedAt: Date) {
 		await storeEntry(
 			{ anilistId: this.anilistId },
 			{
-				job: { updated_at: new Date() },
+				job: { updated_at: queuedAt },
 				logger: new Logger(() => mock()),
 			},
 		);
-		save.mockRestore();
+	}
+
+	/** Has layouts of the still airing series ask no one, and runs `meanwhile` once the first has read its data. */
+	async startLayouts(meanwhile: () => Promise<void>) {
+		const { anilistId } = this;
+		await this.turn("RELEASING");
+
+		const entry = {
+			averageScore: null,
+			bannerImage: null,
+			coverImage: null,
+			duration: null,
+			endDate: null,
+			episodes: this.#total,
+			format: "TV" as const,
+			genres: [],
+			id: anilistId,
+			idMal: null,
+			isAdult: false,
+			neighbours: null,
+			nextAiringEpisode: null,
+			popularity: null,
+			relations: null,
+			season: null,
+			seasonYear: null,
+			startDate: null,
+			status: "RELEASING" as const,
+			synonyms: [],
+			title: null,
+		};
+
+		await loadByIds([anilistId], () => Promise.resolve(new Map([[anilistId, entry]])));
+		await db.insert(tmdbMapping).values({
+			anilistId,
+			episodes: [],
+			resolvedAt: new Date(),
+			version: matchingVersion,
+		});
+
+		// The last thing a layout asks for before it saves.
+		return spyOn(schedule, "fetchEpisodeAirings")
+			.mockResolvedValue(new Map())
+			.mockImplementationOnce(async () => {
+				await meanwhile();
+
+				return new Map();
+			});
+	}
+
+	/** What the series was last laid out as. */
+	async stored() {
+		const [title] = await db.select().from(series).where(eq(series.id, this.id));
+
+		return {
+			episodes: await db.$count(titleEpisode, eq(titleEpisode.seriesId, this.id)),
+			status: title?.status,
+		};
 	}
 
 	/** Checks on the ended series, once AniKoto carries these episodes and has been looked at `looks` times before. */

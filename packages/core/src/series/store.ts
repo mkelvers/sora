@@ -123,7 +123,7 @@ export const store = {
 				backdropUrl: built.backdropUrl,
 				key: built.key,
 				kind: built.kind,
-				laidOutAt: new Date(),
+				laidOutAt: built.laidOutAt,
 				logoUrl: built.logoUrl,
 				nextEpisodeAiringAt: nextAiringAt,
 				nextEpisodeNumber: built.nextAiring?.episode ?? null,

@@ -49,6 +49,7 @@ export const storeEntry = async (
 	const load = () =>
 		db
 			.select({
+				createdAt: series.createdAt,
 				laidOutAt: series.laidOutAt,
 				seriesId: series.id,
 				status: series.status,
@@ -58,8 +59,12 @@ export const storeEntry = async (
 			.limit(1);
 
 	const [before] = await load();
+	const queuedAt = helpers.job.updated_at;
 
-	if (before && before.laidOutAt >= helpers.job.updated_at) {
+	// Searches queue a title again while its first layout runs, only to have it stored.
+	const isLaidOut = before && (before.laidOutAt >= queuedAt || before.createdAt >= queuedAt);
+
+	if (isLaidOut) {
 		helpers.logger.info(`Series ${before.seriesId} of anime ${anilistId} is already laid out`);
 
 		return;
