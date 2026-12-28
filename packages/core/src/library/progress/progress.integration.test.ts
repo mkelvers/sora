@@ -361,6 +361,21 @@ describe("progress.continueWatching", () => {
 });
 
 describe("progress.save", () => {
+	test("keeps an episode finished that the user first watched during a rewatch", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, false]);
+		await progress.rewatch(viewing.userId, viewing.seriesId);
+
+		await viewing.save(3, {
+			duration_seconds: 1400,
+			finished: true,
+			position_seconds: 1400,
+		});
+
+		expect(await viewing.rewatchStartedAt()).toBeNull();
+		expect(await viewing.position(3)).toBe(1400);
+	});
+
 	test("lists a series as watching when the user stops partway into an episode", async () => {
 		const viewing = new Viewing();
 		await viewing.watch([false, false]);
