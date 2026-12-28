@@ -4,7 +4,8 @@
 	import Cue from "$lib/components/cue.svelte";
 	import StatusBanner from "$lib/components/status-banner.svelte";
 	import Button from "$lib/components/ui/button.svelte";
-	import { nextEpisodeAddress } from "$lib/series-navigation";
+	import { autoplayAddress, nextEpisodeAddress } from "$lib/series-navigation";
+	import { getTitleProgress } from "$routes/(app)/series/[id]/series.remote";
 	import { failedPlayback } from "$routes/(app)/series/[id]/series.svelte";
 	import {
 		prepareNextFrom,
@@ -101,6 +102,16 @@
 		}
 
 		return `/series/${nextAddress.seriesId}/watch/${nextAddress.episode}`;
+	});
+
+	const titleProgress = $derived(getTitleProgress(series.id));
+
+	const upNext = $derived.by(() => {
+		if (!playback) {
+			return;
+		}
+
+		return autoplayAddress(series, episode.number, playback.next, titleProgress.current);
 	});
 
 	const start = $derived.by(() => {
@@ -306,8 +317,8 @@
 	});
 
 	$effect(() => {
-		if (nearing && nextAddress) {
-			preparations.prepare(nextAddress);
+		if (upNext && nearing) {
+			preparations.prepare(upNext);
 		}
 	});
 
@@ -594,7 +605,13 @@
 				return;
 			}
 
-			goto(next ?? back, {
+			let destination = back;
+
+			if (upNext) {
+				destination = `/series/${upNext.seriesId}/watch/${upNext.episode}`;
+			}
+
+			goto(destination, {
 				replace: true,
 				reset: false,
 			});
