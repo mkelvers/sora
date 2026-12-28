@@ -52,6 +52,41 @@ test("completes a series that ended while the layout before ran", async () => {
 	expect(await airing.status()).toBe("completed");
 });
 
+test("keeps a newer layout when an older one saves after it", async () => {
+	const airing = new Airing();
+	await airing.add([1]);
+	await airing.startLayouts(async () => {
+		await airing.turn("FINISHED");
+		await airing.carry([1, 2]);
+		await airing.layOut(new Date());
+	});
+
+	await airing.layOut(new Date());
+
+	expect(await airing.stored()).toEqual({
+		episodes: 2,
+		status: "FINISHED",
+	});
+});
+
+test("completes a series whose ending an older layout saves after", async () => {
+	const airing = new Airing();
+	await airing.add([1, 2]);
+	await airing.startLayouts(async () => {
+		await airing.turn("FINISHED");
+		await airing.layOut(new Date());
+	});
+
+	await airing.finish(1);
+	await airing.finish(2);
+	await airing.layOut(new Date());
+
+	expect(await airing.status()).toBe("completed");
+	expect(await airing.stored()).toMatchObject({
+		status: "FINISHED",
+	});
+});
+
 test("lays a new series out once when it is queued again during its first layout", async () => {
 	const airing = new Airing();
 	await airing.add([1]);

@@ -112,6 +112,12 @@ export const storeEntry = async (
 		return;
 	}
 
+	if (data === null) {
+		helpers.logger.info(`Anime ${anilistId} has a newer layout; not storing this one`);
+
+		return;
+	}
+
 	helpers.logger.info(`Stored series ${data} for anime ${anilistId}`);
 
 	const [after] = await load();
