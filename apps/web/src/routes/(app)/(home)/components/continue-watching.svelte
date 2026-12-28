@@ -93,9 +93,11 @@
 								<a
 									href="/series/{item.series.id}/watch/{item.episode}"
 									class="flex h-full flex-col"
-									aria-label={where
-										? `Continue Watching ${item.series.title}, ${where}`
-										: `Continue Watching ${item.series.title}`}
+									aria-label={
+										where
+											? `Continue Watching ${item.series.title}, ${where}`
+											: `Continue Watching ${item.series.title}`
+									}
 								>
 									<div class="relative aspect-video overflow-hidden bg-surface">
 										{#if item.series.backdrop_url}

@@ -317,7 +317,8 @@
 								onclick={() =>
 									filterBy({
 										genres: [genre],
-									})}
+									})
+								}
 								class="underline underline-offset-2 transition-colors hover:text-foreground"
 							>
 								{genre}
