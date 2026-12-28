@@ -38,7 +38,7 @@
 		"@sora/shared": "workspace:*",
 		"anime-sdk": "^1.1.0",
 		"better-auth": "^1.7.32",
-		"drizzle-orm": "^0.45.3",
+		"drizzle-orm": "^0.45.4",
 		"graphile-worker": "^0.18.0",
 		"sharp": "^0.35.5",
 		"zod": "^4.6.7"
