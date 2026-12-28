@@ -37,7 +37,7 @@
 		"@pgtyped/runtime": "^2.4.2",
 		"@sora/shared": "workspace:*",
 		"anime-sdk": "^1.1.0",
-		"better-auth": "^1.7.20",
+		"better-auth": "^1.7.32",
 		"drizzle-orm": "^0.45.3",
 		"graphile-worker": "^0.18.0",
 		"sharp": "^0.35.5",
