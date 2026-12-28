@@ -1,8 +1,8 @@
-import { and, desc, eq, isNotNull, ne, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
-import { series, titleEpisode } from "../../database/schema/series";
+import { series } from "../../database/schema/series";
 import type { WatchlistEntry, WatchlistStatus, WatchlistStatusEntry } from "../../models/library";
 import { toCards, titles } from "../../series/queries";
 import { clearSeries } from "../state";
@@ -17,7 +17,7 @@ export const watchlist = {
 			finished: boolean;
 		},
 	) {
-		const [[current], [title], [unfinished]] = await Promise.all([
+		const [[current], [title], expected, finished] = await Promise.all([
 			db
 				.select({
 					rewatchStartedAt: seriesState.rewatchStartedAt,
@@ -28,47 +28,33 @@ export const watchlist = {
 				.limit(1),
 			db
 				.select({
-					episodes: sql<
-						number | null
-					>`(select max(${titleEpisode.number}) from ${titleEpisode} where ${titleEpisode.seriesId} = ${series.id})`,
 					status: series.status,
 				})
 				.from(series)
 				.where(eq(series.id, seriesId))
 				.limit(1),
+			titles.expectedEpisodes(seriesId),
 			db
-				.select({
-					count: sql<number>`count(*)::int`,
+				.selectDistinct({
+					episode: episodeProgress.episode,
 				})
-				.from(titleEpisode)
+				.from(episodeProgress)
 				.where(
 					and(
-						eq(titleEpisode.seriesId, seriesId),
-						ne(titleEpisode.number, playback.episode),
-						notExists(
-							db
-								.select({
-									one: sql`1`,
-								})
-								.from(episodeProgress)
-								.where(
-									and(
-										eq(episodeProgress.userId, userId),
-										eq(episodeProgress.seriesId, seriesId),
-										eq(episodeProgress.episode, titleEpisode.number),
-										eq(episodeProgress.finished, true),
-									),
-								),
-						),
+						eq(episodeProgress.userId, userId),
+						eq(episodeProgress.seriesId, seriesId),
+						eq(episodeProgress.finished, true),
 					),
 				),
 		]);
 
+		const watched = new Set([playback.episode, ...finished.map((row) => row.episode)]);
+
 		const next = afterPlayback(current?.status ?? null, {
 			finished: playback.finished,
 			hasEnded: title?.status === "FINISHED",
-			isLast: playback.episode >= (title?.episodes ?? Number.POSITIVE_INFINITY),
-			playedThrough: (unfinished?.count ?? 0) === 0,
+			isLast: playback.episode >= Math.max(...expected),
+			playedThrough: expected.length > 0 && expected.every((episode) => watched.has(episode)),
 			rewatching: Boolean(current?.rewatchStartedAt),
 		});
 

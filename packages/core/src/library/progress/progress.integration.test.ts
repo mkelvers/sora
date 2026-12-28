@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
+import { providerEpisodes } from "../../database/schema/playback";
 import { series, titleEpisode } from "../../database/schema/series";
 import type { ProgressInput } from "../../models/library";
 import { watchlist } from "../watchlist/watchlist";
@@ -14,12 +15,13 @@ import { progress } from "./progress";
 class Viewing {
 	readonly seriesId = `progress-test-${crypto.randomUUID()}`;
 	readonly userId = `${this.seriesId}-user`;
+	readonly #anilistId = -Math.floor(Math.random() * 1_000_000_000) - 1;
 
 	/** Adds a series with an episode for each of `finished`, watched by the user as it says. */
 	async watch(finished: readonly boolean[]) {
 		await addProfiles(this.userId);
 		await db.insert(series).values({
-			anilistId: -Math.floor(Math.random() * 1_000_000_000) - 1,
+			anilistId: this.#anilistId,
 			id: this.seriesId,
 			key: this.seriesId,
 			kind: "standalone",
@@ -51,6 +53,16 @@ class Viewing {
 				};
 			}),
 		);
+	}
+
+	/** Stores AniKoto's list for the series, which decides the episodes it shows. */
+	async carry(numbers: readonly number[]) {
+		await db.insert(providerEpisodes).values({
+			anilistId: this.#anilistId,
+			fetchedAt: new Date(),
+			provider: "anikoto",
+			units: numbers.map((number) => ({ number })),
+		});
 	}
 
 	save(episode: number, input: ProgressInput) {
@@ -138,6 +150,30 @@ describe("completing a series", () => {
 		await progress.markWatched(viewing.userId, viewing.seriesId, 1);
 
 		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("completes a series without the stored episodes AniKoto never carried", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, false, false]);
+		await viewing.carry([1, 3]);
+
+		await viewing.save(3, played);
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("waits for a finale that just aired and AniKoto does not carry yet", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, false]);
+		await viewing.carry([1, 2]);
+		await db
+			.update(titleEpisode)
+			.set({ airedAt: new Date() })
+			.where(and(eq(titleEpisode.seriesId, viewing.seriesId), eq(titleEpisode.number, 3)));
+
+		await viewing.save(2, played);
+
+		expect(await viewing.status()).toBe("watching");
 	});
 
 	test("leaves a series that is still airing watching when every listed episode is finished", async () => {
