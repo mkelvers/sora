@@ -19,6 +19,6 @@
 		"@sora/shared": "workspace:*"
 	},
 	"devDependencies": {
-		"@types/bun": "^1.4.2"
+		"@types/bun": "^1.5.0"
 	}
 }

@@ -49,7 +49,7 @@
 		"@graphql-codegen/typescript-operations": "^6.1.7",
 		"@nxgt/graphql-codegen-zod": "^0.4.1",
 		"@pgtyped/cli": "^2.4.3",
-		"@types/bun": "^1.4.2",
+		"@types/bun": "^1.5.0",
 		"drizzle-kit": "^0.31.11",
 		"graphql": "^17.0.2"
 	}
