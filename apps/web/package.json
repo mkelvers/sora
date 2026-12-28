@@ -22,7 +22,7 @@
 		"clsx": "^2.1.1",
 		"embla-carousel": "^8.6.0",
 		"embla-carousel-fade": "8.6.0",
-		"hls.js": "^1.7.3",
+		"hls.js": "^1.7.5",
 		"jassub": "2.5.38",
 		"melt": "^0.44.0",
 		"tailwind-merge": "^3.6.0",
