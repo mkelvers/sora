@@ -19,7 +19,7 @@ export const watchlist = {
 			rewatching: boolean;
 		},
 	) {
-		const [[current], [title], expected, finished] = await Promise.all([
+		const [[current], [title], episodes, finished] = await Promise.all([
 			db
 				.select({
 					status: seriesState.status,
@@ -34,7 +34,7 @@ export const watchlist = {
 				.from(series)
 				.where(eq(series.id, seriesId))
 				.limit(1),
-			titles.expectedEpisodes(seriesId),
+			titles.episodes(seriesId),
 			db
 				.selectDistinct({
 					episode: episodeProgress.episode,
@@ -49,13 +49,14 @@ export const watchlist = {
 				),
 		]);
 
+		const listed = episodes.map(({ number }) => number);
 		const watched = new Set([playback.episode, ...finished.map((row) => row.episode)]);
 
 		const outcome = {
 			finished: playback.finished,
 			hasEnded: title?.status === "FINISHED",
-			isLast: playback.episode >= Math.max(...expected),
-			playedThrough: expected.length > 0 && expected.every((episode) => watched.has(episode)),
+			isLast: playback.episode >= Math.max(...listed),
+			playedThrough: listed.length > 0 && listed.every((episode) => watched.has(episode)),
 			rewatching: playback.rewatching,
 		};
 

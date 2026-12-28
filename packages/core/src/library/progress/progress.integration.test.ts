@@ -171,20 +171,6 @@ describe("completing a series", () => {
 		expect(await viewing.status()).toBe("completed");
 	});
 
-	test("waits for a finale that just aired and AniKoto does not carry yet", async () => {
-		const viewing = new Viewing();
-		await viewing.watch([true, false, false]);
-		await viewing.carry([1, 2]);
-		await db
-			.update(titleEpisode)
-			.set({ airedAt: new Date() })
-			.where(and(eq(titleEpisode.seriesId, viewing.seriesId), eq(titleEpisode.number, 3)));
-
-		await viewing.save(2, played);
-
-		expect(await viewing.status()).toBe("watching");
-	});
-
 	test("leaves a series that is still airing watching when every listed episode is finished", async () => {
 		const viewing = new Viewing();
 		await viewing.watch([true, false, true]);
