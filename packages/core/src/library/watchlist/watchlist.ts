@@ -20,6 +20,7 @@ export const watchlist = {
 		const [[current], [title], [unfinished]] = await Promise.all([
 			db
 				.select({
+					rewatchStartedAt: seriesState.rewatchStartedAt,
 					status: seriesState.status,
 				})
 				.from(seriesState)
@@ -65,11 +66,10 @@ export const watchlist = {
 
 		const next = afterPlayback(current?.status ?? null, {
 			finished: playback.finished,
-			isFinale:
-				title?.status === "FINISHED" &&
-				title.episodes !== null &&
-				playback.episode >= title.episodes,
+			hasEnded: title?.status === "FINISHED",
+			isLast: playback.episode >= (title?.episodes ?? Number.POSITIVE_INFINITY),
 			playedThrough: (unfinished?.count ?? 0) === 0,
+			rewatching: Boolean(current?.rewatchStartedAt),
 		});
 
 		if (next !== current?.status) {

@@ -4,13 +4,14 @@ import type { WatchlistStatus } from "../../models/library";
 export interface Playback {
 	/** Whether the user finished the episode. */
 	finished: boolean;
-	/**
-	 * Whether the episode is the series' last: the series has finished
-	 * airing, and the episode's number is the episode count AniList gives it.
-	 */
-	isFinale: boolean;
+	/** Whether the series has finished airing. */
+	hasEnded: boolean;
+	/** Whether the episode is the last one the series lists. */
+	isLast: boolean;
 	/** Whether every other listed episode has been finished too. */
 	playedThrough: boolean;
+	/** Whether the user is watching the series again. */
+	rewatching: boolean;
 }
 
 export const afterPlayback = (
@@ -22,8 +23,12 @@ export const afterPlayback = (
 		return current;
 	}
 
-	// Jumping to the finale alone says nothing about the other episodes.
-	const watchedToEnd = playback.finished && playback.isFinale && playback.playedThrough;
+	// A rewatch has every episode finished from its start, so only the last one ends it.
+	const watchedToEnd =
+		playback.finished &&
+		playback.hasEnded &&
+		playback.playedThrough &&
+		(playback.isLast || !playback.rewatching);
 
 	if (watchedToEnd) {
 		return "completed";
