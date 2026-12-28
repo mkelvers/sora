@@ -7,6 +7,8 @@ import { catalog } from "../../catalog/queries/anime";
 import { db } from "../../database/client";
 import { UnknownAnimeError } from "../../errors";
 import { watchlist } from "../../library/watchlist/watchlist";
+import { playableCount } from "../../series/episodes";
+import { store } from "../../series/store";
 import { parseInput } from "../payload";
 import {
 	airingCheckPriority,
@@ -19,7 +21,10 @@ import { planNextCheck } from "./airing-plan";
 import type { AiringState } from "./airing-plan";
 import { Tracked } from "./tracked";
 
-export const track: Task = async (rawPayload, helpers) => {
+export const track = async (
+	rawPayload: Parameters<Task>[0],
+	helpers: Pick<Parameters<Task>[1], "logger">,
+) => {
 	const payload = parseInput(
 		z.object({
 			anilistId: z.number().int().positive(),
@@ -92,6 +97,23 @@ export const track: Task = async (rawPayload, helpers) => {
 	);
 
 	if (plan.done) {
+		const { episodes: total, status } = anime.data;
+
+		// Short of AniList's count, a finished series is only done once waiting for the rest was given
+		// up. One that has them all was completed as it ended, and may be set back to watching since.
+		const isLeftShort =
+			status === "FINISHED" && onAniKoto.carried && (onAniKoto.latest ?? 0) < (total ?? 0);
+
+		if (isLeftShort) {
+			const playable = await playableCount(anime.data.id);
+			const stored = await store.ids([anime.data.id]);
+			const seriesId = stored.get(anime.data.id);
+
+			if (playable !== null && seriesId) {
+				await watchlist.followEnding(seriesId, playable);
+			}
+		}
+
 		helpers.logger.info(`Anime ${anime.data.id} has finished airing; no longer tracking it`);
 
 		return;

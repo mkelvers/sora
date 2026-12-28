@@ -1,5 +1,5 @@
 import { day, defined, chunked, sequence } from "@sora/shared";
-import { and, eq, inArray, not, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, not, or, sql } from "drizzle-orm";
 
 import { catalog } from "../catalog/queries/anime";
 import { fetchEpisodeAirings } from "../catalog/queries/schedule";
@@ -37,7 +37,7 @@ export const store = {
 		return new Map(rows.map((row) => [row.anilistId, row.id]));
 	},
 
-	async save(anilistId: number): Promise<string> {
+	async save(anilistId: number): Promise<string | null> {
 		/** Episode rows per insert, well under PostgreSQL's limit of 65,535 parameters. */
 		const episodeInsertBatch = 1000;
 
@@ -76,6 +76,15 @@ export const store = {
 
 		const storedId = await db.transaction(async (tx) => {
 			await tx.execute(sql`select pg_advisory_xact_lock(${lockKey}, ${anilistId})`);
+
+			const newerLayouts = await tx.$count(
+				series,
+				and(eq(series.anilistId, anilistId), gt(series.laidOutAt, built.laidOutAt)),
+			);
+
+			if (newerLayouts > 0) {
+				return null;
+			}
 
 			const earlierEpisodes = await tx
 				.select({
@@ -123,7 +132,7 @@ export const store = {
 				backdropUrl: built.backdropUrl,
 				key: built.key,
 				kind: built.kind,
-				laidOutAt: new Date(),
+				laidOutAt: built.laidOutAt,
 				logoUrl: built.logoUrl,
 				nextEpisodeAiringAt: nextAiringAt,
 				nextEpisodeNumber: built.nextAiring?.episode ?? null,
@@ -248,6 +257,11 @@ export const store = {
 
 			return id;
 		});
+
+		// The save of the newer layout does the rest too.
+		if (storedId === null) {
+			return null;
+		}
 
 		await edges.measureBackdrop(storedId);
 
