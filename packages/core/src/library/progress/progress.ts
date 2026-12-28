@@ -269,13 +269,12 @@ export const progress = {
 			await viewer.endRewatch(seriesId);
 		}
 
-		await viewer.after(
-			{
-				episode: last.number,
-				seriesId,
-			},
-			true,
-		);
+		await viewer.after({
+			episode: last.number,
+			finished: true,
+			rewatch,
+			seriesId,
+		});
 	},
 
 	async remove(userId: string, seriesId: string) {
@@ -367,7 +366,11 @@ export const progress = {
 			})
 			.returning();
 
-		await viewer.after(address, values.finished);
+		await viewer.after({
+			...address,
+			finished: values.finished,
+			rewatch,
+		});
 
 		if (!row) {
 			return progress.get(userId, address);

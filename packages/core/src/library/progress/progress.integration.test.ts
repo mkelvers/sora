@@ -275,6 +275,40 @@ describe("requests at the same moment", () => {
 		expect(overtaken).toHaveBeenCalled();
 		expect(await viewing.status()).toBe("completed");
 	});
+
+	test("completes a series when a rewatch starts while its last episode left is saved", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, true]);
+
+		const original = watchlist.followPlayback;
+
+		using overtaken = spyOn(watchlist, "followPlayback").mockImplementationOnce(async (...args) => {
+			await progress.rewatch(viewing.userId, viewing.seriesId);
+			await original(...args);
+		});
+
+		await viewing.save(2, played);
+
+		expect(overtaken).toHaveBeenCalled();
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("keeps a rewatch that starts while the finale of the first viewing is saved", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false]);
+
+		const original = watchlist.followPlayback;
+
+		using overtaken = spyOn(watchlist, "followPlayback").mockImplementationOnce(async (...args) => {
+			await progress.rewatch(viewing.userId, viewing.seriesId);
+			await original(...args);
+		});
+
+		await viewing.save(2, played);
+
+		expect(overtaken).toHaveBeenCalled();
+		expect(await viewing.rewatchStartedAt()).not.toBeNull();
+	});
 });
 
 describe("progress.series", () => {

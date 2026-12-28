@@ -77,19 +77,29 @@ export class Viewer {
 		});
 	}
 
-	async after(address: EpisodeAddress, finished: boolean) {
+	async after({
+		episode,
+		finished,
+		rewatch,
+		seriesId,
+	}: EpisodeAddress & {
+		finished: boolean;
+		/** Whether what was saved belongs to a rewatch, which can start or end meanwhile. */
+		rewatch: boolean;
+	}) {
 		const userId = this.#userId;
 
-		await watchlist.followPlayback(userId, address.seriesId, {
-			episode: address.episode,
+		await watchlist.followPlayback(userId, seriesId, {
+			episode,
 			finished,
+			rewatching: rewatch,
 		});
 
-		if (finished) {
-			const adjacent = await titles.adjacentEpisodes(address.seriesId, address.episode);
+		if (finished && rewatch) {
+			const adjacent = await titles.adjacentEpisodes(seriesId, episode);
 
 			if (adjacent.next === null) {
-				await this.endRewatch(address.seriesId);
+				await this.endRewatch(seriesId);
 			}
 		}
 	}

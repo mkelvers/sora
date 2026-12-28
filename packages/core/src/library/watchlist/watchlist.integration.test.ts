@@ -121,6 +121,7 @@ describe("saved short titles", () => {
 		await watchlist.followPlayback(profile, id, {
 			episode: 24,
 			finished: true,
+			rewatching: false,
 		});
 		const [completed] = await watchlist.list(profile);
 		expect(completed?.status).toBe("completed");
@@ -135,6 +136,7 @@ describe("saved short titles", () => {
 		await watchlist.followPlayback(profile, id, {
 			episode: 24,
 			finished: true,
+			rewatching: false,
 		});
 		const [entry] = await watchlist.list(profile);
 		expect(entry?.status).toBe("watching");
