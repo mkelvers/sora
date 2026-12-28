@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
@@ -69,6 +69,61 @@ export const watchlist = {
 		if (next !== current?.status) {
 			await watchlist.set(userId, seriesId, next, kept);
 		}
+	},
+
+	async followRelease(
+		anilistId: number,
+		carried: {
+			before: readonly number[];
+			now: readonly number[];
+		},
+	) {
+		const earlier = carried.before.filter((number) => Number.isInteger(number) && number > 0);
+
+		const added = carried.now.filter(
+			(number) => Number.isInteger(number) && number > 0 && !earlier.includes(number),
+		);
+
+		if (earlier.length === 0 || added.length === 0) {
+			return;
+		}
+
+		const finished = and(
+			eq(episodeProgress.userId, seriesState.userId),
+			eq(episodeProgress.seriesId, seriesState.seriesId),
+			eq(episodeProgress.finished, true),
+			eq(episodeProgress.rewatch, false),
+		);
+
+		await db
+			.update(seriesState)
+			.set({
+				status: "watching",
+				statusChangedAt: sql`now()`,
+			})
+			.where(
+				and(
+					inArray(
+						seriesState.seriesId,
+						db
+							.select({
+								id: series.id,
+							})
+							.from(series)
+							.where(and(eq(series.anilistId, anilistId), eq(series.status, "FINISHED"))),
+					),
+					eq(seriesState.status, "completed"),
+					// Someone who completed it with episodes skipped was not waiting for more.
+					eq(
+						db.$count(episodeProgress, and(finished, inArray(episodeProgress.episode, earlier))),
+						earlier.length,
+					),
+					lt(
+						db.$count(episodeProgress, and(finished, inArray(episodeProgress.episode, added))),
+						added.length,
+					),
+				),
+			);
 	},
 
 	async list(userId: string): Promise<WatchlistEntry[]> {
