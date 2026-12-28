@@ -1,4 +1,4 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
@@ -57,15 +57,49 @@ export class Viewer {
 	async forgetRewatch(seriesId: string) {
 		const userId = this.#userId;
 
-		await db
-			.delete(episodeProgress)
-			.where(
-				and(
-					eq(episodeProgress.userId, userId),
-					eq(episodeProgress.seriesId, seriesId),
-					eq(episodeProgress.rewatch, true),
-				),
-			);
+		await db.transaction(async (tx) => {
+			const forgotten = await tx
+				.delete(episodeProgress)
+				.where(
+					and(
+						eq(episodeProgress.userId, userId),
+						eq(episodeProgress.seriesId, seriesId),
+						eq(episodeProgress.rewatch, true),
+					),
+				)
+				.returning();
+
+			const finished = forgotten.filter((row) => row.finished);
+
+			if (finished.length === 0) {
+				return;
+			}
+
+			// An episode that came out during the rewatch was first watched in it.
+			await tx
+				.insert(episodeProgress)
+				.values(
+					finished.map((row) => ({
+						...row,
+						rewatch: false,
+					})),
+				)
+				.onConflictDoUpdate({
+					set: {
+						durationSeconds: sql`excluded.duration_seconds`,
+						finished: true,
+						positionSeconds: sql`excluded.position_seconds`,
+						watchedAt: sql`excluded.watched_at`,
+					},
+					setWhere: eq(episodeProgress.finished, false),
+					target: [
+						episodeProgress.userId,
+						episodeProgress.seriesId,
+						episodeProgress.episode,
+						episodeProgress.rewatch,
+					],
+				});
+		});
 	}
 
 	async endRewatch(seriesId: string) {

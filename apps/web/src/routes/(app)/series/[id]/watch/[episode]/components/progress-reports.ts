@@ -25,10 +25,7 @@ export class ProgressReports {
 		address: ProgressAddress;
 		report: Report;
 	};
-	#over?: {
-		address: ProgressAddress;
-		position: number;
-	};
+	#over?: ProgressAddress;
 	#saving = false;
 
 	constructor(
@@ -40,18 +37,13 @@ export class ProgressReports {
 	}
 
 	enqueue(address: ProgressAddress, { finished, ...rest }: Report) {
-		const over = this.#over?.address === address && rest.position_seconds >= this.#over.position;
-
 		const report = {
 			...rest,
-			finished: finished || over,
+			finished: finished || this.#over === address,
 		};
 
-		if (report.finished && !over) {
-			this.#over = {
-				address,
-				position: report.position_seconds,
-			};
+		if (report.finished) {
+			this.#over = address;
 		}
 
 		const pending = this.#pending.at(-1);

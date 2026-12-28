@@ -8,7 +8,7 @@ export interface Playback {
 	hasEnded: boolean;
 	/** Whether the series has no episode after this one. */
 	isLast: boolean;
-	/** Whether every other episode has been finished too; see `titles.expectedEpisodes`. */
+	/** Whether every other listed episode has been finished too. */
 	playedThrough: boolean;
 	/** Whether the user is watching the series again. */
 	rewatching: boolean;

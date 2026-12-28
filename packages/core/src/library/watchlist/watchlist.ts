@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
@@ -19,7 +19,7 @@ export const watchlist = {
 			rewatching: boolean;
 		},
 	) {
-		const [[current], [title], expected, finished] = await Promise.all([
+		const [[current], [title], episodes, finished] = await Promise.all([
 			db
 				.select({
 					status: seriesState.status,
@@ -34,7 +34,7 @@ export const watchlist = {
 				.from(series)
 				.where(eq(series.id, seriesId))
 				.limit(1),
-			titles.expectedEpisodes(seriesId),
+			titles.episodes(seriesId),
 			db
 				.selectDistinct({
 					episode: episodeProgress.episode,
@@ -49,13 +49,14 @@ export const watchlist = {
 				),
 		]);
 
+		const listed = episodes.map(({ number }) => number);
 		const watched = new Set([playback.episode, ...finished.map((row) => row.episode)]);
 
 		const outcome = {
 			finished: playback.finished,
 			hasEnded: title?.status === "FINISHED",
-			isLast: playback.episode >= Math.max(...expected),
-			playedThrough: expected.length > 0 && expected.every((episode) => watched.has(episode)),
+			isLast: playback.episode >= Math.max(...listed),
+			playedThrough: listed.length > 0 && listed.every((episode) => watched.has(episode)),
 			rewatching: playback.rewatching,
 		};
 
@@ -69,6 +70,67 @@ export const watchlist = {
 		if (next !== current?.status) {
 			await watchlist.set(userId, seriesId, next, kept);
 		}
+	},
+
+	async followRelease(
+		anilistId: number,
+		carried: {
+			before: readonly number[];
+			now: readonly number[];
+			/** How many episodes AniList counts. */
+			total: number | null;
+		},
+	) {
+		// AniKoto also files a sequel's episodes after the series' own, and lists some twice.
+		const isOwn = (number: number) =>
+			Number.isInteger(number) && number > 0 && number <= (carried.total ?? Infinity);
+
+		const earlier = [...new Set(carried.before.filter((number) => isOwn(number)))];
+
+		const added = [
+			...new Set(carried.now.filter((number) => isOwn(number) && !earlier.includes(number))),
+		];
+
+		if (earlier.length === 0 || added.length === 0) {
+			return;
+		}
+
+		const finished = and(
+			eq(episodeProgress.userId, seriesState.userId),
+			eq(episodeProgress.seriesId, seriesState.seriesId),
+			eq(episodeProgress.finished, true),
+			eq(episodeProgress.rewatch, false),
+		);
+
+		await db
+			.update(seriesState)
+			.set({
+				status: "watching",
+				statusChangedAt: sql`now()`,
+			})
+			.where(
+				and(
+					inArray(
+						seriesState.seriesId,
+						db
+							.select({
+								id: series.id,
+							})
+							.from(series)
+							.where(and(eq(series.anilistId, anilistId), eq(series.status, "FINISHED"))),
+					),
+					eq(seriesState.status, "completed"),
+					// Someone who completed it with episodes skipped was not waiting for more.
+					eq(
+						db.$count(episodeProgress, and(finished, inArray(episodeProgress.episode, earlier))),
+						earlier.length,
+					),
+					lt(
+						db.$count(episodeProgress, and(finished, inArray(episodeProgress.episode, added))),
+						added.length,
+					),
+				),
+			);
 	},
 
 	async list(userId: string): Promise<WatchlistEntry[]> {

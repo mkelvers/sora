@@ -38,13 +38,17 @@ export class Tracked {
 			getStoredUnits([anilistId]),
 		]);
 
+		const units = stored.find((entry) => entry.provider === aniKoto.id)?.units ?? [];
+
 		// MegaPlay's list is made up from AniList's episode count, so only AniKoto's says what
 		// is out.
 		return {
 			/** Whether AniKoto has the anime in its catalogue, with episodes or not yet. */
 			carried: Boolean(mapping?.anikotoId),
 			/** The latest episode AniKoto carries, or `null` when it carries none. */
-			latest: stored.find((entry) => entry.provider === aniKoto.id)?.units.at(-1)?.number ?? null,
+			latest: units.at(-1)?.number ?? null,
+			/** Every episode AniKoto carries, by number. */
+			numbers: units.map((unit) => unit.number),
 		};
 	}
 

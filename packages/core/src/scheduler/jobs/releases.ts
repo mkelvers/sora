@@ -8,6 +8,7 @@ import { db } from "../../database/client";
 import { providerEpisodes, providerMapping } from "../../database/schema/playback";
 import { series } from "../../database/schema/series";
 import { UnknownAnimeError } from "../../errors";
+import { watchlist } from "../../library/watchlist/watchlist";
 import { getStoredUnits, refreshProviderUnits } from "../../playback/episodes/episodes";
 import type { ProviderUnit } from "../../playback/episodes/episodes";
 import { aniKotoCatalog } from "../../playback/providers/anikoto-catalog";
@@ -56,6 +57,12 @@ class Looks {
 		if (latest > known) {
 			await scheduleRefresh(anilistId);
 		}
+
+		await watchlist.followRelease(anilistId, {
+			before: stored?.units.map((unit) => unit.number) ?? [],
+			now: units.map((unit) => unit.number),
+			total: data.episodes,
+		});
 
 		return units;
 	}

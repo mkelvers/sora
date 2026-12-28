@@ -6,6 +6,7 @@ import { z } from "zod";
 import { catalog } from "../../catalog/queries/anime";
 import { db } from "../../database/client";
 import { UnknownAnimeError } from "../../errors";
+import { watchlist } from "../../library/watchlist/watchlist";
 import { parseInput } from "../payload";
 import {
 	airingCheckPriority,
@@ -58,6 +59,12 @@ export const track: Task = async (rawPayload, helpers) => {
 	if (isChanged) {
 		await scheduleRefresh(anime.data.id);
 	}
+
+	await watchlist.followRelease(anime.data.id, {
+		before: episodesBefore.numbers,
+		now: onAniKoto.numbers,
+		total: anime.data.episodes,
+	});
 
 	let latestAired: AiringState["latestAiredEpisode"] = null;
 	let nextAt: Date | null = null;

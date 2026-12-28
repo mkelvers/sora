@@ -16,13 +16,13 @@ import { progress } from "./progress";
 class Viewing {
 	readonly seriesId = `progress-test-${crypto.randomUUID()}`;
 	readonly userId = `${this.seriesId}-user`;
-	readonly #anilistId = -Math.floor(Math.random() * 1_000_000_000) - 1;
+	readonly anilistId = -Math.floor(Math.random() * 1_000_000_000) - 1;
 
 	/** Adds a series with an episode for each of `finished`, watched by the user as it says. */
 	async watch(finished: readonly boolean[]) {
 		await addProfiles(this.userId);
 		await db.insert(series).values({
-			anilistId: this.#anilistId,
+			anilistId: this.anilistId,
 			id: this.seriesId,
 			key: this.seriesId,
 			kind: "standalone",
@@ -58,12 +58,20 @@ class Viewing {
 
 	/** Stores AniKoto's list for the series, which decides the episodes it shows. */
 	async carry(numbers: readonly number[]) {
-		await db.insert(providerEpisodes).values({
-			anilistId: this.#anilistId,
-			fetchedAt: new Date(),
-			provider: "anikoto",
-			units: numbers.map((number) => ({ number })),
-		});
+		const units = numbers.map((number) => ({ number }));
+
+		await db
+			.insert(providerEpisodes)
+			.values({
+				anilistId: this.anilistId,
+				fetchedAt: new Date(),
+				provider: "anikoto",
+				units,
+			})
+			.onConflictDoUpdate({
+				set: { units },
+				target: [providerEpisodes.anilistId, providerEpisodes.provider],
+			});
 	}
 
 	save(episode: number, input: ProgressInput) {
@@ -163,20 +171,6 @@ describe("completing a series", () => {
 		expect(await viewing.status()).toBe("completed");
 	});
 
-	test("waits for a finale that just aired and AniKoto does not carry yet", async () => {
-		const viewing = new Viewing();
-		await viewing.watch([true, false, false]);
-		await viewing.carry([1, 2]);
-		await db
-			.update(titleEpisode)
-			.set({ airedAt: new Date() })
-			.where(and(eq(titleEpisode.seriesId, viewing.seriesId), eq(titleEpisode.number, 3)));
-
-		await viewing.save(2, played);
-
-		expect(await viewing.status()).toBe("watching");
-	});
-
 	test("leaves a series that is still airing watching when every listed episode is finished", async () => {
 		const viewing = new Viewing();
 		await viewing.watch([true, false, true]);
@@ -197,6 +191,176 @@ describe("completing a series", () => {
 		expect(await viewing.status()).toBe("watching");
 
 		await viewing.save(3, played);
+		expect(await viewing.status()).toBe("completed");
+	});
+});
+
+describe("an episode AniKoto adds to a series", () => {
+	test("puts the series back to watching when only it is left", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [1, 2, 3],
+			total: 3,
+		});
+
+		expect(await viewing.status()).toBe("watching");
+	});
+
+	test("leaves the series completed when the user finished it elsewhere", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [1, 2, 3],
+			total: 3,
+		});
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("leaves the series completed when the user skipped an earlier one", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [1, 2, 3],
+			total: 3,
+		});
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("leaves the series completed when it is a special between two others", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [0, 1, 1.5, 2],
+			total: 3,
+		});
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("leaves the series completed when AniKoto carried nothing before", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [],
+			now: [1, 2, 3],
+			total: 3,
+		});
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("leaves a dropped series dropped", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "dropped");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [1, 2, 3],
+			total: 3,
+		});
+
+		expect(await viewing.status()).toBe("dropped");
+	});
+
+	test("ignores a sequel's episodes filed after the series' own", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [1, 2, 3],
+			total: 2,
+		});
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("puts the series back to watching when AniList does not know how many there are", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [1, 2, 3],
+			total: null,
+		});
+
+		expect(await viewing.status()).toBe("watching");
+	});
+
+	test("counts an episode AniKoto lists twice before the new one once", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2, 2],
+			now: [1, 2, 2, 3],
+			total: 3,
+		});
+
+		expect(await viewing.status()).toBe("watching");
+	});
+
+	test("counts a finished episode AniKoto adds twice once", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [1, 2, 3, 3],
+			total: 3,
+		});
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("completes the series again once it is finished", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, false]);
+		await viewing.carry([1, 2]);
+		await viewing.save(2, {
+			duration_seconds: 1400,
+			finished: true,
+			position_seconds: 1400,
+		});
+		expect(await viewing.status()).toBe("completed");
+
+		await viewing.carry([1, 2, 3]);
+		await watchlist.followRelease(viewing.anilistId, {
+			before: [1, 2],
+			now: [1, 2, 3],
+			total: 3,
+		});
+		expect(await viewing.status()).toBe("watching");
+
+		await viewing.save(3, {
+			duration_seconds: 1400,
+			finished: true,
+			position_seconds: 1400,
+		});
+
 		expect(await viewing.status()).toBe("completed");
 	});
 });
@@ -361,6 +525,21 @@ describe("progress.continueWatching", () => {
 });
 
 describe("progress.save", () => {
+	test("keeps an episode finished that the user first watched during a rewatch", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, false]);
+		await progress.rewatch(viewing.userId, viewing.seriesId);
+
+		await viewing.save(3, {
+			duration_seconds: 1400,
+			finished: true,
+			position_seconds: 1400,
+		});
+
+		expect(await viewing.rewatchStartedAt()).toBeNull();
+		expect(await viewing.position(3)).toBe(1400);
+	});
+
 	test("lists a series as watching when the user stops partway into an episode", async () => {
 		const viewing = new Viewing();
 		await viewing.watch([false, false]);
