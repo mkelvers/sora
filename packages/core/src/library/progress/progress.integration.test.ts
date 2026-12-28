@@ -112,6 +112,58 @@ class Viewing {
 	}
 }
 
+describe("completing a series", () => {
+	const played = {
+		duration_seconds: 1400,
+		finished: true,
+		position_seconds: 1400,
+	};
+
+	test("completes a series when a skipped episode is played after the finale", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, false]);
+		await viewing.save(3, played);
+		expect(await viewing.status()).toBe("watching");
+
+		await viewing.save(2, played);
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("completes a series when a skipped episode is marked watched after the finale", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([false, true, false]);
+		await viewing.save(3, played);
+
+		await progress.markWatched(viewing.userId, viewing.seriesId, 1);
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("leaves a series that is still airing watching when every listed episode is finished", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, true]);
+		await db.update(series).set({ status: "RELEASING" }).where(eq(series.id, viewing.seriesId));
+
+		await viewing.save(2, played);
+
+		expect(await viewing.status()).toBe("watching");
+	});
+
+	test("completes a series set to watching for a rewatch only at its finale", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "watching");
+		await progress.rewatch(viewing.userId, viewing.seriesId);
+
+		await viewing.save(1, played);
+		expect(await viewing.status()).toBe("watching");
+
+		await viewing.save(3, played);
+		expect(await viewing.status()).toBe("completed");
+	});
+});
+
 describe("progress.save", () => {
 	test("lists a series as watching when the user stops partway into an episode", async () => {
 		const viewing = new Viewing();

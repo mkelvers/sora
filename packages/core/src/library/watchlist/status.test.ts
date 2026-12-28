@@ -4,26 +4,32 @@ import { afterPlayback } from "./status";
 
 const finished = {
 	finished: true,
-	isFinale: false,
-	playedThrough: true,
+	hasEnded: true,
+	isLast: false,
+	playedThrough: false,
+	rewatching: false,
 };
 
 const finale = {
-	finished: true,
-	isFinale: true,
+	...finished,
+	isLast: true,
 	playedThrough: true,
 };
 
 const partway = {
+	...finished,
 	finished: false,
-	isFinale: false,
 	playedThrough: true,
 };
 
 const skippedAhead = {
-	finished: true,
-	isFinale: true,
-	playedThrough: false,
+	...finished,
+	isLast: true,
+};
+
+const caughtUp = {
+	...finished,
+	playedThrough: true,
 };
 
 describe("afterPlayback", () => {
@@ -38,6 +44,35 @@ describe("afterPlayback", () => {
 
 	test("completes a series when its finale is finished", () => {
 		expect(afterPlayback("watching", finale)).toBe("completed");
+	});
+
+	test("completes a series when the last episode left to watch is finished", () => {
+		expect(afterPlayback("watching", caughtUp)).toBe("completed");
+		expect(afterPlayback(null, caughtUp)).toBe("completed");
+	});
+
+	test("does not complete a series that is still airing", () => {
+		expect(
+			afterPlayback("watching", {
+				...finale,
+				hasEnded: false,
+			}),
+		).toBe("watching");
+	});
+
+	test("completes a rewatch only at the finale", () => {
+		expect(
+			afterPlayback("watching", {
+				...caughtUp,
+				rewatching: true,
+			}),
+		).toBe("watching");
+		expect(
+			afterPlayback("watching", {
+				...finale,
+				rewatching: true,
+			}),
+		).toBe("completed");
 	});
 
 	test("does not complete a series when its finale is finished without the episodes before it", () => {
