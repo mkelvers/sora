@@ -168,3 +168,42 @@ test("retains failed completion for the next report without retrying on its own"
 		[address, false],
 	]);
 });
+
+test("leaving an episode that played to its end leaves it finished", async () => {
+	const { finishWrite, report, writes } = new Deferred();
+
+	report(address, 120, true);
+	await finishWrite(0);
+	report(address, 120, false, true);
+
+	expect(writes[1]?.payload).toMatchObject({
+		finished: true,
+		leaving: true,
+	});
+});
+
+test("playing an episode again after its end is not finishing it", async () => {
+	const { finishWrite, report, writes } = new Deferred();
+
+	report(address, 120, true);
+	await finishWrite(0);
+	report(address, 30);
+
+	expect(writes[1]?.payload.finished).toBe(false);
+});
+
+test("the end of one episode does not finish the next", async () => {
+	const { finishWrite, report, writes } = new Deferred();
+
+	report(address, 120, true);
+	await finishWrite(0);
+	report(
+		{
+			...address,
+			episode: 2,
+		},
+		120,
+	);
+
+	expect(writes[1]?.payload.finished).toBe(false);
+});

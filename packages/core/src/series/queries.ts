@@ -47,6 +47,7 @@ import {
 	anilistKey,
 	aniKotoCarries,
 	expectedRelease,
+	isAvailable,
 	isAwaited,
 	loadCarried,
 	releasedAtOf,
@@ -278,17 +279,38 @@ class Title {
 			}));
 	}
 
-	async overdue(now = new Date()): Promise<Series["next_episode"]> {
-		const row = this.#row;
-
-		const [episodes, onAniKoto] = await Promise.all([
+	#stored() {
+		return Promise.all([
 			db
 				.select()
 				.from(titleEpisode)
-				.where(eq(titleEpisode.seriesId, row.id))
+				.where(eq(titleEpisode.seriesId, this.#row.id))
 				.orderBy(asc(titleEpisode.number)),
-			loadCarried([row.anilistId]),
+			loadCarried([this.#row.anilistId]),
 		]);
+	}
+
+	async expectedEpisodes(now = new Date()) {
+		/** Finales can reach AniKoto days after they air. One missing for longer is never coming. */
+		const arrivesWithinMs = 14 * day;
+
+		const [episodes, onAniKoto] = await this.#stored();
+
+		return episodes
+			.filter((episode) => {
+				const releasedAt = releasedAtOf(episode);
+
+				const onItsWay =
+					releasedAt !== null && now.getTime() - releasedAt.getTime() < arrivesWithinMs;
+
+				return onItsWay || isAvailable(this.#row, episode, onAniKoto, now);
+			})
+			.map((episode) => episode.number);
+	}
+
+	async overdue(now = new Date()): Promise<Series["next_episode"]> {
+		const row = this.#row;
+		const [episodes, onAniKoto] = await this.#stored();
 
 		const awaited = episodes.filter((episode) => isAwaited(row, episode, onAniKoto, now));
 
@@ -731,6 +753,10 @@ export const titles = {
 		const listed = await titles.listedEpisodes([row]);
 
 		return new Title(row).describe(listed.get(id) ?? []);
+	},
+
+	async expectedEpisodes(id: string): Promise<number[]> {
+		return await new Title(await Title.load(id)).expectedEpisodes();
 	},
 
 	async get(id: string): Promise<Series> {

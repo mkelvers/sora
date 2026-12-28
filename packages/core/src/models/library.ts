@@ -243,7 +243,7 @@ export const SeriesProgressSchema = z
 	.object({
 		episodes: z.array(ProgressSchema).meta({
 			description:
-				"The progress in every episode of the title the profile played, the most recently played first: in the rewatch it is in the middle of, if any, else in its first viewing.",
+				"The progress in every episode the title lists that the profile played, the most recently played first: in the rewatch it is in the middle of, if any, else in its first viewing.",
 		}),
 		finished: z.boolean().meta({
 			description:
@@ -251,7 +251,7 @@ export const SeriesProgressSchema = z
 		}),
 		next: NextEpisodeSchema.nullable().meta({
 			description:
-				"The episode to play next, as `listContinueWatching` picks it; null when the profile played none of the title, or finished the last episode that is out.",
+				"The episode to play next, as `listContinueWatching` picks it. After the last episode that is out, it is the first one the profile skipped, unless it marked the title `completed`. Null when the profile played none of the title, or has nothing left to watch.",
 		}),
 		rewatch_started_at: z.string().nullable().meta({
 			description:

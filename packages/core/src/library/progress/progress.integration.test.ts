@@ -1,12 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import { and, eq } from "drizzle-orm";
 
 import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
+import { providerEpisodes } from "../../database/schema/playback";
 import { series, titleEpisode } from "../../database/schema/series";
-import type { ProgressInput } from "../../models/library";
+import type { ProgressInput, WatchlistStatus } from "../../models/library";
+import { titles } from "../../series/queries";
 import { watchlist } from "../watchlist/watchlist";
 import { progress } from "./progress";
 
@@ -14,12 +16,13 @@ import { progress } from "./progress";
 class Viewing {
 	readonly seriesId = `progress-test-${crypto.randomUUID()}`;
 	readonly userId = `${this.seriesId}-user`;
+	readonly #anilistId = -Math.floor(Math.random() * 1_000_000_000) - 1;
 
 	/** Adds a series with an episode for each of `finished`, watched by the user as it says. */
 	async watch(finished: readonly boolean[]) {
 		await addProfiles(this.userId);
 		await db.insert(series).values({
-			anilistId: -Math.floor(Math.random() * 1_000_000_000) - 1,
+			anilistId: this.#anilistId,
 			id: this.seriesId,
 			key: this.seriesId,
 			kind: "standalone",
@@ -51,6 +54,16 @@ class Viewing {
 				};
 			}),
 		);
+	}
+
+	/** Stores AniKoto's list for the series, which decides the episodes it shows. */
+	async carry(numbers: readonly number[]) {
+		await db.insert(providerEpisodes).values({
+			anilistId: this.#anilistId,
+			fetchedAt: new Date(),
+			provider: "anikoto",
+			units: numbers.map((number) => ({ number })),
+		});
 	}
 
 	save(episode: number, input: ProgressInput) {
@@ -140,6 +153,30 @@ describe("completing a series", () => {
 		expect(await viewing.status()).toBe("completed");
 	});
 
+	test("completes a series without the stored episodes AniKoto never carried", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, false, false]);
+		await viewing.carry([1, 3]);
+
+		await viewing.save(3, played);
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("waits for a finale that just aired and AniKoto does not carry yet", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, false]);
+		await viewing.carry([1, 2]);
+		await db
+			.update(titleEpisode)
+			.set({ airedAt: new Date() })
+			.where(and(eq(titleEpisode.seriesId, viewing.seriesId), eq(titleEpisode.number, 3)));
+
+		await viewing.save(2, played);
+
+		expect(await viewing.status()).toBe("watching");
+	});
+
 	test("leaves a series that is still airing watching when every listed episode is finished", async () => {
 		const viewing = new Viewing();
 		await viewing.watch([true, false, true]);
@@ -161,6 +198,165 @@ describe("completing a series", () => {
 
 		await viewing.save(3, played);
 		expect(await viewing.status()).toBe("completed");
+	});
+});
+
+describe("requests at the same moment", () => {
+	const played = {
+		duration_seconds: 1400,
+		finished: true,
+		position_seconds: 1400,
+	};
+
+	const partway = {
+		duration_seconds: 1400,
+		finished: false,
+		position_seconds: 10,
+	};
+
+	test.each([null, "plan_to_watch", "dropped"] as const)(
+		"keeps a series completed by another request, from %p",
+		async (status) => {
+			const viewing = new Viewing();
+			await viewing.watch([true, false, false]);
+
+			if (status) {
+				await watchlist.set(viewing.userId, viewing.seriesId, status);
+			}
+
+			// Between the first request's decision and its write.
+			const original = titles.assertExists;
+
+			using overtaken = spyOn(titles, "assertExists").mockImplementationOnce(async (id) => {
+				await viewing.save(3, played);
+				await original(id);
+			});
+
+			await viewing.save(2, played);
+
+			expect(overtaken).toHaveBeenCalled();
+			expect(await viewing.status()).toBe("completed");
+		},
+	);
+
+	test.each(["completed", "dropped"] as const satisfies WatchlistStatus[])(
+		"keeps %s the user sets while part of an episode is saved",
+		async (status) => {
+			const viewing = new Viewing();
+			await viewing.watch([false, false]);
+
+			const original = titles.assertExists;
+
+			using overtaken = spyOn(titles, "assertExists").mockImplementationOnce(async (id) => {
+				await watchlist.set(viewing.userId, viewing.seriesId, status);
+				await original(id);
+			});
+
+			await viewing.save(1, partway);
+
+			expect(overtaken).toHaveBeenCalled();
+			expect(await viewing.status()).toBe(status);
+		},
+	);
+
+	test("completes a series another request just made watching", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, false]);
+
+		const original = titles.assertExists;
+
+		using overtaken = spyOn(titles, "assertExists").mockImplementationOnce(async (id) => {
+			await watchlist.set(viewing.userId, viewing.seriesId, "watching");
+			await original(id);
+		});
+
+		await viewing.save(3, played);
+
+		expect(overtaken).toHaveBeenCalled();
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("completes a series when a rewatch starts while its last episode left is saved", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, true]);
+
+		const original = watchlist.followPlayback;
+
+		using overtaken = spyOn(watchlist, "followPlayback").mockImplementationOnce(async (...args) => {
+			await progress.rewatch(viewing.userId, viewing.seriesId);
+			await original(...args);
+		});
+
+		await viewing.save(2, played);
+
+		expect(overtaken).toHaveBeenCalled();
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("keeps a rewatch that starts while the finale of the first viewing is saved", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false]);
+
+		const original = watchlist.followPlayback;
+
+		using overtaken = spyOn(watchlist, "followPlayback").mockImplementationOnce(async (...args) => {
+			await progress.rewatch(viewing.userId, viewing.seriesId);
+			await original(...args);
+		});
+
+		await viewing.save(2, played);
+
+		expect(overtaken).toHaveBeenCalled();
+		expect(await viewing.rewatchStartedAt()).not.toBeNull();
+	});
+});
+
+describe("progress.series", () => {
+	test("offers a skipped episode once nothing is left after the last one played", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, true]);
+
+		const { next } = await progress.series(viewing.userId, viewing.seriesId);
+
+		expect(next).toEqual({
+			duration_seconds: 1400,
+			episode: 2,
+			position_seconds: 100,
+		});
+	});
+
+	test("counts only the episodes a series lists, not one AniKoto never carried", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, true, false]);
+		await viewing.carry([1, 3, 4]);
+
+		const found = await progress.series(viewing.userId, viewing.seriesId);
+
+		expect(found.episodes.map(({ episode }) => episode).toSorted()).toEqual([1, 3, 4]);
+		expect(found.finished).toBe(false);
+		expect(found.next?.episode).toBe(4);
+	});
+
+	test("offers no skipped episode of a series the user marked completed", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, false, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		const { next } = await progress.series(viewing.userId, viewing.seriesId);
+
+		expect(next).toBeNull();
+	});
+});
+
+describe("progress.continueWatching", () => {
+	test("keeps a series with a listed episode left, whatever unlisted ones are finished", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, true, false]);
+		await viewing.carry([1, 3, 4]);
+
+		const [entry] = await progress.continueWatching(viewing.userId);
+
+		expect(entry?.episode).toBe(4);
 	});
 });
 
@@ -239,6 +435,21 @@ describe("progress.save", () => {
 			},
 		]);
 		expect(await viewing.position(1)).toBe(600);
+	});
+
+	test("starts no rewatch while a listed episode is unwatched, whatever unlisted ones are finished", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true, true, false]);
+		await viewing.carry([1, 3, 4]);
+
+		await viewing.save(4, {
+			duration_seconds: 1400,
+			finished: false,
+			position_seconds: 600,
+		});
+
+		expect(await viewing.rewatchStartedAt()).toBeNull();
+		expect(await viewing.position(4)).toBe(600);
 	});
 
 	test("leaves a finished episode as it was when the user has not finished the series", async () => {

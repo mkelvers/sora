@@ -1,4 +1,4 @@
-import type { FranchisePart } from "@sora/sdk";
+import type { FranchisePart, Progress, SeriesProgress } from "@sora/sdk";
 
 type StoryPart = Pick<FranchisePart, "series_id" | "next_series_id" | "episode_count" | "format">;
 
@@ -53,4 +53,31 @@ export const nextEpisodeAddress = (
 	}
 
 	return undefined;
+};
+
+export const autoplayAddress = (
+	series: StorySeries,
+	episode: number,
+	nextWithinTitle: number | null | undefined,
+	progress:
+		| (Pick<SeriesProgress, "finished" | "rewatch_started_at"> & {
+				episodes: readonly Pick<Progress, "episode" | "finished">[];
+		  })
+		| undefined,
+) => {
+	const others = progress?.episodes.filter(
+		(played) => played.finished && played.episode !== episode,
+	);
+
+	const finishesTitle =
+		others !== undefined &&
+		!progress?.finished &&
+		!progress?.rewatch_started_at &&
+		others.length >= series.episode_count - 1;
+
+	if (finishesTitle) {
+		return nextEpisodeAddress(series, series.episode_count, null);
+	}
+
+	return nextEpisodeAddress(series, episode, nextWithinTitle);
 };

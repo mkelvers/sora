@@ -1,8 +1,9 @@
-import { and, desc, eq, isNotNull, ne, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 
 import { db } from "../../database/client";
 import { episodeProgress, seriesState } from "../../database/schema/library";
-import { series, titleEpisode } from "../../database/schema/series";
+import { series } from "../../database/schema/series";
+import { WatchlistStatusSchema } from "../../models/library";
 import type { WatchlistEntry, WatchlistStatus, WatchlistStatusEntry } from "../../models/library";
 import { toCards, titles } from "../../series/queries";
 import { clearSeries } from "../state";
@@ -15,12 +16,12 @@ export const watchlist = {
 		playback: {
 			episode: number;
 			finished: boolean;
+			rewatching: boolean;
 		},
 	) {
-		const [[current], [title], [unfinished]] = await Promise.all([
+		const [[current], [title], expected, finished] = await Promise.all([
 			db
 				.select({
-					rewatchStartedAt: seriesState.rewatchStartedAt,
 					status: seriesState.status,
 				})
 				.from(seriesState)
@@ -28,52 +29,45 @@ export const watchlist = {
 				.limit(1),
 			db
 				.select({
-					episodes: sql<
-						number | null
-					>`(select max(${titleEpisode.number}) from ${titleEpisode} where ${titleEpisode.seriesId} = ${series.id})`,
 					status: series.status,
 				})
 				.from(series)
 				.where(eq(series.id, seriesId))
 				.limit(1),
+			titles.expectedEpisodes(seriesId),
 			db
-				.select({
-					count: sql<number>`count(*)::int`,
+				.selectDistinct({
+					episode: episodeProgress.episode,
 				})
-				.from(titleEpisode)
+				.from(episodeProgress)
 				.where(
 					and(
-						eq(titleEpisode.seriesId, seriesId),
-						ne(titleEpisode.number, playback.episode),
-						notExists(
-							db
-								.select({
-									one: sql`1`,
-								})
-								.from(episodeProgress)
-								.where(
-									and(
-										eq(episodeProgress.userId, userId),
-										eq(episodeProgress.seriesId, seriesId),
-										eq(episodeProgress.episode, titleEpisode.number),
-										eq(episodeProgress.finished, true),
-									),
-								),
-						),
+						eq(episodeProgress.userId, userId),
+						eq(episodeProgress.seriesId, seriesId),
+						eq(episodeProgress.finished, true),
 					),
 				),
 		]);
 
-		const next = afterPlayback(current?.status ?? null, {
+		const watched = new Set([playback.episode, ...finished.map((row) => row.episode)]);
+
+		const outcome = {
 			finished: playback.finished,
 			hasEnded: title?.status === "FINISHED",
-			isLast: playback.episode >= (title?.episodes ?? Number.POSITIVE_INFINITY),
-			playedThrough: (unfinished?.count ?? 0) === 0,
-			rewatching: Boolean(current?.rewatchStartedAt),
-		});
+			isLast: playback.episode >= Math.max(...expected),
+			playedThrough: expected.length > 0 && expected.every((episode) => watched.has(episode)),
+			rewatching: playback.rewatching,
+		};
+
+		const next = afterPlayback(current?.status ?? null, outcome);
+
+		// Another request can set the status after it was read, to one this playback leaves alone.
+		const kept = WatchlistStatusSchema.options.filter(
+			(status) => afterPlayback(status, outcome) === status,
+		);
 
 		if (next !== current?.status) {
-			await watchlist.set(userId, seriesId, next);
+			await watchlist.set(userId, seriesId, next, kept);
 		}
 	},
 
@@ -124,7 +118,12 @@ export const watchlist = {
 		});
 	},
 
-	async set(userId: string, seriesId: string, status: WatchlistStatus) {
+	async set(
+		userId: string,
+		seriesId: string,
+		status: WatchlistStatus,
+		kept: readonly WatchlistStatus[] = [],
+	) {
 		await titles.assertExists(seriesId);
 		await db
 			.insert(seriesState)
@@ -141,7 +140,7 @@ export const watchlist = {
 					status,
 					statusChangedAt: sql`now()`,
 				},
-				setWhere: sql`${seriesState.status} is distinct from ${status}`,
+				setWhere: or(isNull(seriesState.status), notInArray(seriesState.status, [status, ...kept])),
 				target: [seriesState.userId, seriesState.seriesId],
 			});
 	},

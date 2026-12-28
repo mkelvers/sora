@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { storyContinuation } from "./series-navigation";
-import { nextEpisodeAddress } from "./series-navigation";
+import { autoplayAddress, nextEpisodeAddress } from "./series-navigation";
 
 const series = {
 	episode_count: 26,
@@ -122,5 +122,78 @@ describe("story playback navigation", () => {
 				null,
 			),
 		).toBeUndefined();
+	});
+});
+
+describe("autoplay", () => {
+	const short = {
+		...series,
+		episode_count: 3,
+	};
+
+	const skippedSecond = {
+		episodes: [1, 3].map((episode) => ({
+			episode,
+			finished: true,
+		})),
+		finished: false,
+		rewatch_started_at: null,
+	};
+
+	const nextEpisode = {
+		episode: "3",
+		seriesId: "season-1",
+	};
+
+	test("moves on to the next season after the last episode left to watch", () => {
+		expect(autoplayAddress(short, 2, 3, skippedSecond)).toEqual({
+			episode: "1",
+			seriesId: "season-2",
+		});
+	});
+
+	test("ends after the last episode left to watch when no season follows", () => {
+		expect(
+			autoplayAddress(
+				{
+					...short,
+					id: "season-2",
+				},
+				2,
+				3,
+				skippedSecond,
+			),
+		).toBeUndefined();
+	});
+
+	test("plays the next episode while others are left to watch", () => {
+		expect(
+			autoplayAddress(short, 2, 3, {
+				...skippedSecond,
+				episodes: skippedSecond.episodes.slice(1),
+			}),
+		).toEqual(nextEpisode);
+	});
+
+	test("plays the next episode of a title that was already finished", () => {
+		expect(
+			autoplayAddress(short, 2, 3, {
+				...skippedSecond,
+				finished: true,
+			}),
+		).toEqual(nextEpisode);
+	});
+
+	test("plays the next episode during a rewatch", () => {
+		expect(
+			autoplayAddress(short, 2, 3, {
+				...skippedSecond,
+				rewatch_started_at: "2026-10-03T18:00:00.000Z",
+			}),
+		).toEqual(nextEpisode);
+	});
+
+	test("plays the next episode before the progress is known", () => {
+		expect(autoplayAddress(short, 2, 3, undefined)).toEqual(nextEpisode);
 	});
 });

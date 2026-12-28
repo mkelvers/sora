@@ -6,9 +6,9 @@ export interface Playback {
 	finished: boolean;
 	/** Whether the series has finished airing. */
 	hasEnded: boolean;
-	/** Whether the episode is the last one the series lists. */
+	/** Whether the series has no episode after this one. */
 	isLast: boolean;
-	/** Whether every other listed episode has been finished too. */
+	/** Whether every other episode has been finished too; see `titles.expectedEpisodes`. */
 	playedThrough: boolean;
 	/** Whether the user is watching the series again. */
 	rewatching: boolean;
@@ -23,7 +23,7 @@ export const afterPlayback = (
 		return current;
 	}
 
-	// A rewatch has every episode finished from its start, so only the last one ends it.
+	// The first viewing's episodes stay finished during a rewatch, so only the last one ends it.
 	const watchedToEnd =
 		playback.finished &&
 		playback.hasEnded &&
