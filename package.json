@@ -43,6 +43,9 @@
 		},
 		"graphql-config": {
 			"minimatch": "^11.0.9"
+		},
+		"linkedom": {
+			"htmlparser2": "^11.0.0"
 		}
 	},
 	"packageManager": "bun@1.5.0",
