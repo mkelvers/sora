@@ -1,6 +1,6 @@
+import { getConnInfo } from "@hono/bun";
 import { isWebKey } from "@sora/core/playback";
 import { attempt } from "@sora/shared";
-import { getConnInfo } from "hono/bun";
 import { createMiddleware } from "hono/factory";
 
 import type { V1Env } from "./errors";
