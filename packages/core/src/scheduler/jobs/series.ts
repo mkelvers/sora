@@ -1,5 +1,5 @@
 import { attempt, day, hour, minute, sequence } from "@sora/shared";
-import { and, eq, gte, inArray, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { JobHelpers, Task } from "graphile-worker";
 import { z } from "zod";
 
@@ -7,6 +7,7 @@ import { anilist } from "../../anilist/client";
 import { NewEntriesDocument } from "../../anilist/graphql.generated";
 import { zNewEntriesQuery } from "../../anilist/validation.generated";
 import { fuzzyDate } from "../../catalog/models/text";
+import { catalog } from "../../catalog/queries/anime";
 import { config } from "../../config";
 import { db } from "../../database/client";
 import { animeSearch, tmdbResponse } from "../../database/schema/catalog";
@@ -19,6 +20,7 @@ import {
 import { providerEpisodes } from "../../database/schema/playback";
 import { series, titleEpisode, tmdbMapping } from "../../database/schema/series";
 import { UnknownAnimeError, UpstreamUnavailableError } from "../../errors";
+import { watchlist } from "../../library/watchlist/watchlist";
 import { aniKoto } from "../../playback/providers/registry";
 import { franchiseRelations, idsRelatedBy } from "../../series/entries";
 import { releaseTime } from "../../series/episodes";
@@ -44,16 +46,21 @@ export const storeEntry = async (
 		rawPayload,
 	);
 
-	const [laidOut] = await db
-		.select({
-			seriesId: series.id,
-		})
-		.from(series)
-		.where(and(eq(series.anilistId, anilistId), gte(series.laidOutAt, helpers.job.updated_at)))
-		.limit(1);
+	const load = () =>
+		db
+			.select({
+				laidOutAt: series.laidOutAt,
+				seriesId: series.id,
+				status: series.status,
+			})
+			.from(series)
+			.where(eq(series.anilistId, anilistId))
+			.limit(1);
 
-	if (laidOut) {
-		helpers.logger.info(`Series ${laidOut.seriesId} of anime ${anilistId} is already laid out`);
+	const [before] = await load();
+
+	if (before && before.laidOutAt >= helpers.job.updated_at) {
+		helpers.logger.info(`Series ${before.seriesId} of anime ${anilistId} is already laid out`);
 
 		return;
 	}
@@ -101,6 +108,15 @@ export const storeEntry = async (
 	}
 
 	helpers.logger.info(`Stored series ${data} for anime ${anilistId}`);
+
+	const [after] = await load();
+	const hasJustEnded = before && before.status !== "FINISHED" && after?.status === "FINISHED";
+
+	if (hasJustEnded) {
+		const { episodes } = await catalog.anime(anilistId);
+
+		await watchlist.followEnding(data, episodes);
+	}
 };
 
 /** The graphile-worker task that finds new entries to store. */
