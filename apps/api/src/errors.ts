@@ -27,6 +27,7 @@ export const sendProblem = (
 		| "NOT_FOUND"
 		| "UNAUTHORIZED"
 		| "FORBIDDEN"
+		| "PAYLOAD_TOO_LARGE"
 		| "TOO_MANY_REQUESTS"
 		| "INTERNAL_ERROR",
 	detail: string,
