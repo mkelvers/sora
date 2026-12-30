@@ -1,4 +1,4 @@
-import { day, hour, minute, defined } from "@sora/shared";
+import { hour, minute, defined } from "@sora/shared";
 import { and, eq, isNotNull, lte } from "drizzle-orm";
 import type { z } from "zod";
 
@@ -101,7 +101,8 @@ export const browse = async (query: BrowseQuery): Promise<Page<AnimeCard>> => {
 
 export const getGenres = async (): Promise<string[]> => {
 	const { GenreCollection } = await anilist(GenresDocument, {}, zGenresQuery, {
-		maxAgeMs: 7 * day,
+		// Pages wait on this. The weekly full search sync replaces it.
+		maxAgeMs: Number.POSITIVE_INFINITY,
 	});
 
 	// "Hentai" is only reachable through adult media, which is never served.
