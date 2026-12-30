@@ -1,4 +1,4 @@
-import { second } from "@sora/shared";
+import type { HttpClient } from "anime-sdk";
 import { z } from "zod";
 
 import type { Anime } from "../../catalog/models/anime";
@@ -14,48 +14,55 @@ export interface ThemeSong {
 	audioUrl: string;
 }
 
-export const fetchSongs = async (anilistId: number): Promise<ThemeSong[]> => {
-	const requestTimeoutMs = 20 * second;
-
-	const ResponseSchema = z.object({
-		data: z.object({
-			findAnimeByExternalSite: z.array(
-				z.object({
-					animethemes: z.array(
-						z.object({
-							animethemeentries: z.array(
-								z.object({
-									episodes: z.string().nullable(),
-									version: z.number().nullable(),
-									videos: z.object({
-										nodes: z.array(
-											z.object({
-												audio: z
-													.object({
-														link: z.url(),
-													})
-													.nullable(),
-												nc: z.boolean(),
-											}),
-										),
+export const fetchSongs = async (http: HttpClient, anilistId: number): Promise<ThemeSong[]> => {
+	const AnswerSchema = z.object({
+		data: z
+			.object({
+				filterAnimeByExternalSite: z.array(
+					z.object({
+						themes: z.array(
+							z.object({
+								entries: z.array(
+									z.object({
+										episodes: z.string().nullable(),
+										version: z.number(),
+										videos: z.object({
+											nodes: z.array(
+												z.object({
+													audio: z
+														.object({
+															link: z.url(),
+														})
+														.nullable(),
+													nc: z.boolean(),
+												}),
+											),
+										}),
 									}),
-								}),
-							),
-							slug: z.string(),
-							type: z.string().nullable(),
-						}),
-					),
+								),
+								slug: z.string(),
+								type: z.string(),
+							}),
+						),
+					}),
+				),
+			})
+			.nullish(),
+		errors: z
+			.array(
+				z.object({
+					message: z.string(),
 				}),
-			),
-		}),
+			)
+			.default([]),
 	});
 
 	const query = `query ($id: [Int!]) {
-  findAnimeByExternalSite(site: ANILIST, id: $id) {
-    animethemes {
+  filterAnimeByExternalSite(site: ANILIST, id: $id) {
+    themes {
       type
       slug
-      animethemeentries {
+      entries {
         episodes
         version
         videos { nodes { nc audio { link } } }
@@ -67,35 +74,43 @@ export const fetchSongs = async (anilistId: number): Promise<ThemeSong[]> => {
 	/** AnimeThemes' GraphQL API; its REST API is the one that goes down. */
 	const endpoint = "https://graphql.animethemes.moe/";
 
-	const response = await fetch(endpoint, {
-		body: JSON.stringify({
+	const response = await http.post(
+		endpoint,
+		{
 			query,
 			variables: {
 				id: [anilistId],
 			},
-		}),
-		headers: {
-			"Content-Type": "application/json",
-			"User-Agent": "Sora",
 		},
-		method: "POST",
-		signal: AbortSignal.timeout(requestTimeoutMs),
-	});
+		{
+			headers: {
+				"User-Agent": "Sora",
+			},
+		},
+	);
 
 	if (!response.ok) {
 		throw new Error(`AnimeThemes answered ${response.status}`);
 	}
 
-	const body = ResponseSchema.parse(await response.json());
+	const { data, errors } = AnswerSchema.parse(await response.json());
+
+	if (!data || errors.length > 0) {
+		// The API renames fields without notice, and only its own message says which.
+		throw new Error(
+			`AnimeThemes refused the query: ${errors.map(({ message }) => message).join(" ")}`,
+		);
+	}
+
 	const songs: ThemeSong[] = [];
 
-	for (const anime of body.data.findAnimeByExternalSite) {
-		for (const theme of anime.animethemes) {
+	for (const anime of data.filterAnimeByExternalSite) {
+		for (const theme of anime.themes) {
 			if (theme.type !== "OP" && theme.type !== "ED") {
 				continue;
 			}
 
-			for (const entry of theme.animethemeentries) {
+			for (const entry of theme.entries) {
 				const videos = entry.videos.nodes;
 				const audio = (videos.find((video) => video.nc) ?? videos[0])?.audio;
 
@@ -165,7 +180,7 @@ export const songsForEpisode = (songs: ThemeSong[], episode: number) => {
 	});
 };
 
-export const songsFor = async (anime: Anime, episode: number) => {
+export const songsFor = async (http: HttpClient, anime: Anime, episode: number) => {
 	const sequels = anime.relations.filter((relation) => relation.type === "SEQUEL");
 
 	// A season goes on in a series, not in a film or a special.
@@ -177,8 +192,8 @@ export const songsFor = async (anime: Anime, episode: number) => {
 
 	// A provider can number a sequel's episodes on from this anime's last.
 	if (sequel && episode > lastEpisode) {
-		return songsForEpisode(await fetchSongs(sequel.anime.id), episode - lastEpisode);
+		return songsForEpisode(await fetchSongs(http, sequel.anime.id), episode - lastEpisode);
 	}
 
-	return songsForEpisode(await fetchSongs(anime.id), episode);
+	return songsForEpisode(await fetchSongs(http, anime.id), episode);
 };

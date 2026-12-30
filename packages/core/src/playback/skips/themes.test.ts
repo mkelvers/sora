@@ -1,7 +1,94 @@
 import { describe, expect, test } from "bun:test";
 
-import { playsIn, songsForEpisode } from "./themes";
-import { song } from "./themes.fixture";
+import { HttpClient } from "anime-sdk";
+
+import { fetchSongs, playsIn, songsForEpisode } from "./themes";
+import { danMachi, song } from "./themes.fixture";
+
+/** AnimeThemes giving `responses` in turn, keeping what it was asked. */
+class FakeAnimeThemes {
+	readonly asked: unknown[] = [];
+	readonly http: HttpClient;
+
+	constructor(...responses: Response[]) {
+		this.http = new HttpClient({
+			transport: {
+				fetch: (_url, init) => {
+					this.asked.push(JSON.parse(String(init.body)));
+
+					return Promise.resolve(responses.shift() ?? Response.error());
+				},
+			},
+		});
+	}
+}
+
+describe("fetchSongs", () => {
+	test("lists each song once, with its audio and episodes", async () => {
+		const { asked, http } = new FakeAnimeThemes(Response.json(danMachi));
+
+		expect(await fetchSongs(http, 20_920)).toEqual([
+			{
+				audioUrl: "https://a.animethemes.moe/DanMachi-OP1.ogg",
+				episodes: null,
+				kind: "opening",
+				slug: "OP1",
+			},
+			{
+				audioUrl: "https://a.animethemes.moe/DanMachi-ED1.ogg",
+				episodes: "2-5, 7-12",
+				kind: "ending",
+				slug: "ED1",
+			},
+			{
+				audioUrl: "https://a.animethemes.moe/DanMachi-ED2.ogg",
+				episodes: "6",
+				kind: "ending",
+				slug: "ED2",
+			},
+		]);
+
+		expect(asked).toMatchObject([
+			{
+				variables: {
+					id: [20_920],
+				},
+			},
+		]);
+	});
+
+	test("waits out a rate limit", async () => {
+		const { asked, http } = new FakeAnimeThemes(
+			new Response("Too Many Requests", {
+				headers: {
+					"Retry-After": "0",
+				},
+				status: 429,
+			}),
+			Response.json(danMachi),
+		);
+
+		expect(await fetchSongs(http, 20_920)).toHaveLength(3);
+		expect(asked).toHaveLength(2);
+	});
+
+	test("names the reason AnimeThemes gives for refusing a query", async () => {
+		const { http } = new FakeAnimeThemes(
+			Response.json({
+				data: null,
+				errors: [
+					{
+						message: 'Unknown field "findAnimeByExternalSite" on type "Query".',
+					},
+				],
+			}),
+		);
+
+		await expect(fetchSongs(http, 20_920)).rejects.toThrow(
+			'Unknown field "findAnimeByExternalSite" on type "Query".',
+		);
+	});
+});
 
 describe("playsIn", () => {
 	test.each([

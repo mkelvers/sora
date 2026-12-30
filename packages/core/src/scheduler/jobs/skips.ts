@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { catalog } from "../../catalog/queries/anime";
 import { UnknownEpisodeError, PlaybackUnavailableError, UnknownSeriesError } from "../../errors";
+import { http } from "../../playback/providers/registry";
 import { findSongs, fingerprintSong } from "../../playback/skips/detect";
 import type { ListenedSong } from "../../playback/skips/detect";
 import {
@@ -89,7 +90,7 @@ export const detectSegments: Task = async (payload, helpers) => {
 	let songs: Awaited<ReturnType<typeof songsFor>> = [];
 
 	if (due.length > 0) {
-		songs = await songsFor(await catalog.anime(located.data.anilistId), located.data.number);
+		songs = await songsFor(http, await catalog.anime(located.data.anilistId), located.data.number);
 	}
 
 	const listened = await sequence.all(songs, async (song) => {
