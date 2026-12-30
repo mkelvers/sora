@@ -152,15 +152,12 @@ export class Hops {
 		/**
 		 * The most a body read in full may hold, by what it is. A host that sends
 		 * more is not serving that, and reading on would fill memory until the
-		 * timeout. A file or font is streamed, never read in full, so it has no limit.
+		 * timeout. A file is streamed, never read in full, so it has no limit.
 		 */
 		const maximumBodyBytes: Record<StreamTargetKind, number> = {
 			file: Number.POSITIVE_INFINITY,
-			font: Number.POSITIVE_INFINITY,
-			fonts: 32 * 1024 * 1024,
 			key: 64 * 1024,
 			playlist: 4 * 1024 * 1024,
-			script: 32 * 1024 * 1024,
 			segment: 32 * 1024 * 1024,
 			subtitle: 4 * 1024 * 1024,
 		};
