@@ -407,14 +407,14 @@ class Resolution {
 			shifts,
 		);
 
-		let offered = script;
+		const offered = this.#removeCopies(sub, dub, shifts);
 
 		const sameFile = dub.tracks
 			?.values()
 			.some(({ cues }) => JSON.stringify(cues) === JSON.stringify(script?.cues));
 
-		if (sameFile) {
-			offered = null;
+		if (script && !sameFile) {
+			offered.add(script.url);
 		}
 
 		const onDub = this.#borrow(source, dub.version, shifts, offered);
@@ -433,48 +433,51 @@ class Resolution {
 			StreamUpstreamError,
 		);
 
-		if (!aligned.data) {
-			return null;
-		}
+		return aligned.data;
+	}
 
-		const offset = aligned.data.some((shift) => shift.offset !== 0 || shift.rate !== 0);
-
-		if (!offset || !dub.version) {
-			return aligned.data;
-		}
+	#removeCopies(sub: VersionResult, dub: VersionResult, shifts: TimelineShift[]) {
+		const originals = new Set<string>();
+		const offset = shifts.some((shift) => shift.offset !== 0 || shift.rate !== 0);
 
 		if (!sub.tracks || !dub.tracks) {
-			return aligned.data;
+			return originals;
 		}
 
-		const subScripts = new Set(
-			sub.tracks
-				.values()
-				.filter(({ cues }) => cues)
-				.map(({ cues }) => JSON.stringify(cues))
-				.toArray(),
+		if (!offset) {
+			return originals;
+		}
+
+		// Reversed, so a file the sub lists twice comes back once, as its first.
+		const scripts = new Map(
+			[...sub.tracks].toReversed().flatMap(([url, { cues }]) => {
+				if (cues) {
+					return [[JSON.stringify(cues), url]];
+				}
+
+				return [];
+			}),
 		);
+
+		const tracks = new Map(dub.tracks);
 
 		// A provider can list the sub's file on a dub whose picture starts
 		// later, unchanged, so every line shows before it is said; the sub's
 		// file is borrowed instead, moved onto the dub.
-		const copies = [...dub.tracks].filter(
-			([, { cues }]) => cues && subScripts.has(JSON.stringify(cues)),
-		);
+		for (const [url, { cues }] of dub.tracks) {
+			const original = scripts.get(JSON.stringify(cues));
 
-		if (copies.length === 0) {
-			return aligned.data;
+			if (original) {
+				tracks.delete(url);
+				originals.add(original);
+			}
 		}
 
-		const tracks = new Map(dub.tracks);
-
-		for (const [url] of copies) {
-			tracks.delete(url);
+		if (originals.size > 0) {
+			this.#serveDub(dub, tracks);
 		}
 
-		this.#serveDub(dub, tracks);
-
-		return aligned.data;
+		return originals;
 	}
 
 	#serveDub(dub: VersionResult, tracks: Map<string, ReadTrack>) {
@@ -1023,7 +1026,7 @@ class Resolution {
 		source: VersionResult,
 		target: PlaybackMedia,
 		shifts: TimelineShift[],
-		offered: Script | null = null,
+		offered = new Set<string>(),
 	) {
 		const { videos, tracks } = source;
 
@@ -1036,7 +1039,7 @@ class Resolution {
 				return false;
 			}
 
-			if (track.url === offered?.url) {
+			if (offered.has(track.url)) {
 				return true;
 			}
 
