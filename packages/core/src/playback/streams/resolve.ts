@@ -443,14 +443,22 @@ class Resolution {
 			tracks.delete(url);
 		}
 
+		this.#serveDub(dub, tracks);
+
+		return aligned.data;
+	}
+
+	#serveDub(dub: VersionResult, tracks: Map<string, ReadTrack>) {
+		if (!dub.version || !dub.videos) {
+			return;
+		}
+
 		dub.tracks = tracks;
 		dub.version.subtitles = new Menu(
 			this.#subtitles(Resolution.#entries(dub.videos), tracks).filter(
 				(track) => track.format === "vtt",
 			),
 		).ordered("dub");
-
-		return aligned.data;
 	}
 
 	async settleSkips(results: VersionResult[]) {
