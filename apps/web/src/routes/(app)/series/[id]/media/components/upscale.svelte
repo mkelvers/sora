@@ -14,7 +14,8 @@
 		media: Media;
 	} = $props();
 
-	const images = $derived(await getImages(series.id));
+	const id = $derived(series.id);
+	const images = $derived(await getImages(id));
 
 	const selected = $derived(
 		images.find(
@@ -29,17 +30,22 @@
 		images.some((image) => image.upscale === "queued" || image.upscale === "upscaling"),
 	);
 
+	const finished = $derived(images.filter((image) => image.upscaled).length);
+
 	$effect(() => {
 		if (!working) {
 			return;
 		}
 
-		const timer = setInterval(() => {
-			getImages(series.id).refresh();
-			getDetails(series.id).refresh();
-		}, 2000);
+		const timer = setInterval(() => getImages(id).refresh(), 2000);
 
 		return () => clearInterval(timer);
+	});
+
+	$effect(() => {
+		if (finished > 0) {
+			getDetails(id).refresh();
+		}
 	});
 </script>
 
