@@ -1,12 +1,23 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 
-import { eq, sql } from "drizzle-orm";
+import { defined } from "@sora/shared";
+import { and, eq, sql } from "drizzle-orm";
+import sharp from "sharp";
 
 import { db } from "../database/client";
-import { series, titleArtwork, titleBackdropUpscale, titleImage } from "../database/schema/series";
+import {
+	imageEdge,
+	noArtwork,
+	series,
+	titleArtwork,
+	titleBackdropUpscale,
+	titleImage,
+} from "../database/schema/series";
 import { pools } from "../scheduler/pools";
 import { upscaleBackdropTask } from "../scheduler/queue";
+import { upscaler } from "./realesrgan";
 import { statusesOf, upscales } from "./upscale";
+import { upscaledBackdropUrl } from "./upscaled-backdrop";
 
 describe("backdrop upscale queue", () => {
 	/** The series key the fixtures use; queries are scoped to it, so the development database's own upscales stay out. */
@@ -326,5 +337,241 @@ describe("backdrop upscale queue", () => {
 		await request();
 		expect(await status()).toBe("done");
 		expect(await jobs()).toEqual([]);
+	});
+});
+
+describe("the backdrop shown once an upscale is ready", () => {
+	const key = "tv:2147483645";
+	const id = "upscale-shown-test";
+	const siblingId = "upscale-shown-sibling-test";
+
+	let server: Bun.Server<undefined> | undefined;
+	let standIn: ReturnType<typeof spyOn<typeof upscaler, "upscale">> | undefined;
+	let source: string;
+	let sourceAt1280: string;
+	let other: string;
+	let picture: Buffer;
+
+	const showByDefault = async (sharing: string, backdropUrl: string) => {
+		await db
+			.update(series)
+			.set({ backdropUrl })
+			.where(and(eq(series.key, key), eq(series.id, sharing)));
+	};
+
+	const pick = async (backdropUrlOverride: string | null) => {
+		await db.update(titleArtwork).set({ backdropUrlOverride }).where(eq(titleArtwork.key, key));
+	};
+
+	const picked = async () => {
+		const [row] = await db
+			.select({ url: titleArtwork.backdropUrlOverride })
+			.from(titleArtwork)
+			.where(eq(titleArtwork.key, key));
+
+		return defined(row).url;
+	};
+
+	const upscale = async () => {
+		const [row] = await db
+			.select({
+				id: titleBackdropUpscale.id,
+				status: titleBackdropUpscale.status,
+			})
+			.from(titleBackdropUpscale)
+			.where(eq(titleBackdropUpscale.key, key));
+
+		return defined(row);
+	};
+
+	/** Finishes the requested upscale as the scheduler's job does, and returns where it is served. */
+	const finish = async () => {
+		const { id: queuedId } = await upscale();
+		await upscales.run(queuedId);
+		const { id: doneId, status } = await upscale();
+		expect(status).toBe("done");
+
+		return upscaledBackdropUrl(doneId);
+	};
+
+	/** Stores a finished upscale of `source` that an older version of the upscaling made. */
+	const storeOutdated = async () => {
+		const [row] = await db
+			.insert(titleBackdropUpscale)
+			.values({
+				height: 90,
+				image: picture,
+				key,
+				sourceUrl: source,
+				status: "done",
+				width: 160,
+			})
+			.returning({ id: titleBackdropUpscale.id });
+
+		return upscaledBackdropUrl(defined(row).id);
+	};
+
+	beforeAll(async () => {
+		picture = await sharp({
+			create: {
+				background: "#336699",
+				channels: 3,
+				height: 90,
+				width: 160,
+			},
+		})
+			.jpeg()
+			.toBuffer();
+
+		server = Bun.serve({
+			fetch: () => new Response(new Uint8Array(picture)),
+			hostname: "127.0.0.1",
+			port: 0,
+		});
+		standIn = spyOn(upscaler, "upscale").mockImplementation((original) =>
+			Promise.resolve(original),
+		);
+
+		source = new URL("/t/p/original/shown.jpg", server.url).href;
+		sourceAt1280 = new URL("/t/p/w1280/shown.jpg", server.url).href;
+		other = new URL("/t/p/original/other.jpg", server.url).href;
+
+		await db.insert(series).values(
+			[id, siblingId].map((sharing, index) => ({
+				anilistId: -2 - index,
+				backdropUrl: other,
+				id: sharing,
+				key,
+				kind: "tv" as const,
+				laidOutAt: new Date(),
+				title: "Upscale shown test",
+			})),
+		);
+		await db.insert(titleArtwork).values({ key });
+		await db.insert(titleImage).values(
+			[source, other].map((url) => ({
+				height: 90,
+				isCollage: false,
+				key,
+				type: "backdrop" as const,
+				url,
+				voteAverage: 5,
+				voteCount: 1,
+				width: 160,
+			})),
+		);
+	}, 30_000);
+
+	afterAll(async () => {
+		standIn?.mockRestore();
+		await server?.stop(true);
+	});
+
+	test("replaces the default backdrop and measures the new one's edges", async () => {
+		await showByDefault(id, source);
+		await showByDefault(siblingId, source);
+		await upscales.request(id, source);
+		const url = await finish();
+		expect(await picked()).toBe(url);
+		expect(await db.$count(imageEdge, eq(imageEdge.url, url))).toBe(1);
+	});
+
+	test("replaces a default backdrop stored in another size", async () => {
+		await showByDefault(id, sourceAt1280);
+		await upscales.request(id, source);
+		const url = await finish();
+		expect(await picked()).toBe(url);
+	});
+
+	test.each([id, siblingId])(
+		"replaces the default backdrop only %s shows of the series sharing the title",
+		async (shownBy) => {
+			await showByDefault(shownBy, source);
+			await upscales.request(shownBy, source);
+			const url = await finish();
+			expect(await picked()).toBe(url);
+		},
+	);
+
+	test("replaces a backdrop picked by hand and measures the new one's edges", async () => {
+		await pick(source);
+		await upscales.request(id, source);
+		const url = await finish();
+		expect(await picked()).toBe(url);
+		expect(await db.$count(imageEdge, eq(imageEdge.url, url))).toBe(1);
+	});
+
+	test("keeps another picture picked while the upscale was being made", async () => {
+		await showByDefault(id, source);
+		await upscales.request(id, source);
+		await pick(other);
+		await finish();
+		expect(await picked()).toBe(other);
+	});
+
+	test("keeps no backdrop when that was picked while the upscale was being made", async () => {
+		await showByDefault(id, source);
+		await upscales.request(id, source);
+		await pick(noArtwork);
+		await finish();
+		expect(await picked()).toBe(noArtwork);
+	});
+
+	test("keeps the default backdrop when it is not the upscaled one", async () => {
+		await pick(source);
+		await upscales.request(id, source);
+		await pick(null);
+		await finish();
+		expect(await picked()).toBeNull();
+	});
+
+	test("replaces the default backdrop when its upscale already exists", async () => {
+		await showByDefault(id, sourceAt1280);
+		const url = await storeOutdated();
+		await upscales.request(id, source);
+		expect(await picked()).toBe(url);
+		expect(await db.$count(imageEdge, eq(imageEdge.url, url))).toBe(1);
+	});
+
+	test("replaces a backdrop picked by hand when its upscale already exists", async () => {
+		await pick(source);
+		const url = await storeOutdated();
+		await upscales.request(id, source);
+		expect(await picked()).toBe(url);
+	});
+
+	test("keeps another choice when the upscale already exists", async () => {
+		await showByDefault(id, source);
+		await storeOutdated();
+		await pick(other);
+		await upscales.request(id, source);
+		expect(await picked()).toBe(other);
+		await pick(noArtwork);
+		await upscales.request(id, source);
+		expect(await picked()).toBe(noArtwork);
+	});
+
+	test("leaves a default backdrop alone when an older upscale of it is remade", async () => {
+		await showByDefault(id, source);
+		const before = await storeOutdated();
+		const url = await finish();
+		expect(url).not.toBe(before);
+		expect(await picked()).toBeNull();
+	});
+
+	test("keeps the original picked over its upscale when that is remade", async () => {
+		await storeOutdated();
+		await pick(source);
+		await finish();
+		expect(await picked()).toBe(source);
+	});
+
+	test("replaces an older upscale in use when it is remade", async () => {
+		const before = await storeOutdated();
+		await pick(before);
+		const url = await finish();
+		expect(url).not.toBe(before);
+		expect(await picked()).toBe(url);
+		expect(await db.$count(imageEdge, eq(imageEdge.url, url))).toBe(1);
 	});
 });
