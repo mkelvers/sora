@@ -53,6 +53,8 @@ class Api {
 			headers: {
 				"Content-Type": "application/json",
 			},
+			// Bun waits at shutdown for a kept connection whose request body it never read.
+			keepalive: false,
 			method: "POST",
 		});
 	}
@@ -121,6 +123,7 @@ describe("the API server", () => {
 
 			const declared = await api.post(path, body);
 			expect(declared.status).toBe(413);
+			expect(declared.headers.get("Connection")).toBe("close");
 			expect(await declared.json()).toMatchObject({ code: "PAYLOAD_TOO_LARGE" });
 
 			const chunked = await api.post(path, new Blob([body]).stream());

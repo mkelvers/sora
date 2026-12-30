@@ -26,8 +26,19 @@ export const app = new Hono()
 			`/v1${transfer.importLibrary.getRoutingPath()}`,
 			bodyLimit({
 				maxSize: 1024 * 1024,
-				onError: (c) =>
-					sendProblem(c, 413, "PAYLOAD_TOO_LARGE", "The request body is larger than 1 MiB"),
+				onError: (c) => {
+					const response = sendProblem(
+						c,
+						413,
+						"PAYLOAD_TOO_LARGE",
+						"The request body is larger than 1 MiB",
+					);
+
+					// The rest of the body goes unread, and Bun would wait for this connection at shutdown.
+					response.headers.set("Connection", "close");
+
+					return response;
+				},
 			}),
 		),
 	)
