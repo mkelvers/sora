@@ -17,14 +17,14 @@ export interface ThemeSong {
 export const fetchSongs = async (http: HttpClient, anilistId: number): Promise<ThemeSong[]> => {
 	const AnswerSchema = z.object({
 		data: z.object({
-			findAnimeByExternalSite: z.array(
+			filterAnimeByExternalSite: z.array(
 				z.object({
-					animethemes: z.array(
+					themes: z.array(
 						z.object({
-							animethemeentries: z.array(
+							entries: z.array(
 								z.object({
 									episodes: z.string().nullable(),
-									version: z.number().nullable(),
+									version: z.number(),
 									videos: z.object({
 										nodes: z.array(
 											z.object({
@@ -40,7 +40,7 @@ export const fetchSongs = async (http: HttpClient, anilistId: number): Promise<T
 								}),
 							),
 							slug: z.string(),
-							type: z.string().nullable(),
+							type: z.string(),
 						}),
 					),
 				}),
@@ -49,11 +49,11 @@ export const fetchSongs = async (http: HttpClient, anilistId: number): Promise<T
 	});
 
 	const query = `query ($id: [Int!]) {
-  findAnimeByExternalSite(site: ANILIST, id: $id) {
-    animethemes {
+  filterAnimeByExternalSite(site: ANILIST, id: $id) {
+    themes {
       type
       slug
-      animethemeentries {
+      entries {
         episodes
         version
         videos { nodes { nc audio { link } } }
@@ -88,13 +88,13 @@ export const fetchSongs = async (http: HttpClient, anilistId: number): Promise<T
 
 	const songs: ThemeSong[] = [];
 
-	for (const anime of data.findAnimeByExternalSite) {
-		for (const theme of anime.animethemes) {
+	for (const anime of data.filterAnimeByExternalSite) {
+		for (const theme of anime.themes) {
 			if (theme.type !== "OP" && theme.type !== "ED") {
 				continue;
 			}
 
-			for (const entry of theme.animethemeentries) {
+			for (const entry of theme.entries) {
 				const videos = entry.videos.nodes;
 				const audio = (videos.find((video) => video.nc) ?? videos[0])?.audio;
 
