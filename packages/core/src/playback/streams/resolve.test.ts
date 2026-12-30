@@ -1871,6 +1871,59 @@ describe("streams.resolve", () => {
 		});
 	});
 
+	describe("a sub whose English comes in more than one file", () => {
+		beforeEach(() => {
+			fake.use([
+				{
+					extraSubtitles: { sub: ["English 2"] },
+					id: "anikoto",
+					languages: ["sub"],
+					locale: "en",
+				},
+			]);
+		});
+
+		test("starts with the dialogue when the first has under a third of its lines, as for The Prince of Tennis II: Final Member Selection Match episode 10", async () => {
+			subtitleFiles.set(
+				"https://anikoto.example/en.vtt",
+				new Script(11).file((index) => index * 12),
+			);
+			subtitleFiles.set(
+				"https://anikoto.example/sub/English%202.vtt",
+				new Script(258).file(script.onSub),
+			);
+
+			const { subtitles } = await dubMenu.version();
+
+			expect(
+				subtitles.map((track) => [
+					track.label,
+					track.default,
+					decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+				]),
+			).toEqual([
+				["English", true, "https://anikoto.example/sub/English%202.vtt"],
+				["English (Signs)", false, "https://anikoto.example/en.vtt"],
+				["Portuguese", false, "https://anikoto.example/pt.vtt"],
+			]);
+		});
+
+		test("keeps the provider's order when both are dialogue", async () => {
+			subtitleFiles.set(
+				"https://anikoto.example/en.vtt",
+				new Script(170).file((index) => index * 7),
+			);
+			subtitleFiles.set(
+				"https://anikoto.example/sub/English%202.vtt",
+				new Script(258).file(script.onSub),
+			);
+
+			const { subtitles } = await dubMenu.version();
+
+			expect(decodeURIComponent(defined(subtitles[0]).url)).toContain("anikoto.example/en.vtt");
+		});
+	});
+
 	describe("a dub with its own English beside a sub with full English", () => {
 		const full = new Script(360);
 
