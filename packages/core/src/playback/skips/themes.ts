@@ -1,4 +1,4 @@
-import { second } from "@sora/shared";
+import type { HttpClient } from "anime-sdk";
 import { z } from "zod";
 
 import type { Anime } from "../../catalog/models/anime";
@@ -14,10 +14,8 @@ export interface ThemeSong {
 	audioUrl: string;
 }
 
-export const fetchSongs = async (anilistId: number): Promise<ThemeSong[]> => {
-	const requestTimeoutMs = 20 * second;
-
-	const ResponseSchema = z.object({
+export const fetchSongs = async (http: HttpClient, anilistId: number): Promise<ThemeSong[]> => {
+	const AnswerSchema = z.object({
 		data: z.object({
 			findAnimeByExternalSite: z.array(
 				z.object({
@@ -67,29 +65,30 @@ export const fetchSongs = async (anilistId: number): Promise<ThemeSong[]> => {
 	/** AnimeThemes' GraphQL API; its REST API is the one that goes down. */
 	const endpoint = "https://graphql.animethemes.moe/";
 
-	const response = await fetch(endpoint, {
-		body: JSON.stringify({
+	const response = await http.post(
+		endpoint,
+		{
 			query,
 			variables: {
 				id: [anilistId],
 			},
-		}),
-		headers: {
-			"Content-Type": "application/json",
-			"User-Agent": "Sora",
 		},
-		method: "POST",
-		signal: AbortSignal.timeout(requestTimeoutMs),
-	});
+		{
+			headers: {
+				"User-Agent": "Sora",
+			},
+		},
+	);
 
 	if (!response.ok) {
 		throw new Error(`AnimeThemes answered ${response.status}`);
 	}
 
-	const body = ResponseSchema.parse(await response.json());
+	const { data } = AnswerSchema.parse(await response.json());
+
 	const songs: ThemeSong[] = [];
 
-	for (const anime of body.data.findAnimeByExternalSite) {
+	for (const anime of data.findAnimeByExternalSite) {
 		for (const theme of anime.animethemes) {
 			if (theme.type !== "OP" && theme.type !== "ED") {
 				continue;
@@ -165,7 +164,7 @@ export const songsForEpisode = (songs: ThemeSong[], episode: number) => {
 	});
 };
 
-export const songsFor = async (anime: Anime, episode: number) => {
+export const songsFor = async (http: HttpClient, anime: Anime, episode: number) => {
 	const sequels = anime.relations.filter((relation) => relation.type === "SEQUEL");
 
 	// A season goes on in a series, not in a film or a special.
@@ -177,8 +176,8 @@ export const songsFor = async (anime: Anime, episode: number) => {
 
 	// A provider can number a sequel's episodes on from this anime's last.
 	if (sequel && episode > lastEpisode) {
-		return songsForEpisode(await fetchSongs(sequel.anime.id), episode - lastEpisode);
+		return songsForEpisode(await fetchSongs(http, sequel.anime.id), episode - lastEpisode);
 	}
 
-	return songsForEpisode(await fetchSongs(anime.id), episode);
+	return songsForEpisode(await fetchSongs(http, anime.id), episode);
 };
