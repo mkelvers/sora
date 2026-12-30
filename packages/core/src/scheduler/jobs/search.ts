@@ -1,8 +1,11 @@
-import { sequence } from "@sora/shared";
+import { attempt, sequence } from "@sora/shared";
 import { and, desc, eq, gte, notExists, or, sql } from "drizzle-orm";
 import type { Task } from "graphile-worker";
 import { z } from "zod";
 
+import { anilist } from "../../anilist/client";
+import { GenresDocument, TagsDocument } from "../../anilist/graphql.generated";
+import { zGenresQuery, zTagsQuery } from "../../anilist/validation.generated";
 import { currentSeason, nextSeason } from "../../catalog/queries/browse";
 import { syncAnime } from "../../catalog/queries/search";
 import { config } from "../../config";
@@ -36,6 +39,18 @@ export const syncIndex: Task = async (rawPayload, helpers) => {
 	helpers.logger.info(`Indexed ${stored} anime from ${pages} AniList pages`);
 
 	if (payload?.full === true) {
+		const refreshed = await Promise.all([
+			attempt(anilist(GenresDocument, {}, zGenresQuery, { maxAgeMs: 0 })),
+			attempt(anilist(TagsDocument, {}, zTagsQuery, { maxAgeMs: 0 })),
+		]);
+
+		// The index is already stored, and pages keep the lists stored last.
+		for (const { error } of refreshed) {
+			if (error) {
+				helpers.logger.error(`Could not refresh AniList's genres or tags: ${error.message}`);
+			}
+		}
+
 		await helpers.addJob(backfillSeriesTask, null, {
 			priority: -1,
 		});
