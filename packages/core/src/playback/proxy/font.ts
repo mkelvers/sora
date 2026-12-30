@@ -10,6 +10,9 @@ export class FontFiles {
 	/** The shortest family found inside a longer file name, as `Amerigo BT` in `ufonts.com_amerigo-bt-bold.ttf`. */
 	static readonly #shortestInside = 8;
 
+	/** Arial Unicode MS, some 20 MB, whose name starts like Arial's. */
+	static readonly #arialUnicode = "arialunicode";
+
 	readonly #urls: readonly string[];
 
 	constructor(urls: readonly string[]) {
@@ -36,6 +39,10 @@ export class FontFiles {
 	}
 
 	static #matches(stem: string, family: string) {
+		if (stem.startsWith(FontFiles.#arialUnicode)) {
+			return family.startsWith(FontFiles.#arialUnicode);
+		}
+
 		return (
 			stem.startsWith(family) ||
 			(stem.length >= FontFiles.#shortestPrefix && family.startsWith(stem)) ||
