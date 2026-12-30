@@ -1937,6 +1937,80 @@ describe("streams.resolve", () => {
 			]);
 		});
 
+		describe("copies of the sub's files on a dub whose picture starts later", () => {
+			const songs = new Script(100).file((index) => index * 12);
+
+			beforeEach(() => {
+				timelines.set(
+					"https://anikoto.example/dub.m3u8",
+					new Encode(1).boundaries.map((time) => time + 5),
+				);
+				subtitleFiles.set("https://anikoto.example/sub/English%202.vtt", songs);
+			});
+
+			test("come back moved beside the dub's own signs", async () => {
+				fake.use([
+					{
+						extraSubtitles: {
+							dub: ["English", "English 2", "English (Signs)"],
+							sub: ["English 2"],
+						},
+						id: "anikoto",
+						languages: ["sub", "dub"],
+						locale: "en",
+					},
+				]);
+				subtitleFiles.set("https://anikoto.example/dub/English.vtt", full.file(full.onSub));
+				subtitleFiles.set("https://anikoto.example/dub/English%202.vtt", songs);
+
+				const { subtitles } = await dubMenu.version();
+
+				expect(
+					subtitles.map((track) => [
+						track.label,
+						decodeURIComponent(track.url).replace("https://sora.example/v1/streams/token:", ""),
+					]),
+				).toEqual([
+					[
+						"English (Translation)",
+						'https://anikoto.example/en.vtt@[{"from":0,"offset":5,"rate":0}]',
+					],
+					[
+						"English (Signs, Translation)",
+						'https://anikoto.example/sub/English%202.vtt@[{"from":0,"offset":5,"rate":0}]',
+					],
+					["English (Signs)", "https://anikoto.example/dub/English%20(Signs).vtt"],
+				]);
+			});
+
+			test("come back moved beside the dub's own dialogue", async () => {
+				fake.use([
+					{
+						extraSubtitles: {
+							dub: ["German", "German 2"],
+							sub: ["German"],
+						},
+						id: "anikoto",
+						languages: ["sub", "dub"],
+						locale: "en",
+					},
+				]);
+				const german = full.file(full.onSub, (line) => `Zeile ${line}`);
+				subtitleFiles.set("https://anikoto.example/sub/German.vtt", german);
+				subtitleFiles.set("https://anikoto.example/dub/German.vtt", german);
+				subtitleFiles.set(
+					"https://anikoto.example/dub/German%202.vtt",
+					new Script(300).file((index) => index * 7),
+				);
+
+				expect(await dubMenu.entries()).toEqual([
+					["English (Translation)", true],
+					["German", false],
+					["German (Translation)", false],
+				]);
+			});
+		});
+
 		test("starts with its own when it has about half the sub's lines, as for The Prince of Tennis: Two Samurais, The First Game", async () => {
 			dubMenu.list(170, 7);
 
