@@ -309,6 +309,23 @@ const fake = new Fake();
 const { dependencies } = fake;
 
 const dubMenu = {
+	list(lines: number, secondsApart: number, labels = ["English"]) {
+		fake.use([
+			{
+				extraSubtitles: { dub: labels },
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+			},
+		]);
+
+		// Only the first is given a file; the rest cannot be read.
+		subtitleFiles.set(
+			`https://anikoto.example/dub/${encodeURIComponent(defined(labels[0]))}.vtt`,
+			new Script(lines).file((index) => index * secondsApart),
+		);
+	},
+
 	async version() {
 		const { media } = await streams.resolve(request, options, dependencies);
 
@@ -1807,6 +1824,32 @@ describe("streams.resolve", () => {
 			timelines.set("https://anikoto.example/sub.m3u8", timeline);
 			timelines.set("https://anikoto.example/dub.m3u8", timeline);
 			subtitleFiles.set("https://anikoto.example/en.vtt", full.file(full.onSub));
+		});
+
+		test("starts with the sub's when its own are signs, however many, as for Shangri-La Frontier episode 1", async () => {
+			dubMenu.list(100, 12);
+
+			expect(await dubMenu.entries()).toEqual([
+				["English (Translation)", true],
+				["English (Signs)", false],
+			]);
+		});
+
+		test("lists signs after an AI transcript", async () => {
+			dubMenu.list(100, 12, ["English", "English (AI)"]);
+
+			expect(await dubMenu.entries()).toEqual([
+				["English (Translation)", true],
+				["English (AI)", false],
+				["English (Signs)", false],
+			]);
+		});
+
+		test("names its signs even when its picture cannot be aligned to the sub's", async () => {
+			dubMenu.list(100, 12);
+			timelines.set("https://anikoto.example/dub.m3u8", new Encode(2).boundaries);
+
+			expect(await dubMenu.entries()).toEqual([["English (Signs)", true]]);
 		});
 
 		describe("when the sub's are captions", () => {

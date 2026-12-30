@@ -32,6 +32,7 @@ import { playlistHostMirrors } from "../proxy/upstream";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { loadDetections, videoKey } from "../skips/store";
 import type { SkipDetection, StoredSkipDetection } from "../skips/store";
+import type { Cue } from "../subtitles/vtt";
 import { align, invertShifts, shiftTime } from "./align";
 import type { TimelineShift } from "./align";
 import { hasDubAudio, probeVideos } from "./dub-audio";
@@ -139,6 +140,11 @@ interface VersionResult {
 	/** Whether a provider serving the locale lists the episode. */
 	listed: boolean;
 	attempts: ProviderAttempt[];
+}
+
+interface Script {
+	url: string;
+	cues: Cue[];
 }
 
 /**
@@ -376,6 +382,12 @@ class Resolution {
 			return;
 		}
 
+		const script = Resolution.#fullestEnglish(sub);
+
+		if (script) {
+			this.#markSigns(dub, script);
+		}
+
 		const shifts = await this.#alignDub(sub, dub);
 
 		if (!shifts) {
@@ -459,6 +471,56 @@ class Resolution {
 				(track) => track.format === "vtt",
 			),
 		).ordered("dub");
+	}
+
+	static #fullestEnglish({ videos = [], tracks }: VersionResult): Script | null {
+		const scripts = Resolution.#entries(videos).flatMap(({ track }): Script[] => {
+			const found = tracks?.get(track.url);
+
+			const spoken =
+				track.format === "vtt" &&
+				isServedSubtitle(track) &&
+				!isGeneratedSubtitle(track.label) &&
+				found?.kind !== "signs";
+
+			if (!spoken || !found?.cues?.length) {
+				return [];
+			}
+
+			return [
+				{
+					cues: found.cues,
+					url: track.url,
+				},
+			];
+		});
+
+		return scripts.toSorted((left, right) => right.cues.length - left.cues.length)[0] ?? null;
+	}
+
+	#markSigns(dub: VersionResult, script: Script) {
+		// Of 441 English tracks on 396 dubs, signs held at most 0.27 of the sub's lines and
+		// dialogue at least 0.47. Cues are counted as shown: a styled track's animated signs run
+		// to thousands of frames, which cleaning joins.
+		const signsMaximumShare = 1 / 3;
+
+		const tracks = new Map(dub.tracks);
+
+		for (const { track } of Resolution.#entries(dub.videos ?? [])) {
+			const found = tracks.get(track.url);
+			const lines = found?.cues?.length ?? Number.POSITIVE_INFINITY;
+			const written = isServedSubtitle(track) && !isGeneratedSubtitle(track.label);
+			const sparse = written && lines < script.cues.length * signsMaximumShare;
+
+			if (found && sparse) {
+				tracks.set(track.url, {
+					...found,
+					kind: "signs",
+				});
+			}
+		}
+
+		this.#serveDub(dub, tracks);
 	}
 
 	async settleSkips(results: VersionResult[]) {
