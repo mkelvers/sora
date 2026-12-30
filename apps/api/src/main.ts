@@ -7,8 +7,8 @@ const server = Bun.serve({
 	hostname: process.env.HOST ?? "127.0.0.1",
 	// Resolving playback can take seconds before the first byte, past Bun's default of 10.
 	idleTimeout: 120,
-	// Bun's default allows 128 MiB.
-	maxRequestBodySize: 1024 * 1024,
+	// Sized for a library import, as the web app's BODY_SIZE_LIMIT is. Other routes allow 1 MiB.
+	maxRequestBodySize: 25 * 1024 * 1024,
 	port: Number(process.env.PORT ?? 3000),
 });
 
