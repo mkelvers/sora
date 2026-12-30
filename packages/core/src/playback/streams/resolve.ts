@@ -383,16 +383,9 @@ class Resolution {
 		}
 
 		const script = Resolution.#fullestEnglish(sub);
-		let source = sub;
 
 		if (script) {
 			this.#serveDub(dub, Resolution.#withSigns(dub, script));
-
-			// Only what the dub borrows; the sub's own menu stays as it is.
-			source = {
-				...sub,
-				tracks: Resolution.#withSigns(sub, script),
-			};
 		}
 
 		const shifts = await this.#alignDub(sub, dub);
@@ -417,7 +410,7 @@ class Resolution {
 			offered = null;
 		}
 
-		const onDub = this.#borrow(source, dub.version, shifts, offered);
+		const onDub = this.#borrow(sub, dub.version, shifts, offered);
 		const onSub = this.#borrow(dub, sub.version, invertShifts(shifts));
 		dub.version.subtitles = new Menu(dub.version.subtitles, onDub).ordered("dub");
 		sub.version.subtitles = new Menu(sub.version.subtitles, onSub).ordered("sub");
@@ -490,7 +483,10 @@ class Resolution {
 		).ordered("dub");
 	}
 
-	static #fullestEnglish({ videos = [], tracks }: VersionResult): Script | null {
+	static #fullestEnglish({
+		videos = [],
+		tracks,
+	}: Pick<VersionResult, "tracks" | "videos">): Script | null {
 		const scripts = Resolution.#entries(videos).flatMap(({ track }): Script[] => {
 			const found = tracks?.get(track.url);
 
@@ -515,7 +511,10 @@ class Resolution {
 		return scripts.toSorted((left, right) => right.cues.length - left.cues.length)[0] ?? null;
 	}
 
-	static #withSigns({ videos = [], tracks: read }: VersionResult, script: Script) {
+	static #withSigns(
+		{ videos = [], tracks: read }: Pick<VersionResult, "tracks" | "videos">,
+		script: Script,
+	) {
 		// Over some 490 dubs, signs their label did not name held at most 0.27 of the sub's lines
 		// and dialogue at least 0.47. Cues are counted as shown: a styled track's animated signs run
 		// to thousands of frames, which cleaning joins.
@@ -917,7 +916,20 @@ class Resolution {
 				return null;
 			}
 
-			const tracks = await this.#availableTracks(stream.videos);
+			let tracks = await this.#availableTracks(stream.videos);
+
+			const read = {
+				tracks,
+				videos: stream.videos,
+			};
+
+			const script = Resolution.#fullestEnglish(read);
+
+			// A dub's are measured against the sub's instead, once both are resolved.
+			if (language === "sub" && script) {
+				tracks = Resolution.#withSigns(read, script);
+			}
+
 			const media = this.#media(stream.videos, versionUrl, tracks);
 
 			// A sub with no listed English track has burned-in dialogue. One with
