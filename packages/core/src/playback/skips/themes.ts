@@ -16,36 +16,45 @@ export interface ThemeSong {
 
 export const fetchSongs = async (http: HttpClient, anilistId: number): Promise<ThemeSong[]> => {
 	const AnswerSchema = z.object({
-		data: z.object({
-			filterAnimeByExternalSite: z.array(
-				z.object({
-					themes: z.array(
-						z.object({
-							entries: z.array(
-								z.object({
-									episodes: z.string().nullable(),
-									version: z.number(),
-									videos: z.object({
-										nodes: z.array(
-											z.object({
-												audio: z
-													.object({
-														link: z.url(),
-													})
-													.nullable(),
-												nc: z.boolean(),
-											}),
-										),
+		data: z
+			.object({
+				filterAnimeByExternalSite: z.array(
+					z.object({
+						themes: z.array(
+							z.object({
+								entries: z.array(
+									z.object({
+										episodes: z.string().nullable(),
+										version: z.number(),
+										videos: z.object({
+											nodes: z.array(
+												z.object({
+													audio: z
+														.object({
+															link: z.url(),
+														})
+														.nullable(),
+													nc: z.boolean(),
+												}),
+											),
+										}),
 									}),
-								}),
-							),
-							slug: z.string(),
-							type: z.string(),
-						}),
-					),
+								),
+								slug: z.string(),
+								type: z.string(),
+							}),
+						),
+					}),
+				),
+			})
+			.nullish(),
+		errors: z
+			.array(
+				z.object({
+					message: z.string(),
 				}),
-			),
-		}),
+			)
+			.default([]),
 	});
 
 	const query = `query ($id: [Int!]) {
@@ -84,7 +93,14 @@ export const fetchSongs = async (http: HttpClient, anilistId: number): Promise<T
 		throw new Error(`AnimeThemes answered ${response.status}`);
 	}
 
-	const { data } = AnswerSchema.parse(await response.json());
+	const { data, errors } = AnswerSchema.parse(await response.json());
+
+	if (!data || errors.length > 0) {
+		// The API renames fields without notice, and only its own message says which.
+		throw new Error(
+			`AnimeThemes refused the query: ${errors.map(({ message }) => message).join(" ")}`,
+		);
+	}
 
 	const songs: ThemeSong[] = [];
 

@@ -71,6 +71,23 @@ describe("fetchSongs", () => {
 		expect(await fetchSongs(http, 20_920)).toHaveLength(3);
 		expect(asked).toHaveLength(2);
 	});
+
+	test("names the reason AnimeThemes gives for refusing a query", async () => {
+		const { http } = new FakeAnimeThemes(
+			Response.json({
+				data: null,
+				errors: [
+					{
+						message: 'Unknown field "findAnimeByExternalSite" on type "Query".',
+					},
+				],
+			}),
+		);
+
+		await expect(fetchSongs(http, 20_920)).rejects.toThrow(
+			'Unknown field "findAnimeByExternalSite" on type "Query".',
+		);
+	});
 });
 
 describe("playsIn", () => {
