@@ -559,7 +559,7 @@ export const contract = {
 	}),
 	upscaleBackdrop: createRoute({
 		description:
-			"Asks for one of the title's backdrops to be restored with an AI upscaler, so it looks sharp instead of blurry: it is cleaned up at twice its size and kept at up to 4K wide. It takes minutes and is made in the background: poll `listImages` for `upscale` of the backdrop to become `done`. Then, when the original is still the title's chosen backdrop, the upscaled one is chosen in its place. Asking again for a backdrop that is queued or done changes nothing; for one that failed, tries again.",
+			"Asks for one of the title's backdrops to be restored with an AI upscaler, so it looks sharp instead of blurry: it is cleaned up at twice its size and kept at up to 4K wide. It takes minutes and is made in the background: poll `listImages` for `upscale` of the backdrop to become `done`. Then, when the title still shows the original, whether it was chosen or is the backdrop of a series of the title by default, the upscaled one is chosen in its place; any other choice made meanwhile is kept. Asking again for a backdrop that is queued changes nothing; for one that is done, chooses the upscaled one under the same condition; for one that failed, tries again.",
 		method: "post",
 		operationId: "upscaleBackdrop",
 		path: "/series/{series_id}/images/upscale",
