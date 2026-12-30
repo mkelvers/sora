@@ -52,7 +52,7 @@ export const actions: Actions = {
 			SoraError,
 		);
 
-		if (error && wrongCredentials(error.code)) {
+		if (error && wrongCredentials.has(error.code)) {
 			return fail(400, {
 				message: "Wrong username or password.",
 				username,
