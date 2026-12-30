@@ -10,6 +10,7 @@ import { on } from "svelte/events";
 import { createSubscriber } from "svelte/reactivity";
 import { z } from "zod";
 
+import { canDraw } from "./glyphs";
 import { fitQuality, HlsStream, loadHls } from "./hls-stream";
 import type { Quality } from "./hls-stream";
 
@@ -515,10 +516,11 @@ export class Player {
 
 				const fonts = loaded.splice(0);
 				const writing = new Intl.Locale(track.language).maximize().script ?? "";
-				const unreadable = (!intime || !listed.complete) && !covered.has(writing);
+				const drawn = intime && listed.complete && canDraw(content, fonts);
+				const unreadable = !drawn && !covered.has(writing);
 
 				if (unreadable) {
-					throw new Error("The subtitle script's fonts didn't arrive");
+					throw new Error("The subtitle script's fonts can't draw it");
 				}
 
 				renderer = new library.default({
