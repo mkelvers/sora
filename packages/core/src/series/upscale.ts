@@ -1,5 +1,5 @@
 import { attempt, sequence } from "@sora/shared";
-import { and, eq, exists, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, exists, isNull, lt, or, sql } from "drizzle-orm";
 import type { AnyColumn } from "drizzle-orm";
 import sharp from "sharp";
 
@@ -77,12 +77,9 @@ class Upscale {
 	) {
 		let isReplaced = this.#showsOriginal();
 
-		// Nobody asked for a remake, so it never replaces a default backdrop.
+		// Nobody asked for a remake, so it only takes the place of the upscale it remade.
 		if (options.isRemake) {
-			isReplaced = inArray(titleArtwork.backdropUrlOverride, [
-				this.#sourceUrl,
-				upscaledBackdropUrl(this.#id),
-			]);
+			isReplaced = eq(titleArtwork.backdropUrlOverride, upscaledBackdropUrl(this.#id));
 		}
 
 		const kept = await db.transaction(async (tx) => {

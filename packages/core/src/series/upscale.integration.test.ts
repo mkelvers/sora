@@ -559,6 +559,13 @@ describe("the backdrop shown once an upscale is ready", () => {
 		expect(await picked()).toBeNull();
 	});
 
+	test("keeps the original picked over its upscale when that is remade", async () => {
+		await storeOutdated();
+		await pick(source);
+		await finish();
+		expect(await picked()).toBe(source);
+	});
+
 	test("replaces an older upscale in use when it is remade", async () => {
 		const before = await storeOutdated();
 		await pick(before);
