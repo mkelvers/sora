@@ -6,6 +6,7 @@ import { fail, redirect } from "@sveltejs/kit";
 import { z } from "zod";
 
 import type { Actions, PageServerLoad } from "./$types";
+import { wrongCredentials } from "./rejection";
 
 export const load: PageServerLoad = ({ locals, url }) => {
 	if (locals.viewer) {
@@ -51,7 +52,7 @@ export const actions: Actions = {
 			SoraError,
 		);
 
-		if (error?.code === "INVALID_USERNAME_OR_PASSWORD") {
+		if (error && wrongCredentials(error.code)) {
 			return fail(400, {
 				message: "Wrong username or password.",
 				username,
