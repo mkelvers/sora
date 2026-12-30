@@ -105,6 +105,16 @@ describe("FontFiles", () => {
 		});
 	});
 
+	test("leaves out the 20 MB Arial Unicode MS, a family of its own, unless a script uses it", () => {
+		const set = folder.fonts("arial-unicode-ms-bold.ttf", "arial.ttf", "arialbd.ttf");
+
+		expect(new FontFiles(set).for(new Set(["arial"]))).toEqual({
+			complete: true,
+			urls: folder.fonts("arial.ttf", "arialbd.ttf"),
+		});
+		expect(new FontFiles(set).for(new Set(["arial unicode ms"])).urls).toEqual(set);
+	});
+
 	test("finds a family inside a longer name, as Death Note's Amerigo BT in a site's download", () => {
 		const set = folder.fonts(
 			"ufonts.com_amerigo-bt-bold.ttf",
