@@ -27,13 +27,11 @@ export const createStreamToken = (
 	{
 		accountId,
 		audio,
-		fonts,
 		mirrors = [],
 		shifts,
 	}: {
 		accountId: string;
 		audio?: string;
-		fonts?: string[];
 		mirrors?: string[];
 		shifts?: TimelineShift[];
 	},
@@ -42,7 +40,6 @@ export const createStreamToken = (
 		accountId,
 		audio,
 		expiresAt: Math.floor((Date.now() + tokenLifetimeMs) / 1000),
-		fonts,
 		headers,
 		kind,
 		mirrors,
@@ -294,14 +291,6 @@ export const serveStream = async (
 
 	if (target.kind === "subtitle" || target.kind === "key") {
 		return await resource.small(request.signal);
-	}
-
-	if (target.kind === "script") {
-		return await resource.script(request.signal);
-	}
-
-	if (target.kind === "fonts") {
-		return await resource.fonts(request.signal);
 	}
 
 	return await resource.stream(request.range, request.signal);
