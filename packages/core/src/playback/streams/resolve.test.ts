@@ -308,6 +308,28 @@ class Fake {
 const fake = new Fake();
 const { dependencies } = fake;
 
+const dubMenu = {
+	async version() {
+		const { media } = await streams.resolve(request, options, dependencies);
+
+		return defined(media[0]);
+	},
+
+	async entries() {
+		const { subtitles } = await dubMenu.version();
+
+		return subtitles.map((track) => [track.label, track.default]);
+	},
+
+	captions(line: string) {
+		if (line.includes("0 of")) {
+			return "[door slams]";
+		}
+
+		return line;
+	},
+};
+
 beforeEach(() => {
 	resolved.length = 0;
 	read.length = 0;
@@ -1772,6 +1794,71 @@ describe("streams.resolve", () => {
 					"English (Signs)",
 					`https://anikoto.example/dub/${encodeURIComponent("English (English Signs [CR])")}.vtt`,
 				],
+			]);
+		});
+	});
+
+	describe("a dub with its own English beside a sub with full English", () => {
+		const full = new Script(360);
+
+		beforeEach(() => {
+			fake.offered = [dub(), sub()];
+			const timeline = new Encode(1).boundaries;
+			timelines.set("https://anikoto.example/sub.m3u8", timeline);
+			timelines.set("https://anikoto.example/dub.m3u8", timeline);
+			subtitleFiles.set("https://anikoto.example/en.vtt", full.file(full.onSub));
+		});
+
+		describe("when the sub's are captions", () => {
+			beforeEach(() => {
+				subtitleFiles.set(
+					"https://anikoto.example/en.vtt",
+					full.file(full.onSub, dubMenu.captions),
+				);
+			});
+
+			test("starts with the sub's dialogue when it only has signs", async () => {
+				fake.use([
+					{
+						extraSubtitles: {
+							dub: ["English (English Signs [CR])"],
+							sub: ["English (Dialogue)"],
+						},
+						id: "anikoto",
+						languages: ["sub", "dub"],
+						locale: "en",
+					},
+				]);
+				subtitleFiles.set(
+					"https://anikoto.example/sub/English%20(Dialogue).vtt",
+					new Script(300).file(full.onSub),
+				);
+
+				expect(await dubMenu.entries()).toEqual([
+					["English (Translation)", true],
+					["English (CC, Translation)", false],
+					["English (Signs)", false],
+				]);
+			});
+		});
+
+		test("keeps the order of other languages, a borrowed one's captions included", async () => {
+			fake.use([
+				{
+					extraSubtitles: {
+						dub: ["English", "Arabic"],
+						sub: ["German (CC)"],
+					},
+					id: "anikoto",
+					languages: ["sub", "dub"],
+					locale: "en",
+				},
+			]);
+
+			expect(await dubMenu.entries()).toEqual([
+				["English", true],
+				["German (CC, Translation)", false],
+				["Arabic", false],
 			]);
 		});
 	});

@@ -4,9 +4,11 @@ import type { SubtitleKind } from "./subtitle-kind";
 
 export class Menu {
 	readonly #subtitles: PlaybackSubtitle[];
+	readonly #borrowed: Set<PlaybackSubtitle>;
 
-	constructor(subtitles: PlaybackSubtitle[]) {
-		this.#subtitles = subtitles;
+	constructor(own: PlaybackSubtitle[], borrowed: PlaybackSubtitle[] = []) {
+		this.#subtitles = [...own, ...borrowed];
+		this.#borrowed = new Set(borrowed);
 	}
 
 	static qualify(label: string, qualifier: string) {
@@ -25,12 +27,15 @@ export class Menu {
 		 * dub it transcribes the speech with mistakes, on a sub it is a machine
 		 * translation. Signs carry no speech. An unclear kind counts as dialogue.
 		 */
-		const kindRanks: Record<"sub" | "dub", Record<SubtitleKind | "generated", number>> = {
+		const kindRanks: Record<
+			"sub" | "dub" | "translation",
+			Record<SubtitleKind | "generated", number>
+		> = {
 			dub: {
 				captions: 0,
 				dialogue: 1,
-				generated: 2,
-				signs: 3,
+				generated: 4,
+				signs: 6,
 			},
 			sub: {
 				captions: 1,
@@ -38,12 +43,25 @@ export class Menu {
 				generated: 3,
 				signs: 2,
 			},
+			// The sub's English on a dub: its captions describe the original's sound, not the dub's.
+			translation: {
+				captions: 3,
+				dialogue: 2,
+				generated: 5,
+				signs: 6,
+			},
 		};
 
-		const ranks = kindRanks[audio];
 		const named = new Map<string, number>();
 
 		const rank = (track: PlaybackSubtitle) => {
+			const translation = audio === "dub" && this.#borrowed.has(track) && isServedSubtitle(track);
+			let ranks = kindRanks[audio];
+
+			if (translation) {
+				ranks = kindRanks.translation;
+			}
+
 			if (track.generated) {
 				return ranks.generated;
 			}

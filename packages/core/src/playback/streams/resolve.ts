@@ -390,8 +390,8 @@ class Resolution {
 
 		const onDub = this.#borrow(sub, dub.version, shifts);
 		const onSub = this.#borrow(dub, sub.version, invertShifts(shifts));
-		dub.version.subtitles = new Menu([...dub.version.subtitles, ...onDub]).ordered("dub");
-		sub.version.subtitles = new Menu([...sub.version.subtitles, ...onSub]).ordered("sub");
+		dub.version.subtitles = new Menu(dub.version.subtitles, onDub).ordered("dub");
+		sub.version.subtitles = new Menu(sub.version.subtitles, onSub).ordered("sub");
 	}
 
 	async #alignDub(sub: VersionResult, dub: VersionResult) {
