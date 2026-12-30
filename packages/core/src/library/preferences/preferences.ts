@@ -27,7 +27,6 @@ const subtitleStyle: SubtitleStyle = {
 	background_opacity: 0,
 	edge: "outline",
 	edge_width: "medium",
-	original: true,
 	size: "medium",
 	text_color: "white",
 };
@@ -44,7 +43,6 @@ class Stored {
 			),
 			edge: SubtitleStyleSchema.shape.edge.catch(subtitleStyle.edge),
 			edge_width: SubtitleStyleSchema.shape.edge_width.catch(subtitleStyle.edge_width),
-			original: SubtitleStyleSchema.shape.original.catch(subtitleStyle.original),
 			size: SubtitleStyleSchema.shape.size.catch(subtitleStyle.size),
 			text_color: SubtitleStyleSchema.shape.text_color.catch(subtitleStyle.text_color),
 		})

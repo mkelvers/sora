@@ -12,6 +12,5 @@ export const track = (
 	kind,
 	label: language,
 	language,
-	script: null,
 	url: `${language}-${kind}`,
 });

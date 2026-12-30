@@ -519,7 +519,7 @@ class Resolution {
 		script: Script,
 	) {
 		// Over some 490 dubs, signs their label did not name held at most 0.27 of the sub's lines
-		// and dialogue at least 0.47. Cues are counted as shown: a styled track's animated signs run
+		// and dialogue at least 0.47. Cues are counted as shown: a track's animated signs run
 		// to thousands of frames, which cleaning joins.
 		const signsMaximumShare = 1 / 3;
 
@@ -747,25 +747,6 @@ class Resolution {
 				label = Menu.qualify(label, "Translation");
 			}
 
-			let script: PlaybackSubtitle["script"] = null;
-
-			if (track.script) {
-				const mirrors = playlistHostMirrors(track.script.url, video.url, video.mirrors);
-
-				script = {
-					fonts: this.#tokenUrl(track.script.url, "fonts", video.headers, {
-						accountId,
-						fonts: track.script.fonts,
-						mirrors,
-					}),
-					url: this.#tokenUrl(track.script.url, "script", video.headers, {
-						accountId,
-						mirrors,
-						shifts,
-					}),
-				};
-			}
-
 			subtitles.set(track.url, {
 				default: false,
 				format: track.format,
@@ -773,7 +754,6 @@ class Resolution {
 				kind,
 				label,
 				language: track.language,
-				script,
 				url: this.#tokenUrl(track.url, "subtitle", video.headers, {
 					accountId,
 					mirrors: playlistHostMirrors(track.url, video.url, video.mirrors),

@@ -9,8 +9,7 @@ import type { Plugin } from "vite";
 
 export default defineConfig({
 	optimizeDeps: {
-		exclude: ["phosphor-svelte", "jassub"],
-		include: ["jassub > throughput"],
+		exclude: ["phosphor-svelte"],
 	},
 	plugins: [
 		{
@@ -55,7 +54,7 @@ export default defineConfig({
 					"img-src": ["self", "data:", "blob:", "https://image.tmdb.org", "https://s4.anilist.co"],
 					"media-src": ["self", "blob:"],
 					"object-src": ["none"],
-					"script-src": ["self", "wasm-unsafe-eval"],
+					"script-src": ["self"],
 					"script-src-attr": [
 						"unsafe-hashes",
 						"sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I=",

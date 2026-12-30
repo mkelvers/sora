@@ -164,8 +164,7 @@
 
 	const chosen = $derived(chooseVersion(media, preferences));
 	const selected = $derived(chosen.media);
-	const shown = $derived(chosen.subtitle);
-	const subtitle = $derived(shown?.url);
+	const subtitle = $derived(chosen.subtitle?.url);
 
 	const subject = $derived.by(() => {
 		if (series.format === "MOVIE") {
@@ -551,7 +550,7 @@
 	aria-label="Video player"
 	tabindex="-1"
 	class={[
-		"relative grid h-dvh grid-cols-1 grid-rows-1 overflow-hidden bg-black text-white outline-none *:[grid-area:1/1]",
+		"grid h-dvh grid-cols-1 grid-rows-1 overflow-hidden bg-black text-white outline-none *:[grid-area:1/1]",
 		selected && player.idle && !player.paused && "idle cursor-none",
 	]}
 	bind:this={player.root}
@@ -561,7 +560,6 @@
 	}}
 >
 	<video
-		bind:this={player.video}
 		bind:currentTime={player.time}
 		bind:duration={player.duration}
 		bind:buffered={player.buffered}
@@ -647,10 +645,6 @@
 		class={["pointer-events-none size-full object-contain", !player.holdingFrame && "invisible"]}
 	></canvas>
 
-	{#if preferences.subtitle_style.original && shown?.script}
-		<div class="pointer-events-none relative size-full" {@attach player.script(shown)}></div>
-	{/if}
-
 	{#if loading}
 		<div class="pointer-events-none z-1 place-self-center">
 			<CircleNotchIcon
@@ -686,30 +680,28 @@
 		</div>
 	{/if}
 
-	{#if !player.scripted}
-		<div
-			class="pointer-events-none z-1 mx-4 mt-(--cue-drop) flex flex-col items-center self-start text-[clamp(20px,2.8vw,44px)] transition-[margin] duration-200 [--cue-drop:5.5rem] in-[.idle:not(:has(:popover-open))]:mt-[5vh]"
-		>
-			{#each topCues as cue (cue)}
-				<Cue appearance={preferences.subtitle_style}>
-					{@render cueNodes(cue.getCueAsHTML().childNodes)}
-				</Cue>
-			{/each}
-		</div>
+	<div
+		class="pointer-events-none z-1 mx-4 mt-(--cue-drop) flex flex-col items-center self-start text-[clamp(20px,2.8vw,44px)] transition-[margin] duration-200 [--cue-drop:5.5rem] in-[.idle:not(:has(:popover-open))]:mt-[5vh]"
+	>
+		{#each topCues as cue (cue)}
+			<Cue appearance={preferences.subtitle_style}>
+				{@render cueNodes(cue.getCueAsHTML().childNodes)}
+			</Cue>
+		{/each}
+	</div>
 
-		<div
-			class="pointer-events-none z-1 mx-4 mb-(--cue-lift) flex flex-col items-center self-end text-[clamp(20px,2.8vw,44px)] transition-[margin] duration-200 [--cue-lift:8rem] in-[.idle:not(:has(:popover-open))]:mb-[7vh] sm:[--cue-lift:6.25rem]"
-		>
-			{#each bottomCues as cue (cue)}
-				<Cue appearance={preferences.subtitle_style}>
-					{@render cueNodes(cue.getCueAsHTML().childNodes)}
-				</Cue>
-			{/each}
-		</div>
-	{/if}
+	<div
+		class="pointer-events-none z-1 mx-4 mb-(--cue-lift) flex flex-col items-center self-end text-[clamp(20px,2.8vw,44px)] transition-[margin] duration-200 [--cue-lift:8rem] in-[.idle:not(:has(:popover-open))]:mb-[7vh] sm:[--cue-lift:6.25rem]"
+	>
+		{#each bottomCues as cue (cue)}
+			<Cue appearance={preferences.subtitle_style}>
+				{@render cueNodes(cue.getCueAsHTML().childNodes)}
+			</Cue>
+		{/each}
+	</div>
 
 	<header
-		class="z-0 flex items-center gap-3 self-start bg-[linear-gradient(rgb(0_0_0/0.6),transparent)] px-4 pt-4 pb-10 transition-opacity duration-200 text-shadow-md in-[.idle:not(:has(:popover-open))]:pointer-events-none in-[.idle:not(:has(:popover-open))]:opacity-0 sm:bg-[linear-gradient(rgb(0_0_0/0.45),transparent)]"
+		class="flex items-center gap-3 self-start bg-[linear-gradient(rgb(0_0_0/0.6),transparent)] px-4 pt-4 pb-10 transition-opacity duration-200 text-shadow-md in-[.idle:not(:has(:popover-open))]:pointer-events-none in-[.idle:not(:has(:popover-open))]:opacity-0 sm:bg-[linear-gradient(rgb(0_0_0/0.45),transparent)]"
 	>
 		<Button
 			href={back}
@@ -727,7 +719,7 @@
 
 	{#if selected}
 		<footer
-			class="z-0 flex flex-col gap-3 self-end bg-linear-to-b from-transparent to-black/80 px-4 pt-12 pb-4 transition-opacity duration-200 in-[.idle:not(:has(:popover-open))]:pointer-events-none in-[.idle:not(:has(:popover-open))]:opacity-0"
+			class="flex flex-col gap-3 self-end bg-linear-to-b from-transparent to-black/80 px-4 pt-12 pb-4 transition-opacity duration-200 in-[.idle:not(:has(:popover-open))]:pointer-events-none in-[.idle:not(:has(:popover-open))]:opacity-0"
 		>
 			<Controls {player} {previous} {next}>
 				<Settings {media} {selected} {subtitle} {preferences} {player} onpreferences={remember} />

@@ -47,8 +47,6 @@ export class Embed {
 				.array(
 					z.object({
 						file: z.string().min(1),
-						// Fonts only enhance a styled track, so a malformed list is dropped.
-						fonts: z.array(z.string().min(1)).optional().catch(undefined),
 						kind: z.string().optional(),
 						label: z.string().optional(),
 					}),
@@ -73,19 +71,6 @@ export class Embed {
 		this.#url = url;
 		this.#referer = referer;
 		this.#language = language;
-	}
-
-	static #copyOf(script: string) {
-		// A styled track names its ASS script, whose WebVTT copy sits beside it.
-		const url = URL.parse(script);
-
-		if (!url || !/\.ass$/iu.test(url.pathname)) {
-			return null;
-		}
-
-		url.pathname = url.pathname.replace(/\.ass$/iu, ".vtt");
-
-		return url.toString();
 	}
 
 	async stream(): Promise<ProviderStream> {
@@ -132,8 +117,6 @@ export class Embed {
 			});
 		}
 
-		const copies = new Set((body.tracks ?? []).map((track) => Embed.#copyOf(track.file)));
-
 		const subtitles = (body.tracks ?? []).flatMap((track) => {
 			// Other kinds, such as `thumbnails`, are no subtitles.
 			const subtitle = track.kind === "captions" || track.kind === "subtitles";
@@ -142,31 +125,11 @@ export class Embed {
 				return [];
 			}
 
-			const copy = Embed.#copyOf(track.file);
-
-			if (copy) {
-				return [
-					{
-						format: "vtt" as const,
-						label: track.label,
-						script: {
-							// A font that is no URL could not be signed, and would fail the whole episode.
-							fonts: (track.fonts ?? []).filter((font) => URL.canParse(font)),
-							url: track.file,
-						},
-						url: copy,
-					},
-				];
-			}
-
-			// MegaPlay also lists the copy on its own, which the script's entry already carries.
-			if (copies.has(URL.parse(track.file)?.toString() ?? null)) {
-				return [];
-			}
-
+			// MegaPlay keeps a WebVTT copy beside each ASS file, which browsers cannot show.
+			const url = track.file.replace(/\.ass$/iu, ".vtt");
 			let trackFormat: "vtt" | "srt" = "srt";
 
-			if (track.file.endsWith(".vtt")) {
+			if (url.endsWith(".vtt")) {
 				trackFormat = "vtt";
 			}
 
@@ -174,7 +137,7 @@ export class Embed {
 				{
 					format: trackFormat,
 					label: track.label,
-					url: track.file,
+					url,
 				},
 			];
 		});
@@ -232,9 +195,6 @@ export class Embed {
 		// Each of MegaPlay's players has its own `getSources`, naming its own video host.
 		const sourcesUrl = new URL(this.#url.replace(/\/stream\/.*$/u, "/stream/getSources"));
 		sourcesUrl.searchParams.set("id", fileId);
-		// MegaPlay names a track's ASS script only for the platform its own player reports.
-		sourcesUrl.searchParams.set("platform", "OTHER");
-		sourcesUrl.searchParams.set("st", "other");
 
 		const response = await this.#http.get(sourcesUrl.toString(), {
 			headers: {
