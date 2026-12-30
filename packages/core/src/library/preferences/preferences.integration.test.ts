@@ -119,6 +119,36 @@ describe("playback preferences", () => {
 		});
 	});
 
+	test("ignores the original-styling choice older styles hold, and keeps their other parts", async () => {
+		await preferences.updatePlayback(profile, {
+			auto_skip: true,
+		});
+
+		await db
+			.update(playbackPreference)
+			.set({
+				subtitleStyle: {
+					original: false,
+				},
+			})
+			.where(eq(playbackPreference.userId, profile));
+		const untouched = await preferences.playback(profile);
+
+		const changed = await preferences.updatePlayback(profile, {
+			subtitle_style: {
+				text_color: "yellow",
+			},
+		});
+
+		expect(untouched.subtitle_style).not.toHaveProperty("original");
+		expect(untouched.subtitle_style_changed).toBe(false);
+		expect(changed.subtitle_style).toEqual({
+			...untouched.subtitle_style,
+			text_color: "yellow",
+		});
+		expect(changed.subtitle_style_changed).toBe(true);
+	});
+
 	test("rejects a subtitle style that is not valid", async () => {
 		await expect(
 			preferences.updatePlayback(profile, {
