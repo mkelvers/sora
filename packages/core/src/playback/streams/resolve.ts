@@ -400,7 +400,17 @@ class Resolution {
 			shifts,
 		);
 
-		const onDub = this.#borrow(sub, dub.version, shifts);
+		let offered = script;
+
+		const sameFile = dub.tracks
+			?.values()
+			.some(({ cues }) => JSON.stringify(cues) === JSON.stringify(script?.cues));
+
+		if (sameFile) {
+			offered = null;
+		}
+
+		const onDub = this.#borrow(sub, dub.version, shifts, offered);
 		const onSub = this.#borrow(dub, sub.version, invertShifts(shifts));
 		dub.version.subtitles = new Menu(dub.version.subtitles, onDub).ordered("dub");
 		sub.version.subtitles = new Menu(sub.version.subtitles, onSub).ordered("sub");
@@ -1002,7 +1012,12 @@ class Resolution {
 		};
 	}
 
-	#borrow(source: VersionResult, target: PlaybackMedia, shifts: TimelineShift[]) {
+	#borrow(
+		source: VersionResult,
+		target: PlaybackMedia,
+		shifts: TimelineShift[],
+		offered: Script | null = null,
+	) {
 		const { videos, tracks } = source;
 
 		if (!videos || !tracks) {
@@ -1012,6 +1027,10 @@ class Resolution {
 		const missing = Resolution.#entries(videos).filter(({ track }) => {
 			if (track.format !== "vtt") {
 				return false;
+			}
+
+			if (track.url === offered?.url) {
+				return true;
 			}
 
 			const language = new LanguageTag(track.language);

@@ -1198,6 +1198,7 @@ describe("streams.resolve", () => {
 		const { media } = await streams.resolve(request, options, dependencies);
 		expect(media[0]?.subtitles.map((track) => decodeURIComponent(track.url))).toEqual([
 			"https://sora.example/v1/streams/token:https://anikoto.example/dub/English.vtt",
+			'https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":1,"rate":0}]',
 		]);
 	});
 
@@ -1614,6 +1615,11 @@ describe("streams.resolve", () => {
 			]),
 		).toEqual([
 			["English", true, "https://anikoto.example/dub/English.vtt"],
+			[
+				"English (Translation)",
+				false,
+				'https://anikoto.example/en.vtt@[{"from":0,"offset":5,"rate":0}]',
+			],
 			["German", false, "https://anikoto.example/dub/German.vtt"],
 		]);
 		expect(
@@ -1852,12 +1858,37 @@ describe("streams.resolve", () => {
 			expect(await dubMenu.entries()).toEqual([["English (Signs)", true]]);
 		});
 
+		test("starts with its own when it has about half the sub's lines, as for The Prince of Tennis: Two Samurais, The First Game", async () => {
+			dubMenu.list(170, 7);
+
+			expect(await dubMenu.entries()).toEqual([
+				["English", true],
+				["English (Translation)", false],
+			]);
+		});
+
+		test("offers no second copy when it has the sub's file", async () => {
+			dubMenu.list(100, 12);
+			subtitleFiles.set("https://anikoto.example/dub/English.vtt", full.file(full.onSub));
+
+			expect(await dubMenu.entries()).toEqual([["English", true]]);
+		});
+
 		describe("when the sub's are captions", () => {
 			beforeEach(() => {
 				subtitleFiles.set(
 					"https://anikoto.example/en.vtt",
 					full.file(full.onSub, dubMenu.captions),
 				);
+			});
+
+			test("starts with its own dialogue", async () => {
+				dubMenu.list(300, 7);
+
+				expect(await dubMenu.entries()).toEqual([
+					["English", true],
+					["English (CC, Translation)", false],
+				]);
 			});
 
 			test("starts with the sub's dialogue when it only has signs", async () => {
@@ -1900,6 +1931,7 @@ describe("streams.resolve", () => {
 
 			expect(await dubMenu.entries()).toEqual([
 				["English", true],
+				["English (Translation)", false],
 				["German (CC, Translation)", false],
 				["Arabic", false],
 			]);
