@@ -1,9 +1,12 @@
 import { auth } from "@sora/core/auth";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { except } from "hono/combine";
 import { secureHeaders } from "hono/secure-headers";
 
 import { onFailure, sendProblem } from "./errors";
 import { health } from "./health";
+import { contract as transfer } from "./resources/transfer/contract";
 import { v1 } from "./v1";
 
 export const app = new Hono()
@@ -16,6 +19,17 @@ export const app = new Hono()
 			// Players on other origins load streams and subtitles directly.
 			crossOriginResourcePolicy: false,
 		}),
+	)
+	.use(
+		except(
+			// An import can be larger, up to the server's own limit. Checking it here would read the body before the session check.
+			`/v1${transfer.importLibrary.getRoutingPath()}`,
+			bodyLimit({
+				maxSize: 1024 * 1024,
+				onError: (c) =>
+					sendProblem(c, 413, "PAYLOAD_TOO_LARGE", "The request body is larger than 1 MiB"),
+			}),
+		),
 	)
 	.get("/live", (c) => c.json({ status: "ok" }))
 	.route("/v1", v1)
