@@ -383,9 +383,16 @@ class Resolution {
 		}
 
 		const script = Resolution.#fullestEnglish(sub);
+		let source = sub;
 
 		if (script) {
-			this.#markSigns(dub, script);
+			this.#serveDub(dub, Resolution.#withSigns(dub, script));
+
+			// Only what the dub borrows; the sub's own menu stays as it is.
+			source = {
+				...sub,
+				tracks: Resolution.#withSigns(sub, script),
+			};
 		}
 
 		const shifts = await this.#alignDub(sub, dub);
@@ -410,7 +417,7 @@ class Resolution {
 			offered = null;
 		}
 
-		const onDub = this.#borrow(sub, dub.version, shifts, offered);
+		const onDub = this.#borrow(source, dub.version, shifts, offered);
 		const onSub = this.#borrow(dub, sub.version, invertShifts(shifts));
 		dub.version.subtitles = new Menu(dub.version.subtitles, onDub).ordered("dub");
 		sub.version.subtitles = new Menu(sub.version.subtitles, onSub).ordered("sub");
@@ -508,15 +515,15 @@ class Resolution {
 		return scripts.toSorted((left, right) => right.cues.length - left.cues.length)[0] ?? null;
 	}
 
-	#markSigns(dub: VersionResult, script: Script) {
-		// Of 441 English tracks on 396 dubs, signs held at most 0.27 of the sub's lines and
-		// dialogue at least 0.47. Cues are counted as shown: a styled track's animated signs run
+	static #withSigns({ videos = [], tracks: read }: VersionResult, script: Script) {
+		// Over some 490 dubs, signs their label did not name held at most 0.27 of the sub's lines
+		// and dialogue at least 0.47. Cues are counted as shown: a styled track's animated signs run
 		// to thousands of frames, which cleaning joins.
 		const signsMaximumShare = 1 / 3;
 
-		const tracks = new Map(dub.tracks);
+		const tracks = new Map(read);
 
-		for (const { track } of Resolution.#entries(dub.videos ?? [])) {
+		for (const { track } of Resolution.#entries(videos)) {
 			const found = tracks.get(track.url);
 			const lines = found?.cues?.length ?? Number.POSITIVE_INFINITY;
 			const written = isServedSubtitle(track) && !isGeneratedSubtitle(track.label);
@@ -530,7 +537,7 @@ class Resolution {
 			}
 		}
 
-		this.#serveDub(dub, tracks);
+		return tracks;
 	}
 
 	async settleSkips(results: VersionResult[]) {

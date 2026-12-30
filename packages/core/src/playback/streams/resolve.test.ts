@@ -1908,6 +1908,35 @@ describe("streams.resolve", () => {
 			expect(await dubMenu.entries()).toEqual([["English (Signs)", true]]);
 		});
 
+		test("starts with the sub's dialogue when its signs are the sub's file too, as for Children who Chase Lost Voices", async () => {
+			fake.use([
+				{
+					extraSubtitles: {
+						dub: ["English", "English 2"],
+						sub: ["English 2"],
+					},
+					id: "anikoto",
+					languages: ["sub", "dub"],
+					locale: "en",
+				},
+			]);
+			timelines.set(
+				"https://anikoto.example/dub.m3u8",
+				new Encode(1).boundaries.map((time) => time + 5),
+			);
+
+			const signs = new Script(100).file((index) => index * 12);
+			subtitleFiles.set("https://anikoto.example/en.vtt", signs);
+			subtitleFiles.set("https://anikoto.example/dub/English.vtt", signs);
+			subtitleFiles.set("https://anikoto.example/sub/English%202.vtt", full.file(full.onSub));
+			subtitleFiles.set("https://anikoto.example/dub/English%202.vtt", full.file(full.onSub));
+
+			expect(await dubMenu.entries()).toEqual([
+				["English (Translation)", true],
+				["English (Signs, Translation)", false],
+			]);
+		});
+
 		test("starts with its own when it has about half the sub's lines, as for The Prince of Tennis: Two Samurais, The First Game", async () => {
 			dubMenu.list(170, 7);
 
