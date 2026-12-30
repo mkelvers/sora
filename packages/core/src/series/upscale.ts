@@ -1,5 +1,6 @@
 import { attempt, sequence } from "@sora/shared";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import type { AnyColumn } from "drizzle-orm";
 import sharp from "sharp";
 
 import { db } from "../database/client";
@@ -48,8 +49,41 @@ class Upscale {
 		this.#sourceUrl = sourceUrl;
 	}
 
-	async keep(picture: { image: Buffer; width: number; height: number }) {
-		const before = upscaledBackdropUrl(this.#id);
+	#showsOriginal() {
+		// A default backdrop may be stored in another of TMDB's sizes.
+		const isOriginal = (url: AnyColumn) =>
+			sql`split_part(${url}, '/', -1) = split_part(${this.#sourceUrl}, '/', -1)`;
+
+		return or(
+			isOriginal(titleArtwork.backdropUrlOverride),
+			and(
+				isNull(titleArtwork.backdropUrlOverride),
+				// Series sharing the title's artwork can each have their own default.
+				exists(
+					db
+						.select({
+							id: series.id,
+						})
+						.from(series)
+						.where(and(eq(series.key, this.#key), isOriginal(series.backdropUrl))),
+				),
+			),
+		);
+	}
+
+	async keep(
+		picture: { image: Buffer; width: number; height: number },
+		options: { isRemake: boolean },
+	) {
+		let isReplaced = this.#showsOriginal();
+
+		// Nobody asked for a remake, so it never replaces a default backdrop.
+		if (options.isRemake) {
+			isReplaced = inArray(titleArtwork.backdropUrlOverride, [
+				this.#sourceUrl,
+				upscaledBackdropUrl(this.#id),
+			]);
+		}
 
 		const kept = await db.transaction(async (tx) => {
 			const [row] = await tx
@@ -80,12 +114,7 @@ class Upscale {
 				.set({
 					backdropUrlOverride: url,
 				})
-				.where(
-					and(
-						eq(titleArtwork.key, this.#key),
-						inArray(titleArtwork.backdropUrlOverride, [this.#sourceUrl, before]),
-					),
-				)
+				.where(and(eq(titleArtwork.key, this.#key), isReplaced))
 				.returning({
 					key: titleArtwork.key,
 				});
@@ -120,9 +149,7 @@ class Upscale {
 			.set({
 				backdropUrlOverride: url,
 			})
-			.where(
-				and(eq(titleArtwork.key, this.#key), eq(titleArtwork.backdropUrlOverride, this.#sourceUrl)),
-			)
+			.where(and(eq(titleArtwork.key, this.#key), this.#showsOriginal()))
 			.returning({
 				key: titleArtwork.key,
 			});
@@ -403,11 +430,16 @@ export const upscales = {
 					resolveWithObject: true,
 				});
 
-			const kept = await job.keep({
-				height: info.height,
-				image: data,
-				width: info.width,
-			});
+			const kept = await job.keep(
+				{
+					height: info.height,
+					image: data,
+					width: info.width,
+				},
+				{
+					isRemake: isOutdated,
+				},
+			);
 
 			if (!kept) {
 				return;
