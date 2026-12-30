@@ -6,6 +6,7 @@ import { anime } from "../../catalog/models/anime.fixture";
 import { UnknownEpisodeError, PlaybackUnavailableError } from "../../errors";
 import type { SkipSegment } from "../../models/playback";
 import type { ContentLanguage } from "../../models/series";
+import { chooseVersion } from "../choice";
 import type { EpisodeVersion } from "../episodes/versions";
 import { Label } from "../providers/label";
 import type {
@@ -355,6 +356,22 @@ const dubMenu = {
 		const { subtitles } = await dubMenu.version();
 
 		return subtitles.map((track) => [track.label, track.default]);
+	},
+
+	async chosen(label: string) {
+		const version = await dubMenu.version();
+		const track = defined(version.subtitles.find((candidate) => candidate.label === label));
+
+		return chooseVersion([version], {
+			audio: "dub",
+			subtitles: {
+				dub: {
+					kind: track.kind,
+					language: track.language,
+					variant: track.variant,
+				},
+			},
+		}).subtitle?.label;
 	},
 
 	captions(line: string) {
@@ -2001,6 +2018,14 @@ describe("streams.resolve", () => {
 					["English (Signs)", null],
 				]);
 			});
+		});
+
+		test("follows a saved choice of signs, and of the sub's English", async () => {
+			dubMenu.list(100, 12);
+			expect(await dubMenu.chosen("English (Signs)")).toBe("English (Signs)");
+
+			dubMenu.list(170, 7);
+			expect(await dubMenu.chosen("English (Translation)")).toBe("English (Translation)");
 		});
 	});
 
