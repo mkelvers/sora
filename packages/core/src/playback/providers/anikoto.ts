@@ -137,10 +137,23 @@ export class AniKoto implements StreamProvider {
 		const { skipSegments, videos } = defined(stream);
 		const spares = others.flatMap((other) => other.videos.map((video) => video.url));
 
+		// Often only one server names a track's ASS script, while each names the same WebVTT copy of
+		// it on its own host.
+		const scripts = new Map(
+			others
+				.flatMap((other) => other.videos.flatMap((video) => video.subtitles))
+				.filter((track) => track.script)
+				.map((track) => [URL.parse(track.url)?.pathname, track.script]),
+		);
+
 		return {
 			skipSegments,
 			videos: videos.map((video) => ({
 				...video,
+				subtitles: video.subtitles.map((track) => ({
+					...track,
+					script: track.script ?? scripts.get(URL.parse(track.url)?.pathname),
+				})),
 				// Another path would be another encode, whose segments do not fit this one.
 				mirrors: spares.filter((url) => new URL(url).pathname === new URL(video.url).pathname),
 			})),
