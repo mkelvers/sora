@@ -270,8 +270,9 @@ export type UpscaleStatus = "pending" | "done" | "failed";
  * A backdrop of a TMDB title, upscaled so it stays sharp at the largest size
  * it is shown at: the original is `sourceUrl` of {@link titleImage}, the
  * upscaled picture is kept here as `image`. It is made by the scheduler once
- * someone asks (see `upscales.request`) and chosen as the title's
- * backdrop (see {@link titleArtwork}) when it is ready.
+ * someone asks (see `upscales.request`) and, when it is ready, chosen as the
+ * title's backdrop (see {@link titleArtwork}) if the title still shows the
+ * original, chosen or by default.
  */
 export const titleBackdropUpscale = pgTable(
 	"title_backdrop_upscale",
