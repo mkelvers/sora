@@ -348,6 +348,7 @@ describe("the backdrop shown once an upscale is ready", () => {
 	let server: Bun.Server<undefined> | undefined;
 	let standIn: ReturnType<typeof spyOn<typeof upscaler, "upscale">> | undefined;
 	let source: string;
+	let sourceAt1280: string;
 	let other: string;
 	let picture: Buffer;
 
@@ -432,6 +433,7 @@ describe("the backdrop shown once an upscale is ready", () => {
 		);
 
 		source = new URL("/t/p/original/shown.jpg", server.url).href;
+		sourceAt1280 = new URL("/t/p/w1280/shown.jpg", server.url).href;
 		other = new URL("/t/p/original/other.jpg", server.url).href;
 
 		await db.insert(series).values(
@@ -465,6 +467,32 @@ describe("the backdrop shown once an upscale is ready", () => {
 		await server?.stop(true);
 	});
 
+	test("replaces the default backdrop and measures the new one's edges", async () => {
+		await showByDefault(id, source);
+		await showByDefault(siblingId, source);
+		await upscales.request(id, source);
+		const url = await finish();
+		expect(await picked()).toBe(url);
+		expect(await db.$count(imageEdge, eq(imageEdge.url, url))).toBe(1);
+	});
+
+	test("replaces a default backdrop stored in another size", async () => {
+		await showByDefault(id, sourceAt1280);
+		await upscales.request(id, source);
+		const url = await finish();
+		expect(await picked()).toBe(url);
+	});
+
+	test.each([id, siblingId])(
+		"replaces the default backdrop only %s shows of the series sharing the title",
+		async (shownBy) => {
+			await showByDefault(shownBy, source);
+			await upscales.request(shownBy, source);
+			const url = await finish();
+			expect(await picked()).toBe(url);
+		},
+	);
+
 	test("replaces a backdrop picked by hand and measures the new one's edges", async () => {
 		await pick(source);
 		await upscales.request(id, source);
@@ -495,6 +523,14 @@ describe("the backdrop shown once an upscale is ready", () => {
 		await pick(null);
 		await finish();
 		expect(await picked()).toBeNull();
+	});
+
+	test("replaces the default backdrop when its upscale already exists", async () => {
+		await showByDefault(id, sourceAt1280);
+		const url = await storeOutdated();
+		await upscales.request(id, source);
+		expect(await picked()).toBe(url);
+		expect(await db.$count(imageEdge, eq(imageEdge.url, url))).toBe(1);
 	});
 
 	test("replaces a backdrop picked by hand when its upscale already exists", async () => {
