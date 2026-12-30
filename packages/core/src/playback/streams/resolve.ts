@@ -32,6 +32,7 @@ import { playlistHostMirrors } from "../proxy/upstream";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { loadDetections, videoKey } from "../skips/store";
 import type { SkipDetection, StoredSkipDetection } from "../skips/store";
+import type { Cue } from "../subtitles/vtt";
 import { align, invertShifts, shiftTime } from "./align";
 import type { TimelineShift } from "./align";
 import { hasDubAudio, probeVideos } from "./dub-audio";
@@ -139,6 +140,11 @@ interface VersionResult {
 	/** Whether a provider serving the locale lists the episode. */
 	listed: boolean;
 	attempts: ProviderAttempt[];
+}
+
+interface Script {
+	url: string;
+	cues: Cue[];
 }
 
 /**
@@ -376,6 +382,19 @@ class Resolution {
 			return;
 		}
 
+		const script = Resolution.#fullestEnglish(sub);
+		let source = sub;
+
+		if (script) {
+			this.#serveDub(dub, Resolution.#withSigns(dub, script));
+
+			// Only what the dub borrows; the sub's own menu stays as it is.
+			source = {
+				...sub,
+				tracks: Resolution.#withSigns(sub, script),
+			};
+		}
+
 		const shifts = await this.#alignDub(sub, dub);
 
 		if (!shifts) {
@@ -388,10 +407,20 @@ class Resolution {
 			shifts,
 		);
 
-		const onDub = this.#borrow(sub, dub.version, shifts);
+		let offered = script;
+
+		const sameFile = dub.tracks
+			?.values()
+			.some(({ cues }) => JSON.stringify(cues) === JSON.stringify(script?.cues));
+
+		if (sameFile) {
+			offered = null;
+		}
+
+		const onDub = this.#borrow(source, dub.version, shifts, offered);
 		const onSub = this.#borrow(dub, sub.version, invertShifts(shifts));
-		dub.version.subtitles = new Menu([...dub.version.subtitles, ...onDub]).ordered("dub");
-		sub.version.subtitles = new Menu([...sub.version.subtitles, ...onSub]).ordered("sub");
+		dub.version.subtitles = new Menu(dub.version.subtitles, onDub).ordered("dub");
+		sub.version.subtitles = new Menu(sub.version.subtitles, onSub).ordered("sub");
 	}
 
 	async #alignDub(sub: VersionResult, dub: VersionResult) {
@@ -443,14 +472,72 @@ class Resolution {
 			tracks.delete(url);
 		}
 
+		this.#serveDub(dub, tracks);
+
+		return aligned.data;
+	}
+
+	#serveDub(dub: VersionResult, tracks: Map<string, ReadTrack>) {
+		if (!dub.version || !dub.videos) {
+			return;
+		}
+
 		dub.tracks = tracks;
 		dub.version.subtitles = new Menu(
 			this.#subtitles(Resolution.#entries(dub.videos), tracks).filter(
 				(track) => track.format === "vtt",
 			),
 		).ordered("dub");
+	}
 
-		return aligned.data;
+	static #fullestEnglish({ videos = [], tracks }: VersionResult): Script | null {
+		const scripts = Resolution.#entries(videos).flatMap(({ track }): Script[] => {
+			const found = tracks?.get(track.url);
+
+			const spoken =
+				track.format === "vtt" &&
+				isServedSubtitle(track) &&
+				!isGeneratedSubtitle(track.label) &&
+				found?.kind !== "signs";
+
+			if (!spoken || !found?.cues?.length) {
+				return [];
+			}
+
+			return [
+				{
+					cues: found.cues,
+					url: track.url,
+				},
+			];
+		});
+
+		return scripts.toSorted((left, right) => right.cues.length - left.cues.length)[0] ?? null;
+	}
+
+	static #withSigns({ videos = [], tracks: read }: VersionResult, script: Script) {
+		// Over some 490 dubs, signs their label did not name held at most 0.27 of the sub's lines
+		// and dialogue at least 0.47. Cues are counted as shown: a styled track's animated signs run
+		// to thousands of frames, which cleaning joins.
+		const signsMaximumShare = 1 / 3;
+
+		const tracks = new Map(read);
+
+		for (const { track } of Resolution.#entries(videos)) {
+			const found = tracks.get(track.url);
+			const lines = found?.cues?.length ?? Number.POSITIVE_INFINITY;
+			const written = isServedSubtitle(track) && !isGeneratedSubtitle(track.label);
+			const sparse = written && lines < script.cues.length * signsMaximumShare;
+
+			if (found && sparse) {
+				tracks.set(track.url, {
+					...found,
+					kind: "signs",
+				});
+			}
+		}
+
+		return tracks;
 	}
 
 	async settleSkips(results: VersionResult[]) {
@@ -932,7 +1019,12 @@ class Resolution {
 		};
 	}
 
-	#borrow(source: VersionResult, target: PlaybackMedia, shifts: TimelineShift[]) {
+	#borrow(
+		source: VersionResult,
+		target: PlaybackMedia,
+		shifts: TimelineShift[],
+		offered: Script | null = null,
+	) {
 		const { videos, tracks } = source;
 
 		if (!videos || !tracks) {
@@ -942,6 +1034,10 @@ class Resolution {
 		const missing = Resolution.#entries(videos).filter(({ track }) => {
 			if (track.format !== "vtt") {
 				return false;
+			}
+
+			if (track.url === offered?.url) {
+				return true;
 			}
 
 			const language = new LanguageTag(track.language);

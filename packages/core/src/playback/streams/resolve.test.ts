@@ -6,13 +6,20 @@ import { anime } from "../../catalog/models/anime.fixture";
 import { UnknownEpisodeError, PlaybackUnavailableError } from "../../errors";
 import type { SkipSegment } from "../../models/playback";
 import type { ContentLanguage } from "../../models/series";
+import { chooseVersion } from "../choice";
 import type { EpisodeVersion } from "../episodes/versions";
 import { Label } from "../providers/label";
-import type { ProviderStream, ProviderVideo, StreamProvider } from "../providers/provider";
+import type {
+	ProviderScript,
+	ProviderStream,
+	ProviderVideo,
+	StreamProvider,
+} from "../providers/provider";
 import { master } from "../proxy/playlist.fixture";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { videoKey } from "../skips/store";
 import type { StoredSkipDetection } from "../skips/store";
+import { formatTimestamp } from "../subtitles/vtt";
 import { Encode } from "./align.fixture";
 import { probeSubtitleLanguages, streams, timelineShifts } from "./resolve";
 import type { PlaybackDependencies } from "./resolve";
@@ -44,6 +51,8 @@ interface FakeProvider {
 	skipSegments?: Partial<Record<ContentLanguage, SkipSegment[]>>;
 	/** Subtitle tracks only one language's stream carries, by their labels. */
 	extraSubtitles?: Partial<Record<ContentLanguage, string[]>>;
+	/** Whether its usual English comes with an original ASS script. */
+	styled?: boolean;
 	/** The audio languages its dub's playlist lists; none named when left out. */
 	dubAudio?: string[];
 	/** Whether its sub and dub are one playlist with both audios, as MegaPlay's newer episodes are. */
@@ -240,11 +249,21 @@ class Fake {
 								englishHost = `${provider.id}.unreachable.example`;
 							}
 
+							let styling: ProviderScript | undefined;
+
+							if (provider.styled) {
+								styling = {
+									fonts: [],
+									url: `https://${englishHost}/en.ass`,
+								};
+							}
+
 							subtitles.push(
 								{
 									format: "vtt",
 									label: "English",
 									language: "en",
+									script: styling,
 									url: `https://${englishHost}/en.vtt`,
 								},
 								{
@@ -307,6 +326,76 @@ class Fake {
 
 const fake = new Fake();
 const { dependencies } = fake;
+
+const dubMenu = {
+	list(lines: number, secondsApart: number, labels = ["English"], styled = false) {
+		fake.use([
+			{
+				extraSubtitles: { dub: labels },
+				id: "anikoto",
+				languages: ["sub", "dub"],
+				locale: "en",
+				styled,
+			},
+		]);
+
+		// Only the first is given a file; the rest cannot be read.
+		subtitleFiles.set(
+			`https://anikoto.example/dub/${encodeURIComponent(defined(labels[0]))}.vtt`,
+			new Script(lines).file((index) => index * secondsApart),
+		);
+	},
+
+	async version() {
+		const { media } = await streams.resolve(request, options, dependencies);
+
+		return defined(media[0]);
+	},
+
+	async entries() {
+		const { subtitles } = await dubMenu.version();
+
+		return subtitles.map((track) => [track.label, track.default]);
+	},
+
+	async chosen(label: string) {
+		const version = await dubMenu.version();
+		const track = defined(version.subtitles.find((candidate) => candidate.label === label));
+
+		return chooseVersion([version], {
+			audio: "dub",
+			subtitles: {
+				dub: {
+					kind: track.kind,
+					language: track.language,
+					variant: track.variant,
+				},
+			},
+		}).subtitle?.label;
+	},
+
+	captions(line: string) {
+		if (line.includes("0 of")) {
+			return "[door slams]";
+		}
+
+		return line;
+	},
+
+	typeset(file: string) {
+		return [
+			file,
+			// The copy of a sign the script animates, one cue a frame.
+			...Array.from(
+				{
+					length: 6000,
+				},
+				(_, frame) =>
+					`${formatTimestamp(frame / 24)} --> ${formatTimestamp((frame + 1) / 24)} line:0\n<b>Adventurers' Guild</b>`,
+			),
+		].join("\n\n");
+	},
+};
 
 beforeEach(() => {
 	resolved.length = 0;
@@ -1159,6 +1248,7 @@ describe("streams.resolve", () => {
 		const { media } = await streams.resolve(request, options, dependencies);
 		expect(media[0]?.subtitles.map((track) => decodeURIComponent(track.url))).toEqual([
 			"https://sora.example/v1/streams/token:https://anikoto.example/dub/English.vtt",
+			'https://sora.example/v1/streams/token:https://anikoto.example/en.vtt@[{"from":0,"offset":1,"rate":0}]',
 		]);
 	});
 
@@ -1575,6 +1665,11 @@ describe("streams.resolve", () => {
 			]),
 		).toEqual([
 			["English", true, "https://anikoto.example/dub/English.vtt"],
+			[
+				"English (Translation)",
+				false,
+				'https://anikoto.example/en.vtt@[{"from":0,"offset":5,"rate":0}]',
+			],
 			["German", false, "https://anikoto.example/dub/German.vtt"],
 		]);
 		expect(
@@ -1773,6 +1868,193 @@ describe("streams.resolve", () => {
 					`https://anikoto.example/dub/${encodeURIComponent("English (English Signs [CR])")}.vtt`,
 				],
 			]);
+		});
+	});
+
+	describe("a dub with its own English beside a sub with full English", () => {
+		const full = new Script(360);
+
+		beforeEach(() => {
+			fake.offered = [dub(), sub()];
+			const timeline = new Encode(1).boundaries;
+			timelines.set("https://anikoto.example/sub.m3u8", timeline);
+			timelines.set("https://anikoto.example/dub.m3u8", timeline);
+			subtitleFiles.set("https://anikoto.example/en.vtt", full.file(full.onSub));
+		});
+
+		test("starts with the sub's when its own are signs, however many, as for Shangri-La Frontier episode 1", async () => {
+			dubMenu.list(100, 12);
+
+			expect(await dubMenu.entries()).toEqual([
+				["English (Translation)", true],
+				["English (Signs)", false],
+			]);
+		});
+
+		test("lists signs after an AI transcript", async () => {
+			dubMenu.list(100, 12, ["English", "English (AI)"]);
+
+			expect(await dubMenu.entries()).toEqual([
+				["English (Translation)", true],
+				["English (AI)", false],
+				["English (Signs)", false],
+			]);
+		});
+
+		test("names its signs even when its picture cannot be aligned to the sub's", async () => {
+			dubMenu.list(100, 12);
+			timelines.set("https://anikoto.example/dub.m3u8", new Encode(2).boundaries);
+
+			expect(await dubMenu.entries()).toEqual([["English (Signs)", true]]);
+		});
+
+		test("starts with the sub's dialogue when its signs are the sub's file too, as for Children who Chase Lost Voices", async () => {
+			fake.use([
+				{
+					extraSubtitles: {
+						dub: ["English", "English 2"],
+						sub: ["English 2"],
+					},
+					id: "anikoto",
+					languages: ["sub", "dub"],
+					locale: "en",
+				},
+			]);
+			timelines.set(
+				"https://anikoto.example/dub.m3u8",
+				new Encode(1).boundaries.map((time) => time + 5),
+			);
+
+			const signs = new Script(100).file((index) => index * 12);
+			subtitleFiles.set("https://anikoto.example/en.vtt", signs);
+			subtitleFiles.set("https://anikoto.example/dub/English.vtt", signs);
+			subtitleFiles.set("https://anikoto.example/sub/English%202.vtt", full.file(full.onSub));
+			subtitleFiles.set("https://anikoto.example/dub/English%202.vtt", full.file(full.onSub));
+
+			expect(await dubMenu.entries()).toEqual([
+				["English (Translation)", true],
+				["English (Signs, Translation)", false],
+			]);
+		});
+
+		test("starts with its own when it has about half the sub's lines, as for The Prince of Tennis: Two Samurais, The First Game", async () => {
+			dubMenu.list(170, 7);
+
+			expect(await dubMenu.entries()).toEqual([
+				["English", true],
+				["English (Translation)", false],
+			]);
+		});
+
+		test("offers no second copy when it has the sub's file", async () => {
+			dubMenu.list(100, 12);
+			subtitleFiles.set("https://anikoto.example/dub/English.vtt", full.file(full.onSub));
+
+			expect(await dubMenu.entries()).toEqual([["English", true]]);
+		});
+
+		describe("when the sub's are captions", () => {
+			beforeEach(() => {
+				subtitleFiles.set(
+					"https://anikoto.example/en.vtt",
+					full.file(full.onSub, dubMenu.captions),
+				);
+			});
+
+			test("starts with its own dialogue", async () => {
+				dubMenu.list(300, 7);
+
+				expect(await dubMenu.entries()).toEqual([
+					["English", true],
+					["English (CC, Translation)", false],
+				]);
+			});
+
+			test("starts with the sub's dialogue when it only has signs", async () => {
+				fake.use([
+					{
+						extraSubtitles: {
+							dub: ["English (English Signs [CR])"],
+							sub: ["English (Dialogue)"],
+						},
+						id: "anikoto",
+						languages: ["sub", "dub"],
+						locale: "en",
+					},
+				]);
+				subtitleFiles.set(
+					"https://anikoto.example/sub/English%20(Dialogue).vtt",
+					new Script(300).file(full.onSub),
+				);
+
+				expect(await dubMenu.entries()).toEqual([
+					["English (Translation)", true],
+					["English (CC, Translation)", false],
+					["English (Signs)", false],
+				]);
+			});
+		});
+
+		test("keeps the order of other languages, a borrowed one's captions included", async () => {
+			fake.use([
+				{
+					extraSubtitles: {
+						dub: ["English", "Arabic"],
+						sub: ["German (CC)"],
+					},
+					id: "anikoto",
+					languages: ["sub", "dub"],
+					locale: "en",
+				},
+			]);
+
+			expect(await dubMenu.entries()).toEqual([
+				["English", true],
+				["English (Translation)", false],
+				["German (CC, Translation)", false],
+				["Arabic", false],
+			]);
+		});
+
+		describe("a styled sub", () => {
+			beforeEach(() => {
+				subtitleFiles.set("https://anikoto.example/en.vtt", dubMenu.typeset(full.file(full.onSub)));
+			});
+
+			test("counts an animated sign once, so a dub's dialogue is no signs, as for Though I Am an Inept Villainess episode 11", async () => {
+				dubMenu.list(170, 7, ["English"], true);
+
+				expect(await dubMenu.entries()).toEqual([
+					["English", true],
+					["English (Translation)", false],
+				]);
+			});
+
+			test("keeps its script on the dub, before the dub's signs", async () => {
+				dubMenu.list(100, 12, ["English"], true);
+				const { subtitles } = await dubMenu.version();
+
+				expect(
+					subtitles.map((track) => [
+						track.label,
+						track.script && decodeURIComponent(track.script.url),
+					]),
+				).toEqual([
+					[
+						"English (Translation)",
+						'https://sora.example/v1/streams/token:https://anikoto.example/en.ass@[{"from":0,"offset":0,"rate":0}]',
+					],
+					["English (Signs)", null],
+				]);
+			});
+		});
+
+		test("follows a saved choice of signs, and of the sub's English", async () => {
+			dubMenu.list(100, 12);
+			expect(await dubMenu.chosen("English (Signs)")).toBe("English (Signs)");
+
+			dubMenu.list(170, 7);
+			expect(await dubMenu.chosen("English (Translation)")).toBe("English (Translation)");
 		});
 	});
 

@@ -34,7 +34,7 @@ export const StreamSourceSchema = z.object({
 export const SubtitleTrackSchema = z.object({
 	default: z.boolean().meta({
 		description:
-			"Whether a player shows this track from the start: the first English track, which carries the most of what is said. On a sub that is dialogue before captions before signs before AI-made tracks; on a dub, captions before dialogue before AI-made tracks before signs, since a dub's captions write down its own speech. None for raw or a hardsub, which has no English track.",
+			"Whether a player shows this track from the start: the first English track, which carries the most of what is said. On a sub that is dialogue before captions before signs before AI-made tracks; on a dub, captions before dialogue before AI-made tracks before signs, since a dub's captions write down its own speech, with the sub's English after its own dialogue. None for raw or a hardsub, which has no English track.",
 	}),
 	format: z.enum(["vtt", "srt", "ass"]).nullable(),
 	generated: z.boolean().meta({
@@ -47,7 +47,7 @@ export const SubtitleTrackSchema = z.object({
 	}),
 	label: z.string().meta({
 		description:
-			"The language's English name, with the track's kind unless it is dialogue and `AI` when AI made it, for a subtitle menu.",
+			"The language's English name, with the track's kind unless it is dialogue, `AI` when AI made it, and `Translation` on a dub when it is the sub's, for a subtitle menu.",
 		example: "English (CC)",
 	}),
 	language: z.string().meta({
