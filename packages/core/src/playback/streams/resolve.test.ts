@@ -8,11 +8,17 @@ import type { SkipSegment } from "../../models/playback";
 import type { ContentLanguage } from "../../models/series";
 import type { EpisodeVersion } from "../episodes/versions";
 import { Label } from "../providers/label";
-import type { ProviderStream, ProviderVideo, StreamProvider } from "../providers/provider";
+import type {
+	ProviderScript,
+	ProviderStream,
+	ProviderVideo,
+	StreamProvider,
+} from "../providers/provider";
 import { master } from "../proxy/playlist.fixture";
 import { StreamUpstreamError } from "../proxy/upstream-error";
 import { videoKey } from "../skips/store";
 import type { StoredSkipDetection } from "../skips/store";
+import { formatTimestamp } from "../subtitles/vtt";
 import { Encode } from "./align.fixture";
 import { probeSubtitleLanguages, streams, timelineShifts } from "./resolve";
 import type { PlaybackDependencies } from "./resolve";
@@ -44,6 +50,8 @@ interface FakeProvider {
 	skipSegments?: Partial<Record<ContentLanguage, SkipSegment[]>>;
 	/** Subtitle tracks only one language's stream carries, by their labels. */
 	extraSubtitles?: Partial<Record<ContentLanguage, string[]>>;
+	/** Whether its usual English comes with an original ASS script. */
+	styled?: boolean;
 	/** The audio languages its dub's playlist lists; none named when left out. */
 	dubAudio?: string[];
 	/** Whether its sub and dub are one playlist with both audios, as MegaPlay's newer episodes are. */
@@ -240,11 +248,21 @@ class Fake {
 								englishHost = `${provider.id}.unreachable.example`;
 							}
 
+							let styling: ProviderScript | undefined;
+
+							if (provider.styled) {
+								styling = {
+									fonts: [],
+									url: `https://${englishHost}/en.ass`,
+								};
+							}
+
 							subtitles.push(
 								{
 									format: "vtt",
 									label: "English",
 									language: "en",
+									script: styling,
 									url: `https://${englishHost}/en.vtt`,
 								},
 								{
@@ -309,13 +327,14 @@ const fake = new Fake();
 const { dependencies } = fake;
 
 const dubMenu = {
-	list(lines: number, secondsApart: number, labels = ["English"]) {
+	list(lines: number, secondsApart: number, labels = ["English"], styled = false) {
 		fake.use([
 			{
 				extraSubtitles: { dub: labels },
 				id: "anikoto",
 				languages: ["sub", "dub"],
 				locale: "en",
+				styled,
 			},
 		]);
 
@@ -344,6 +363,20 @@ const dubMenu = {
 		}
 
 		return line;
+	},
+
+	typeset(file: string) {
+		return [
+			file,
+			// The copy of a sign the script animates, one cue a frame.
+			...Array.from(
+				{
+					length: 6000,
+				},
+				(_, frame) =>
+					`${formatTimestamp(frame / 24)} --> ${formatTimestamp((frame + 1) / 24)} line:0\n<b>Adventurers' Guild</b>`,
+			),
+		].join("\n\n");
 	},
 };
 
@@ -1935,6 +1968,39 @@ describe("streams.resolve", () => {
 				["German (CC, Translation)", false],
 				["Arabic", false],
 			]);
+		});
+
+		describe("a styled sub", () => {
+			beforeEach(() => {
+				subtitleFiles.set("https://anikoto.example/en.vtt", dubMenu.typeset(full.file(full.onSub)));
+			});
+
+			test("counts an animated sign once, so a dub's dialogue is no signs, as for Though I Am an Inept Villainess episode 11", async () => {
+				dubMenu.list(170, 7, ["English"], true);
+
+				expect(await dubMenu.entries()).toEqual([
+					["English", true],
+					["English (Translation)", false],
+				]);
+			});
+
+			test("keeps its script on the dub, before the dub's signs", async () => {
+				dubMenu.list(100, 12, ["English"], true);
+				const { subtitles } = await dubMenu.version();
+
+				expect(
+					subtitles.map((track) => [
+						track.label,
+						track.script && decodeURIComponent(track.script.url),
+					]),
+				).toEqual([
+					[
+						"English (Translation)",
+						'https://sora.example/v1/streams/token:https://anikoto.example/en.ass@[{"from":0,"offset":0,"rate":0}]',
+					],
+					["English (Signs)", null],
+				]);
+			});
 		});
 	});
 
