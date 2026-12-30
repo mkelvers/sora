@@ -23,7 +23,6 @@ describe("playback preferences", () => {
 			background_opacity: 0,
 			edge: "outline",
 			edge_width: "medium",
-			original: true,
 			size: "medium",
 			text_color: "white",
 		});
@@ -48,7 +47,6 @@ describe("playback preferences", () => {
 			background_opacity: 75,
 			edge: "outline",
 			edge_width: "medium",
-			original: true,
 			size: "large",
 			text_color: "white",
 		});
@@ -87,7 +85,6 @@ describe("playback preferences", () => {
 			background_opacity: 0,
 			edge: "outline",
 			edge_width: "medium",
-			original: true,
 			size: "medium",
 			text_color: "white",
 		});
@@ -117,7 +114,6 @@ describe("playback preferences", () => {
 			background_opacity: 0,
 			edge: "shadow",
 			edge_width: "medium",
-			original: true,
 			size: "medium",
 			text_color: "white",
 		});
