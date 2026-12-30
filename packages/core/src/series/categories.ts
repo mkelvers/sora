@@ -1,4 +1,3 @@
-import { day } from "@sora/shared";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 
@@ -23,7 +22,8 @@ const browsable = and(
 export const listTags = async (): Promise<Tag[]> => {
 	const [{ MediaTagCollection }, carried] = await Promise.all([
 		anilist(TagsDocument, {}, zTagsQuery, {
-			maxAgeMs: 7 * day,
+			// Pages wait on this. The weekly full search sync replaces it.
+			maxAgeMs: Number.POSITIVE_INFINITY,
 		}),
 		db
 			.select({
