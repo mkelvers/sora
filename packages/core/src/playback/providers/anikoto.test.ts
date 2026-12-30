@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { HttpClient } from "anime-sdk";
 
 import { AniKoto } from "./anikoto";
-import { listing, seriesResponseOf, skipSegments, sources } from "./anikoto.fixture";
+import { listing, listingTrack, seriesResponseOf, skipSegments, sources } from "./anikoto.fixture";
+import type { ListedTrack } from "./anikoto.fixture";
 
 const embedPage = "<html><head><title>File 23417 - MegaPlay</title></head></html>";
 
@@ -55,6 +56,22 @@ class Site {
 			}),
 			[`${player}/s-2/1/sub`]: embedPage,
 		};
+	}
+
+	/** Episode 1's subtitles and their scripts, when Vidstream-1 lists `first` and Vidstream-2 `later`. */
+	static async subtitles(first: ListedTrack, later: ListedTrack) {
+		const query = "id=23417&platform=OTHER&st=other";
+
+		const { provider } = new Site({
+			"/stream/s-2/1/sub": embedPage,
+			"/videojs/stream/s-2/1/sub": embedPage,
+			[`https://megaplay.buzz/stream/getSources?${query}`]: listingTrack("two", later),
+			[`https://megaplay.buzz/videojs/stream/getSources?${query}`]: listingTrack("one", first),
+		});
+
+		const { videos } = await provider.resolveStream("anikoto:1", "sub");
+
+		return videos.flatMap((video) => video.subtitles.map((track) => [track.url, track.script]));
 	}
 
 	/** Where episode 1's sub is served. */
@@ -371,6 +388,60 @@ describe("AniKoto subtitles", () => {
 				url: `${folder}/subtitles/track_1_ita.vtt`,
 			},
 		]);
+	});
+
+	describe("when only a later server names the script", () => {
+		const script = {
+			file: "https://two.example/show/subtitles/track_0_eng.ass",
+			fonts: ["https://two.example/show/fonts/Cabin.ttf"],
+			kind: "captions",
+			label: "English",
+		};
+
+		const plain = {
+			file: "https://one.example/show/subtitles/track_0_eng.vtt",
+			kind: "captions",
+			label: "English",
+		};
+
+		test("adds it to the first server's copy of the file", async () => {
+			expect(await Site.subtitles(plain, script)).toEqual([
+				[
+					"https://one.example/show/subtitles/track_0_eng.vtt",
+					{
+						fonts: script.fonts,
+						url: script.file,
+					},
+				],
+			]);
+		});
+
+		test("leaves another file plain", async () => {
+			const other = {
+				...plain,
+				file: "https://one.example/show/subtitles/track_1_eng.vtt",
+			};
+
+			expect(await Site.subtitles(other, script)).toEqual([[other.file, undefined]]);
+		});
+
+		test("keeps a script the first server names itself", async () => {
+			const own = {
+				...script,
+				file: "https://one.example/show/subtitles/track_0_eng.ass",
+				fonts: [],
+			};
+
+			expect(await Site.subtitles(own, script)).toEqual([
+				[
+					"https://one.example/show/subtitles/track_0_eng.vtt",
+					{
+						fonts: [],
+						url: own.file,
+					},
+				],
+			]);
+		});
 	});
 });
 

@@ -19,6 +19,21 @@ export const sources = (intro: Span | undefined, outro: Span | undefined) =>
 		tracks: [],
 	});
 
+/** A subtitle track as MegaPlay lists it. */
+export interface ListedTrack {
+	file: string;
+	fonts?: string[];
+	kind: string;
+	label: string;
+}
+
+/** `getSources` of a player whose files are on `host`, with one track. */
+export const listingTrack = (host: string, track: ListedTrack) =>
+	JSON.stringify({
+		sources: { file: `https://${host}.example/show/master.m3u8` },
+		tracks: [track],
+	});
+
 /** The skip segments shipped with the stream `provider` resolves. */
 export const skipSegments = async (
 	provider: AniKoto,
