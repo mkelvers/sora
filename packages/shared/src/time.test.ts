@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
-import { day, formatRetryAfter, hour, minute, parseRetryAfter, second, wait } from "./time";
+import { day, formatRetryAfter, hour, minute, parseRetryAfter, second, wait, within } from "./time";
 
 describe("durations", () => {
 	test("are milliseconds", () => {
@@ -74,5 +74,18 @@ describe("wait", () => {
 
 		expect(added).toHaveBeenCalledTimes(1);
 		expect(removed).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("within", () => {
+	test("gives the value or the error of work that settles in time", async () => {
+		const cause = new TypeError("down");
+		expect(await within(Promise.resolve(1), 1000)).toBe(1);
+		await expect(within(Promise.reject(cause), 1000)).rejects.toBe(cause);
+	});
+
+	test("rejects for work that never settles", async () => {
+		const { promise } = Promise.withResolvers<never>();
+		await expect(within(promise, 10)).rejects.toThrow("within 0.01 seconds");
 	});
 });
