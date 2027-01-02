@@ -207,8 +207,15 @@ export const pools = {
 		tick();
 
 		return {
-			run: async (name, options) => {
-				const occupancy = new Occupancy(options, performance.now());
+			run: async (name, { isOnHold, stuckAfterMs, ...options }) => {
+				const occupancy = new Occupancy(
+					{
+						concurrency: options.concurrency,
+						isOnHold,
+						stuckAfterMs,
+					},
+					performance.now(),
+				);
 
 				const watched: Watched = {
 					id: null,

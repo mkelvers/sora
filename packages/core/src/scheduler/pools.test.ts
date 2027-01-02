@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { EventEmitterAsyncResource } from "node:events";
 
-import type { Runner } from "graphile-worker";
+import type { Runner, RunnerOptions } from "graphile-worker";
 
 import { pools } from "./pools";
 
@@ -11,9 +11,13 @@ class FakePool {
 		name: "FakePool",
 	});
 	#jobs = 0;
+	/** The options the pool was started with. */
+	options: RunnerOptions = {};
 
-	readonly start = (): Promise<Runner> =>
-		Promise.resolve({
+	readonly start = (options: RunnerOptions): Promise<Runner> => {
+		this.options = options;
+
+		return Promise.resolve({
 			addJob: () => Promise.reject(new Error("The test starts its jobs itself")),
 			events: this.#events,
 			kill: () => Promise.resolve(),
@@ -21,6 +25,7 @@ class FakePool {
 			stop: () => Promise.resolve(),
 			[Symbol.asyncDispose]: () => Promise.resolve(),
 		});
+	};
 
 	async work(task: Promise<unknown>) {
 		this.#jobs += 1;
@@ -54,6 +59,9 @@ test("stops the scheduler once jobs that never settle hold every slot, even with
 		stuckAfterMs: 200,
 		taskList: {},
 	});
+
+	// graphile-worker warns about options it does not know.
+	expect(Object.keys(fake.options)).toEqual(["concurrency", "taskList"]);
 
 	// One slot hangs and the other still ends jobs, so nothing stops.
 	fake.work(never);
