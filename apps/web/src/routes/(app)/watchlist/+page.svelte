@@ -9,6 +9,7 @@
 	import { getLibrary, statuses } from "$routes/(app)/library.svelte";
 	import type { WatchlistStatus } from "@sora/sdk";
 	import { CaretDownIcon, CaretLeftIcon } from "phosphor-svelte";
+	import { onMount } from "svelte";
 
 	import Lists from "./components/lists.svelte";
 	import Manage from "./components/manage.svelte";
@@ -52,6 +53,10 @@
 			})
 			.toSorted(sort.compare),
 	);
+
+	onMount(() => {
+		void watchlist.refresh();
+	});
 </script>
 
 <svelte:head>
