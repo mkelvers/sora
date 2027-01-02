@@ -148,13 +148,13 @@ export class Franchise {
 		return ids;
 	}
 
-	static #shortTitle(title: FranchiseTitle, base: string, isSeason: boolean) {
+	static #shortTitle(title: FranchiseTitle, base: string, seasons: readonly FranchiseTitle[]) {
 		const full = title.title.replace(Name.qualifier, "");
 
 		// Keep the title's own numbering, including untranslated sequel names.
 		let numbered: RegExpMatchArray | null = null;
 
-		if (isSeason) {
+		if (seasons.includes(title)) {
 			numbered = full.match(
 				/\b(?:Season\s+(?<season>\d+)|(?<ordinal>\d+)(?:st|nd|rd|th)\s+Season)(?:\s+Part\s+(?<part>\d+))?$/iu,
 			);
@@ -185,6 +185,13 @@ export class Franchise {
 		// A year, or a crossover such as I, Tsushima x Nameless Mouse, is no name on its own.
 		if (/^\d{4}\)?$/u.test(named) || /^[x×]\s/iu.test(named)) {
 			return title.title;
+		}
+
+		// The number of Macross 7 or City Hunter '91 is a name, not its place among the seasons.
+		const shows = seasons.filter((season) => Franchise.#isSeason(season));
+
+		if (/^[1-9]\d*$/u.test(named) && shows[Number(named) - 1] === title) {
+			return `Season ${named}`;
 		}
 
 		if (named) {
@@ -324,7 +331,7 @@ export class Franchise {
 					role,
 					season_id: season?.seriesId ?? null,
 					series_id: title.seriesId,
-					title: Franchise.#shortTitle(title, storyName, seasons.includes(title)),
+					title: Franchise.#shortTitle(title, storyName, seasons),
 				};
 			})
 			.toArray();
