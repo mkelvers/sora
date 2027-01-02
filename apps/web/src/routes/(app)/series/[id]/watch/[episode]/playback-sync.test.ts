@@ -7,6 +7,7 @@ class FakeVideo extends EventTarget {
 	readonly #playback = new PlaybackSync(this.player);
 	#stop?: () => void;
 	paused = true;
+	seeking = false;
 	plays = 0;
 	refusal?: string;
 
@@ -32,6 +33,12 @@ class FakeVideo extends EventTarget {
 		await Bun.sleep(0);
 	}
 
+	async seeked() {
+		this.seeking = false;
+		this.dispatchEvent(new Event("seeked"));
+		await Bun.sleep(0);
+	}
+
 	async canPlay() {
 		this.dispatchEvent(new Event("canplay"));
 		await Bun.sleep(0);
@@ -50,6 +57,19 @@ test("playback interrupted by loading starts again once the stream can play", as
 	expect(video.paused).toBe(false);
 	expect(video.plays).toBe(2);
 	expect(video.player.paused).toBe(false);
+});
+
+test("playback that resumes partway starts once the seek there is over", async () => {
+	const video = new FakeVideo();
+	video.seeking = true;
+	await video.follow();
+	await video.canPlay();
+	expect(video.plays).toBe(0);
+
+	await video.seeked();
+
+	expect(video.paused).toBe(false);
+	expect(video.plays).toBe(1);
 });
 
 test("a browser that won't play without a tap shows as paused, and one tap starts it", async () => {

@@ -2,7 +2,7 @@ import { attempt } from "@sora/shared";
 
 type Video = Pick<
 	HTMLVideoElement,
-	"paused" | "play" | "pause" | "addEventListener" | "removeEventListener"
+	"paused" | "seeking" | "play" | "pause" | "addEventListener" | "removeEventListener"
 >;
 
 export class PlaybackSync {
@@ -22,7 +22,8 @@ export class PlaybackSync {
 		}
 
 		const play = async () => {
-			if (!video.paused) {
+			// Safari can freeze on the first frame when playing starts before the seek to it is over.
+			if (!video.paused || video.seeking) {
 				return;
 			}
 
@@ -35,7 +36,11 @@ export class PlaybackSync {
 
 		void play();
 		video.addEventListener("canplay", play);
+		video.addEventListener("seeked", play);
 
-		return () => video.removeEventListener("canplay", play);
+		return () => {
+			video.removeEventListener("canplay", play);
+			video.removeEventListener("seeked", play);
+		};
 	};
 }

@@ -574,7 +574,6 @@
 		class={["size-full object-contain", !selected && "pointer-events-none"]}
 		aria-busy={loading}
 		crossorigin="anonymous"
-		autoplay={selected !== undefined && !player.paused}
 		playsinline
 		onclick={player.pointer.onclick}
 		ondblclick={player.pointer.ondblclick}
