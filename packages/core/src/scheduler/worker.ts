@@ -50,6 +50,7 @@ import {
 	trackAiringTask,
 	upscaleBackdropTask,
 } from "./queue";
+import { recurring } from "./recurring";
 import { startTested } from "./start-tested";
 
 /** The running scheduler. */
@@ -81,7 +82,7 @@ export const scheduler = {
 			// and serves the most urgent job first, so more slots cost it nothing.
 			concurrency: 8,
 			connectionString: config.databaseUrl,
-			crontab: [
+			parsedCronItems: recurring([
 				`0 * * * * ${reviveChecksTask}`,
 				`30 4 * * * ${discoverEntriesTask}`,
 				// As far apart as `runEveryMs` says.
@@ -110,7 +111,7 @@ export const scheduler = {
 				`*/10 * * * * ${refreshStaleTask} ?priority=5`,
 				`50 * * * * ${storeFactsTask} ?priority=5`,
 				`*/10 * * * * ${rematchOutdatedTask} ?priority=5`,
-			].join("\n"),
+			]),
 			// In three days of production it was never full for more than six minutes without a job ending.
 			stuckAfterMs: hour,
 			taskList: failWithoutRetry(
@@ -186,10 +187,10 @@ export const scheduler = {
 		const releases = await watched.run("releases", {
 			concurrency: 4,
 			connectionString: config.databaseUrl,
-			crontab: [
+			parsedCronItems: recurring([
 				`*/30 * * * * ${watchAnikotoTask} ?priority=-1`,
 				`0 0 * * * ${syncScheduleTask} ?id=dub-schedule&fill=1d&priority=-1`,
-			].join("\n"),
+			]),
 			maxPoolSize: 4,
 			stuckAfterMs: 30 * minute,
 			taskList: failWithoutRetry(
