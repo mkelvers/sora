@@ -122,7 +122,7 @@ export const contract = {
 	}),
 	markEpisodeUnwatched: createRoute({
 		description:
-			"Forgets the profile's progress in the episode, so it is neither watched nor started: in the rewatch the profile is in the middle of, if any, else in its first viewing.",
+			"Forgets the profile's progress in the episode, so it is neither watched nor started: in the rewatch the profile is in the middle of, if any, else in its first viewing. Outside a rewatch, the watchlist status follows once no episode is left watched (see `WatchlistStatus`).",
 		method: "delete",
 		operationId: "markEpisodeUnwatched",
 		path: "/profiles/{profile_id}/series/{series_id}/episodes/{episode}/watched",
@@ -184,7 +184,7 @@ export const contract = {
 	}),
 	removeProgress: createRoute({
 		description:
-			"Forgets the profile's progress in every episode of the title, in its first viewing and any rewatch, which takes it out of `listContinueWatching`.",
+			"Forgets the profile's progress in every episode of the title, in its first viewing and any rewatch, which takes it out of `listContinueWatching`. A `completed` or `watching` title goes back to `plan_to_watch` on the watchlist.",
 		method: "delete",
 		operationId: "removeProgress",
 		path: "/profiles/{profile_id}/series/{series_id}/progress",
