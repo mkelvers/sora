@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+import { and, inArray, ne } from "drizzle-orm";
 
 import { db } from "../../database/client";
 import { series } from "../../database/schema/series";
@@ -17,7 +17,8 @@ export class Cards {
 			const rows = await db
 				.select()
 				.from(series)
-				.where(inArray(series.id, [...seriesIds]));
+				// A title TMDB does not list shows another's artwork, which was never judged for it.
+				.where(and(inArray(series.id, [...seriesIds]), ne(series.kind, "standalone")));
 
 			return new Cards(await toCards(rows));
 		}
