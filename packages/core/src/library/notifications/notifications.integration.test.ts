@@ -303,6 +303,33 @@ describe("notifications across seasons", () => {
 		expect(result.items.some((item) => item.kind === "announced")).toBe(false);
 	});
 
+	test("an unread notification older than the limit is listed until it is read", async () => {
+		await completeFirst();
+		const unread = `${second}:1`;
+		await notifications.markRead(profile, [`${second}:2`, `${second}:2:dub`, `${third}:2`]);
+
+		const before = await notifications.list(profile, { limit: 1 }, now);
+		expect(before.items.map((item) => item.id)).toEqual([unread]);
+		expect(before.unread).toBe(1);
+
+		await notifications.markRead(profile, [unread]);
+		const after = await notifications.list(profile, { limit: 1 }, now);
+		expect(after.items.map((item) => item.unread)).toEqual([false]);
+		expect(after.unread).toBe(0);
+	});
+
+	test("unread notifications come first, and both they and the read ones newest first", async () => {
+		await completeFirst();
+		await notifications.markRead(profile, [`${second}:2:dub`, `${third}:2`]);
+		const result = await notifications.list(profile, {}, now);
+		expect(result.items.map((item) => item.id)).toEqual([
+			`${second}:2`,
+			`${second}:1`,
+			`${third}:2`,
+			`${second}:2:dub`,
+		]);
+	});
+
 	test("watching after the releases does not notify about older episodes or dubs", async () => {
 		await db.insert(episodeProgress).values({
 			durationSeconds: 1440,
