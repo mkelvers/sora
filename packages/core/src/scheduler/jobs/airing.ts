@@ -143,6 +143,28 @@ export const track = async (
 	);
 };
 
+export const checkChangedStatuses = async (): Promise<number> => {
+	// A check at the minute of a premiere still reads the old status, then waits
+	// for the next episode. Each change on AniList brings one check forward, so a
+	// status AniList's details disagree with is not asked for every hour.
+	const checked = await db.execute(sql`
+    select graphile_worker.add_job(
+      identifier => ${trackAiringTask},
+      payload => json_build_object('anilistId', series.anilist_id, 'awaitedEpisode', null, 'attempt', 0),
+      job_key => 'airing:' || series.anilist_id,
+      job_key_mode => 'replace',
+      priority => ${airingCheckPriority}::int
+    )
+    from series
+    inner join anime_search on anime_search.anilist_id = series.anilist_id
+    inner join anime on anime.anilist_id = series.anilist_id
+    where anime_search.status is distinct from series.status
+      and anime_search.updated_at > anime.refreshed_at
+  `);
+
+	return checked.length;
+};
+
 /** The graphile-worker task that restarts tracking for airing anime that lost their check. */
 export const reviveChecksTask = "revive-airing-checks";
 

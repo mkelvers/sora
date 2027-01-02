@@ -16,6 +16,7 @@ import { aniKotoCarries } from "../../series/episodes";
 import { shownTitles } from "../../series/shown-title";
 import { parseInput } from "../payload";
 import { scheduleSeriesStore, seriesStorePriority, storeSeriesTask } from "../queue";
+import { checkChangedStatuses } from "./airing";
 
 /** The graphile-worker task that queues popular titles to be stored. */
 export const backfillSeriesTask = "backfill-series";
@@ -45,6 +46,12 @@ export const syncIndex: Task = async (rawPayload, helpers) => {
 
 	if (renamed > 0) {
 		helpers.logger.info(`Renamed ${renamed} series after their titles changed`);
+	}
+
+	const checked = await checkChangedStatuses();
+
+	if (checked > 0) {
+		helpers.logger.info(`Checking ${checked} series whose status changed on AniList`);
 	}
 
 	if (payload?.full === true) {
