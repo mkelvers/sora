@@ -12,6 +12,7 @@ import { z } from "zod";
 import { targetOf } from "./fullscreen";
 import { fitQuality, HlsStream, loadHls } from "./hls-stream";
 import type { Quality } from "./hls-stream";
+import { PlaybackSync } from "./playback-sync";
 import { PointerInput } from "./pointer-input";
 
 type Source = PlaybackMedia["sources"][number];
@@ -95,6 +96,7 @@ export class Player {
 	hidden = $derived(this.idle && (!this.paused || this.#dismissed));
 
 	readonly pointer = new PointerInput(this);
+	readonly playback = new PlaybackSync(this);
 
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#resume: number | undefined;
@@ -295,28 +297,6 @@ export class Player {
 			action();
 		}
 	};
-
-	playback: Attachment<HTMLVideoElement> = (video) => {
-		if (this.paused === video.paused) {
-			return;
-		}
-
-		if (this.paused) {
-			video.pause();
-
-			return;
-		}
-
-		void this.#play(video);
-	};
-
-	async #play(video: HTMLVideoElement) {
-		const { error } = await attempt(video.play(), DOMException);
-
-		if (error && error.name !== "AbortError") {
-			this.paused = true;
-		}
-	}
 
 	stream =
 		(

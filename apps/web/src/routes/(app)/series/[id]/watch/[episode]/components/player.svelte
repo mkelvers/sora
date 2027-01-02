@@ -627,7 +627,7 @@
 				from,
 			),
 		)}
-		{@attach selected ? player.playback : undefined}
+		{@attach selected ? player.playback.follow : undefined}
 	>
 		{#each selected?.subtitles ?? [] as track (track.url)}
 			<track
