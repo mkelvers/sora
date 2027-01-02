@@ -84,6 +84,35 @@ describe("synopsis", () => {
 		);
 	});
 
+	test("keeps a title within its sentence", () => {
+		const roujinZ =
+			"Mr. Takazawa, an elderly invalid who is cared for at his home by Haruko, a young nursing student, is chosen by the Japanese Ministry of Public Welfare to test the Z-001, a computerized hospital bed with robotic features that allegedly displays more efficiency and skills than any human nurse, but Haruko mistrusts a machine unable to consider human feelings.";
+
+		expect(synopsis(roujinZ, aboutLength)).toBe(roujinZ);
+		expect(synopsis(roujinZ)).toBe(
+			"Mr. Takazawa, an elderly invalid who is cared for at his home by Haruko, a young nursing student, is chosen by the Japanese Ministry of Public Welfare to test the Z-001, a computerized hospital bed with robotic features that allegedly displays more efficiency and skills than any human nurse, but Haruko mistrusts a…",
+		);
+	});
+
+	test("drops a sentence that does not fit rather than stop at its abbreviation", () => {
+		expect(
+			synopsis(
+				"After reconciling with Dr. Xeno, Senkuu Ishigami is close to realizing his long-held dream: the space mission to the Moon is finally underway. While Dr. Xeno begins the development of their rocket's engine, Senkuu's team continues navigating through continents and seas in search of essential resources and people to assemble the necessary infrastructure for the mission as well as revive the entire human population.",
+			),
+		).toBe(
+			"After reconciling with Dr. Xeno, Senkuu Ishigami is close to realizing his long-held dream: the space mission to the Moon is finally underway.",
+		);
+		expect(synopsis("The demon sword Shiryuu (lit. Death Dragon) is crushed.", 40)).toBe(
+			"The demon sword Shiryuu (lit. Death…",
+		);
+	});
+
+	test("ends a sentence at a word that only looks like an abbreviation", () => {
+		expect(synopsis("The rhythm game has been green-lit. The idols rehearse.", 40)).toBe(
+			"The rhythm game has been green-lit.",
+		);
+	});
+
 	test("cuts a first sentence too long on its own at a word", () => {
 		const result = synopsis(`${"word ".repeat(100).trim()}.`);
 		expect(result.endsWith("word…")).toBe(true);

@@ -23,6 +23,11 @@ export const placeholder =
 	/^(?:the )?(?:(?:(?:first|second|third|fourth|fifth|sixth|final|\d+(?:st|nd|rd|th)) (?:season|part|cour)|(?:season|part|cour) \d+) of|(?:sequel|prequel|continuation|remake|recap|adaptation|spin-?off|side[- ]story|compilation)(?: (?:movie|film|series))? (?:to|of|for))\b[^.!?]*[.!?]?$/iu;
 
 export const synopsis = (value: string, length = 320) => {
+	// Intl.Segmenter ends a sentence at these too. Those that often do end one, such as "etc.", are
+	// left out.
+	const unfinished =
+		/(?:\b[A-Z]|(?<![\p{L}-])(?:a\.k\.a|Bros|Capt|Col|Cpt|Dir|Dr|e\.g|i\.e|Jr|lit|Lt|Mk|Mrs?|Ms|Mt|Prof|Sgt|Sr|St|[Vv]s))\.$/u;
+
 	const all: string[] = [];
 
 	for (const part of plain(value)
@@ -30,7 +35,7 @@ export const synopsis = (value: string, length = 320) => {
 		.split(/(?<=[.!?]["”’)]?)\s+(?=["“‘(]?[A-Z])/u)) {
 		const previous = all.at(-1);
 
-		if (previous && /\b[A-Z]\.$/u.test(previous)) {
+		if (previous && unfinished.test(previous)) {
 			all[all.length - 1] = `${previous} ${part}`;
 		} else {
 			all.push(part);
