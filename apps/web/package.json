@@ -30,7 +30,7 @@
 	"devDependencies": {
 		"@sora/sdk": "workspace:*",
 		"@sora/shared": "workspace:*",
-		"@sveltejs/adapter-node": "^6.0.8",
+		"@sveltejs/adapter-node": "^6.0.9",
 		"@sveltejs/kit": "^3.7.1",
 		"@sveltejs/vite-plugin-svelte": "^7.4.0",
 		"@tailwindcss/vite": "^4.3.5",
