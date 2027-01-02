@@ -146,7 +146,7 @@
 
 		<span
 			id="{id}-action"
-			class="flex items-center gap-2 text-sm font-bold text-accent uppercase group-focus-within:opacity-100 group-hover:opacity-100 max-lg:hidden pointer-fine:opacity-0"
+			class="flex items-center gap-2 text-sm font-bold text-accent uppercase group-focus-within:opacity-100 group-hover:opacity-100 max-lg:hidden pointer-fine:not-any-pointer-coarse:opacity-0"
 		>
 			{#if play}
 				<PlayIcon size="1.25rem" weight="bold" aria-hidden="true" />
@@ -167,7 +167,7 @@
 					<Button
 						{...trigger}
 						variant="icon"
-						class="group-focus-within:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0"
+						class="group-focus-within:opacity-100 group-hover:opacity-100 pointer-fine:not-any-pointer-coarse:opacity-0"
 						aria-label="Mark notification about {item.series.title} as read"
 						onclick={read}
 					>
@@ -183,7 +183,7 @@
 					{...trigger}
 					variant="icon"
 					tone="danger"
-					class="group-focus-within:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0"
+					class="group-focus-within:opacity-100 group-hover:opacity-100 pointer-fine:not-any-pointer-coarse:opacity-0"
 					aria-label="Delete notification about {item.series.title}"
 					onclick={remove}
 				>
