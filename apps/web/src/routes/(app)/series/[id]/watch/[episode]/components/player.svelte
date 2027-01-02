@@ -536,7 +536,10 @@
 			player.onkeydown(event);
 		}
 	}}
-	onpointermove={player.wake}
+	onpointerdowncapture={player.pointer.onpointerdown}
+	onpointermove={player.pointer.onpointermove}
+	onpointerup={player.pointer.onpointerup}
+	onpointercancel={player.pointer.onpointerup}
 />
 <svelte:document
 	onvisibilitychange={() => {
@@ -551,7 +554,7 @@
 	tabindex="-1"
 	class={[
 		"grid h-dvh grid-cols-1 grid-rows-1 overflow-hidden bg-black text-white outline-none *:[grid-area:1/1]",
-		selected && player.idle && !player.paused && "idle cursor-none",
+		selected && player.hidden && "idle cursor-none",
 	]}
 	bind:this={player.root}
 	{@attach (node) => {
@@ -560,6 +563,7 @@
 	}}
 >
 	<video
+		bind:this={player.video}
 		bind:currentTime={player.time}
 		bind:duration={player.duration}
 		bind:buffered={player.buffered}
@@ -570,12 +574,10 @@
 		class={["size-full object-contain", !selected && "pointer-events-none"]}
 		aria-busy={loading}
 		crossorigin="anonymous"
-		autoplay={selected !== undefined && !player.paused}
 		playsinline
-		onpointerdown={player.onpointerdown}
-		onclick={player.onclick}
-		ondblclick={player.toggleFullscreen}
-		onplay={() => (player.paused = false)}
+		onclick={player.pointer.onclick}
+		ondblclick={player.pointer.ondblclick}
+		onplay={player.onplay}
 		onplaying={() => {
 			if (!session.started) {
 				session.started = true;
@@ -624,7 +626,7 @@
 				from,
 			),
 		)}
-		{@attach selected ? player.playback : undefined}
+		{@attach selected ? player.playback.follow : undefined}
 	>
 		{#each selected?.subtitles ?? [] as track (track.url)}
 			<track
@@ -701,17 +703,17 @@
 	</div>
 
 	<header
-		class="flex items-center gap-3 self-start bg-[linear-gradient(rgb(0_0_0/0.6),transparent)] px-4 pt-4 pb-10 transition-opacity duration-200 text-shadow-md in-[.idle:not(:has(:popover-open))]:pointer-events-none in-[.idle:not(:has(:popover-open))]:opacity-0 sm:bg-[linear-gradient(rgb(0_0_0/0.45),transparent)]"
+		class="pointer-events-none z-1 flex items-center gap-3 self-start bg-[linear-gradient(rgb(0_0_0/0.6),transparent)] px-4 pt-4 pb-10 transition-opacity duration-200 text-shadow-md in-[.idle:not(:has(:popover-open))]:opacity-0 sm:bg-[linear-gradient(rgb(0_0_0/0.45),transparent)]"
 	>
 		<Button
 			href={back}
 			variant="icon"
-			class="text-white drop-shadow-md hover:text-white focus-visible:outline-white"
+			class="pointer-events-auto text-white drop-shadow-md hover:text-white focus-visible:outline-white in-[.idle:not(:has(:popover-open))]:pointer-events-none"
 			aria-label="Back to {series.title}"
 		>
 			<CaretLeftIcon size="1.75rem" weight="bold" />
 		</Button>
-		<h1 class="min-w-0">
+		<h1 class="pointer-events-auto min-w-0 in-[.idle:not(:has(:popover-open))]:pointer-events-none">
 			<span class="block truncate text-base font-semibold">{series.title}</span>
 			<span class="block truncate text-sm text-foreground/80">{heading}</span>
 		</h1>
@@ -719,7 +721,7 @@
 
 	{#if selected}
 		<footer
-			class="flex flex-col gap-3 self-end bg-linear-to-b from-transparent to-black/80 px-4 pt-12 pb-4 transition-opacity duration-200 in-[.idle:not(:has(:popover-open))]:pointer-events-none in-[.idle:not(:has(:popover-open))]:opacity-0"
+			class="z-1 flex flex-col gap-3 self-end bg-linear-to-b from-transparent to-black/80 px-4 pt-12 pb-4 transition-opacity duration-200 in-[.idle:not(:has(:popover-open))]:pointer-events-none in-[.idle:not(:has(:popover-open))]:opacity-0"
 		>
 			<Controls {player} {previous} {next}>
 				<Settings {media} {selected} {subtitle} {preferences} {player} onpreferences={remember} />
