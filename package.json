@@ -25,7 +25,7 @@
 		"@types/bun": "latest",
 		"oxfmt": "0.85.0",
 		"oxlint": "1.100.0",
-		"turbo": "^2.11.17",
+		"turbo": "^2.11.19",
 		"ultracite": "8.4.2"
 	},
 	"peerDependencies": {
