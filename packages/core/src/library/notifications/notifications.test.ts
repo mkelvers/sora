@@ -245,6 +245,23 @@ describe("Message", () => {
 		).toBe("Episode 5 is out.");
 	});
 
+	test.each([
+		["Episode 5", "Episode 5 is out."],
+		["Episode 720", "Episode 5 is out."],
+		["Episode 720: The Hero", 'Episode 5, "Episode 720: The Hero", is out.'],
+	])("shows the title %p only when it is a real one", (title, message) => {
+		expect(
+			new Message(
+				{
+					...episodeFive,
+					episode_title: title,
+					kind: "episodes",
+				},
+				season,
+			).text,
+		).toBe(message);
+	});
+
 	test("names the first and last of several episodes", () => {
 		expect(
 			new Message(

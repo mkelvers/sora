@@ -1,4 +1,5 @@
 import type { Notification } from "../../models/library";
+import { placeholderTitle } from "../../series/episode-details";
 
 export const startsWhen = (startDate: string | null): string | null => {
 	const [year, month, dayOfMonth] = (startDate ?? "").split("-").map(Number);
@@ -60,7 +61,7 @@ export class Message {
 		const last = group.last_episode ?? first;
 		let released = `Episode ${last} is`;
 
-		if (group.episode_title) {
+		if (group.episode_title && !placeholderTitle.test(group.episode_title)) {
 			released = `Episode ${last}, "${group.episode_title}", is`;
 		}
 
