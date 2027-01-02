@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { enhance } from "$app/forms";
 	import { page } from "$app/state";
 	import Avatar from "$lib/components/ui/avatar.svelte";
 	import Button from "$lib/components/ui/button.svelte";
@@ -24,7 +23,7 @@
 		{/if}
 	</h1>
 
-	<form method="POST" action="?/select{page.url.search.replace('?', '&')}" {@attach enhance()}>
+	<form method="POST" action="?/select{page.url.search.replace('?', '&')}">
 		<ul class="flex flex-wrap justify-center gap-x-8 gap-y-10">
 			{#each data.profiles as profile (profile.id)}
 				<li>
