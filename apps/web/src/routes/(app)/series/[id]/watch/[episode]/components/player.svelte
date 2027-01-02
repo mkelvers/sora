@@ -578,7 +578,7 @@
 		playsinline
 		onclick={player.pointer.onclick}
 		ondblclick={player.pointer.ondblclick}
-		onplay={() => (player.paused = false)}
+		onplay={player.onplay}
 		onplaying={() => {
 			if (!session.started) {
 				session.started = true;

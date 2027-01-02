@@ -190,6 +190,11 @@ export class Player {
 		this.#dismissed = this.paused;
 	};
 
+	onplay = () => {
+		this.paused = false;
+		this.#dismissed = false;
+	};
+
 	togglePlayback = () => {
 		this.paused = !this.paused;
 	};
