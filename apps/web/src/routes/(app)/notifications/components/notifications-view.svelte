@@ -1,22 +1,33 @@
 <script lang="ts">
 	import EmptyState from "$lib/components/empty-state.svelte";
+	import LoadFailed from "$lib/components/load-failed.svelte";
+	import Skeleton from "$lib/components/snippets/skeleton.svelte";
 	import Button from "$lib/components/ui/button.svelte";
 	import Tabs from "$lib/components/ui/tabs.svelte";
 	import { mascots } from "$lib/mascots";
 	import { pollWhileVisible } from "$lib/utils";
 	import { act } from "$routes/(app)/notice.svelte";
+	import { attempt } from "@sora/shared";
 	import { ChecksIcon } from "phosphor-svelte";
+	import { onMount } from "svelte";
 
 	import { getLatest, getUnread, markRead } from "../notifications.remote";
 	import Notification from "./notification.svelte";
 
 	const notifications = getLatest();
 
-	void notifications.refresh();
+	let opened = $state(false);
 
-	const loaded = $derived(await notifications);
-	const items = $derived(loaded.items);
-	const unread = $derived(items?.filter((item) => item.unread) ?? []);
+	const loaded = $derived.by(() => {
+		if (!opened) {
+			return null;
+		}
+
+		return notifications.current;
+	});
+
+	const items = $derived(loaded?.items ?? []);
+	const unread = $derived(items.filter((item) => item.unread));
 
 	const views = [
 		{
@@ -36,7 +47,7 @@
 			return unread;
 		}
 
-		return items?.filter((item) => !item.unread) ?? [];
+		return items.filter((item) => !item.unread);
 	});
 
 	const dayOf = (moment: Date) =>
@@ -75,10 +86,17 @@
 		}
 	};
 
+	onMount(async () => {
+		await attempt(notifications.refresh());
+		opened = true;
+	});
+
 	$effect(() => pollWhileVisible(() => notifications.refresh()));
 
 	$effect(() => {
-		getUnread().set(loaded.unread);
+		if (loaded) {
+			getUnread().set(loaded.unread);
+		}
 	});
 </script>
 
@@ -94,7 +112,41 @@
 			{/if}
 		</div>
 
-		{#if items?.length === 0}
+		{#if !loaded && opened && notifications.error}
+			<ul>
+				<LoadFailed
+					message="Your notifications couldn’t be loaded."
+					loading={notifications.loading}
+					retry={() => notifications.refresh()}
+				/>
+			</ul>
+		{:else if !loaded}
+			<div class="flex h-12 items-center gap-10 border-b border-border pl-5" aria-hidden="true">
+				<Skeleton class="h-4 w-16" />
+				<Skeleton class="h-4 w-10" />
+			</div>
+			<ol class="flex flex-col gap-6 pt-6 pb-10 sm:gap-8" aria-hidden="true">
+				{#each { length: 2 }, day (day)}
+					<li class="grid gap-2 md:grid-cols-[7rem_minmax(0,1fr)] md:gap-6">
+						<Skeleton class="h-5 w-16 md:mt-2" />
+						<ul class="-mx-2 flex min-w-0 flex-col gap-1 md:mx-0">
+							{#each { length: 3 }, index (index)}
+								<li
+									class="grid grid-cols-[40%_minmax(0,1fr)] gap-x-3 p-2 sm:grid-cols-[10rem_minmax(0,1fr)] sm:items-center sm:gap-x-5 sm:pr-28"
+								>
+									<Skeleton class="aspect-video self-start" />
+									<div class="min-w-0">
+										<Skeleton class="h-4 w-3/4 max-w-72" />
+										<Skeleton class="mt-2 h-3.5 w-full max-w-96" />
+										<Skeleton class="mt-2 h-3.5 w-10" />
+									</div>
+								</li>
+							{/each}
+						</ul>
+					</li>
+				{/each}
+			</ol>
+		{:else if items.length === 0}
 			<EmptyState
 				mascot={mascots.emptyNotifications}
 				title="All quiet for now."
@@ -119,7 +171,7 @@
 								</li>
 							{/each}
 						</ol>
-					{:else if items}
+					{:else}
 						{#if current === "new"}
 							<EmptyState
 								mascot={mascots.emptyNotifications}
