@@ -806,6 +806,7 @@ export const titles = {
 				anime,
 				audio: card.audio,
 				overview: card.overview,
+				title: card.title,
 			}).section,
 			backdrop_edges: found.edges,
 			genres: anime.genres,
