@@ -10,6 +10,7 @@ import { aniKoto, servedLocale } from "../providers/registry";
 import { servesDub, withConfirmedDubs } from "../streams/dub-audio";
 import { Listing, ProviderUnitsSchema } from "./listing";
 import { getProviderMedia } from "./mapping";
+import { divideSeason } from "./parts";
 
 /**
  * An episode as a provider lists it, numbered as the anime numbers it: a part
@@ -85,6 +86,15 @@ export const refreshProviderUnits = async (
 	const listing = new Listing(anime.id, provider.id);
 	const previous = await listing.stored();
 	let units = withoutStrays(mapped, anime);
+
+	// A list stored with a later part's episodes stays whole until the scheduler divides it,
+	// since what was watched of them moves along.
+	const isUndivided = previous?.some((unit) => unit.number > (anime.episodes ?? Infinity));
+
+	if (provider.id === aniKoto.id && !isUndivided) {
+		const { own } = await divideSeason(anime, units);
+		units = own;
+	}
 
 	if (provider.listsLanguages) {
 		units = await withConfirmedDubs(units, previous, async (unit) => {
