@@ -3,13 +3,7 @@ import { eq, isNull, sql } from "drizzle-orm";
 import sharp from "sharp";
 
 import { db } from "../database/client";
-import {
-	imageEdge,
-	noArtwork,
-	series,
-	titleEpisode,
-	titleArtwork,
-} from "../database/schema/series";
+import { imageEdge, noArtwork, series, titleArtwork } from "../database/schema/series";
 import { getUpscaledBackdrop, upscaleIdOf } from "./upscaled-backdrop";
 
 /** An image's average colour down its left and right edges, each `#rrggbb`. */
@@ -39,15 +33,6 @@ export const effectiveLogo = sql<string | null>`nullif(coalesce(
     (select ${titleArtwork.logoUrlOverride} from ${titleArtwork} where ${artworkJoin}),
     ${series.logoUrl}
   ), ${noArtwork})`;
-
-/**
- * An episode's still as readers see it: a film's episode shows its series'
- * {@link effectiveBackdrop} rather than TMDB's own, and any other its stored
- * still, or the backdrop when it has none. Needs the episode's series joined.
- */
-export const effectiveStill = sql<
-	string | null
->`case when ${series.kind} = 'movie' then coalesce(${effectiveBackdrop}, ${titleEpisode.stillUrl}) else coalesce(${titleEpisode.stillUrl}, ${effectiveBackdrop}) end`;
 
 class Picture {
 	/** Columns averaged at each edge, of the image scaled to {@link Picture.#width}. */

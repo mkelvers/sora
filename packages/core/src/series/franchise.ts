@@ -6,7 +6,10 @@ import { Name } from "./name";
 export interface FranchiseTitle {
 	seriesId: string;
 	anilistId: number;
+	/** What the picker shows. */
 	title: string;
+	/** AniList's own, which decides the titles that belong together whatever they are shown by. */
+	officialTitle: string;
 	format: AnimeFormat | null;
 	/** `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`; `null` when unknown. */
 	startDate: string | null;
@@ -145,13 +148,13 @@ export class Franchise {
 		return ids;
 	}
 
-	static #shortTitle(title: FranchiseTitle, base: string, isSeason: boolean) {
+	static #shortTitle(title: FranchiseTitle, base: string, seasons: readonly FranchiseTitle[]) {
 		const full = title.title.replace(Name.qualifier, "");
 
 		// Keep the title's own numbering, including untranslated sequel names.
 		let numbered: RegExpMatchArray | null = null;
 
-		if (isSeason) {
+		if (seasons.includes(title)) {
 			numbered = full.match(
 				/\b(?:Season\s+(?<season>\d+)|(?<ordinal>\d+)(?:st|nd|rd|th)\s+Season)(?:\s+Part\s+(?<part>\d+))?$/iu,
 			);
@@ -184,6 +187,13 @@ export class Franchise {
 			return title.title;
 		}
 
+		// The number of Macross 7 or City Hunter '91 is a name, not its place among the seasons.
+		const shows = seasons.filter((season) => Franchise.#isSeason(season));
+
+		if (/^[1-9]\d*$/u.test(named) && shows[Number(named) - 1] === title) {
+			return `Season ${named}`;
+		}
+
 		if (named) {
 			return named;
 		}
@@ -201,7 +211,7 @@ export class Franchise {
 		const links = this.#links;
 		const selected = this.#selected;
 		const current = byRelease.find((title) => title.anilistId === options.currentId);
-		const base = new Name(selected?.title ?? "").plain;
+		const base = new Name(selected?.officialTitle ?? "").plain;
 		let continuity = new Set<number>();
 
 		if (selected) {
@@ -226,7 +236,7 @@ export class Franchise {
 			}
 
 			if (links.length === 0) {
-				return Franchise.#isSeason(title) && new Name(title.title).without(base) !== null;
+				return Franchise.#isSeason(title) && new Name(title.officialTitle).without(base) !== null;
 			}
 
 			const continues =
@@ -321,7 +331,7 @@ export class Franchise {
 					role,
 					season_id: season?.seriesId ?? null,
 					series_id: title.seriesId,
-					title: Franchise.#shortTitle(title, storyName, seasons.includes(title)),
+					title: Franchise.#shortTitle(title, storyName, seasons),
 				};
 			})
 			.toArray();
@@ -360,7 +370,7 @@ export class Franchise {
 				title !== opening &&
 				(Franchise.#isSeason(title) || !Franchise.#isSeason(opening)) &&
 				crossovers?.includes(title.anilistId) &&
-				isNamedAfter(opening.title, title.title),
+				isNamedAfter(opening.officialTitle, title.officialTitle),
 		);
 
 		return namedAfter ?? opening;
@@ -370,7 +380,7 @@ export class Franchise {
 		const byRelease = this.#byRelease;
 		const links = this.#links;
 		const sideStories = this.#options.sideStories ?? [];
-		const base = new Name(selected.title).plain;
+		const base = new Name(selected.officialTitle).plain;
 		const joined = Franchise.#component(links, selected.anilistId);
 
 		const sideChain = (title: FranchiseTitle) =>
@@ -385,7 +395,7 @@ export class Franchise {
 				apart.has(title.anilistId) ||
 				!links.some(([left, right]) => left === title.anilistId || right === title.anilistId) ||
 				!Franchise.#isSeason(title) ||
-				new Name(new Name(title.title).plain).without(base) === null ||
+				new Name(new Name(title.officialTitle).plain).without(base) === null ||
 				sideChain(title);
 
 			if (separate) {

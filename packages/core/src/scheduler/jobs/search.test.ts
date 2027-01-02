@@ -11,6 +11,8 @@ import { Query } from "../../anilist/query";
 import { getGenres } from "../../catalog/queries/browse";
 import * as search from "../../catalog/queries/search";
 import { listTags } from "../../series/categories";
+import { shownTitles } from "../../series/shown-title";
+import * as airing from "./airing";
 import { syncIndex, syncIndexTask } from "./search";
 
 const genres = new Query(GenresDocument.toString()).key({});
@@ -114,6 +116,8 @@ describe("the stored genres and tags", () => {
 			pages: 1,
 			stored: 50,
 		});
+		spyOn(shownTitles, "refresh").mockResolvedValue(0);
+		spyOn(airing, "checkChangedStatuses").mockResolvedValue(0);
 	});
 
 	afterEach(() => {

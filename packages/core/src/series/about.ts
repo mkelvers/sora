@@ -7,6 +7,8 @@ import { LanguageTag } from "../playback/streams/language-tag";
 /** What a title's about section is made of, as stored. */
 export interface AboutSources {
 	anime: Anime;
+	/** The title it is shown under; see `series.title`. */
+	title: string;
 	/** Its stored synopsis, cut down to its premise; see `series.overview`. */
 	overview: string | null;
 	/** The audio its episodes can be watched with. */
@@ -484,7 +486,7 @@ export class About {
 	}
 
 	get #creditLine() {
-		const { anime } = this.#sources;
+		const { anime, title } = this.#sources;
 		/** Roles AniList credits a title's creator with. */
 		const creatorRole = /^Original (?:Creator|Story)\b/u;
 
@@ -514,7 +516,7 @@ export class About {
 
 		if (japanese) {
 			// No provider carries the real notice, so this is the usual form of the name.
-			maker = `“${anime.title.display}” Production Committee`;
+			maker = `“${title}” Production Committee`;
 		}
 
 		const parties = [owners.join(", ")];

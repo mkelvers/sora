@@ -27,6 +27,7 @@ class Fixture {
 			anilistId: this.#anilistId,
 			episodeCount: 12,
 			format: this.#format,
+			officialTitle: this.#name,
 			seriesId: `series-${this.#anilistId}`,
 			startDate: this.#startDate,
 			title: this.#name,
@@ -423,6 +424,116 @@ describe("Franchise", () => {
 			"Season 1",
 			"Thousand-Year Blood War",
 			"Bleachers",
+		]);
+	});
+
+	test.each([
+		["Train to the End of the World", "Wan Wan Train Doko e Iku?", "Mini Anime"],
+		["My Tiny Senpai", "Uchi no Kaisha no Chiisai Senpai no Hanashi Mini Anime", "Mini Anime"],
+		["Carole & Tuesday", "Car & Tue", "Mini Series"],
+		['SING "YESTERDAY" FOR ME', "Yesterday wo Utatte Extras", "Extras"],
+	])(
+		"keeps the extra of %s out of its seasons whichever title it is shown by",
+		(show, own, rest) => {
+			const season = new Fixture(1, show, "TV", "2023-07-02").title;
+			const extra = new Fixture(2, own, "ONA", "2023-07-08").title;
+
+			const rolesShowing = (title: string) => {
+				const { parts } = new Franchise(
+					[
+						season,
+						{
+							...extra,
+							title,
+						},
+					],
+					[],
+					{ sideStories: [[1, 2]] },
+				);
+
+				return parts.map((part) => part.role);
+			};
+
+			expect(rolesShowing(own)).toEqual(["season", "extra"]);
+			expect(rolesShowing(`${show} ${rest}`)).toEqual(["season", "extra"]);
+		},
+	);
+
+	test("joins an era to its show by AniList's titles when one is shown by a synonym", () => {
+		const first = new Fixture(1, "Ao no Hako", "TV", "2004-10-05").title;
+		const second = new Fixture(2, "Ao no Hako: Sennen", "TV", "2022-10-11").title;
+
+		const { parts } = new Franchise(
+			[
+				first,
+				{
+					...second,
+					title: "Blue Box: A Thousand Years",
+				},
+			],
+			[],
+		);
+
+		expect(parts.map((part) => part.role)).toEqual(["season", "season"]);
+	});
+
+	test("names a season by its number when that is its place among the seasons", () => {
+		const { parts } = new Franchise(
+			[
+				new Fixture(1, "Aikatsu!", "TV", "2012-10-08").title,
+				new Fixture(2, "Aikatsu! 2", "TV", "2013-10-03").title,
+				new Fixture(3, "Aikatsu! The Movie", "MOVIE", "2014-12-13").title,
+				new Fixture(4, "Aikatsu! 3", "TV", "2015-10-02").title,
+			],
+			[
+				[1, 2],
+				[2, 3],
+				[3, 4],
+			],
+		);
+
+		expect(parts.map((part) => part.title)).toEqual([
+			"Season 1",
+			"Season 2",
+			"Aikatsu! The Movie",
+			"Season 3",
+		]);
+	});
+
+	test.each([
+		["Macross", "Macross 7", "TV", "7"],
+		["City Hunter", "City Hunter '91", "TV", "91"],
+		["Digimon: Digital Monsters", "Digimon: Digital Monsters 02", "TV", "02"],
+		["Steins;Gate", "Steins;Gate 0", "TV", "0"],
+		["Gate Keepers", "Gate Keepers 21", "OVA", "21"],
+		["Barefoot Gen", "Barefoot Gen 2", "MOVIE", "2"],
+	] as const)("keeps the number of %s's sequel %s as its name", (show, sequel, format, label) => {
+		const { parts } = new Franchise(
+			[
+				new Fixture(1, show, "TV", "1990-01-01").title,
+				new Fixture(2, sequel, format, "1999-01-01").title,
+			],
+			[[1, 2]],
+		);
+
+		expect(parts.map((part) => [part.title, part.role])).toEqual([
+			["Season 1", "season"],
+			[label, "season"],
+		]);
+	});
+
+	test("keeps the number of a film outside the seasons as its name", () => {
+		const { parts } = new Franchise(
+			[
+				new Fixture(1, "JUJUTSU KAISEN", "TV", "2020-10-03").title,
+				new Fixture(2, "JUJUTSU KAISEN 0", "MOVIE", "2021-12-24").title,
+			],
+			[[2, 1]],
+		);
+
+		expect(parts.map((part) => [part.title, part.role])).toEqual([
+			["Season 1", "season"],
+			["0", "extra"],
 		]);
 	});
 

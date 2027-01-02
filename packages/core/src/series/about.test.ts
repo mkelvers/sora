@@ -25,6 +25,7 @@ class Sources {
 			overview: null,
 			seasonStarts: [],
 			subtitles: [],
+			title: "Attack on Titan",
 			...this.#fields,
 			anime: {
 				...anime(16_498),
@@ -183,17 +184,16 @@ describe("About", () => {
 				},
 			],
 			studios: ["Studio Pierrot"],
-			title: {
-				display: "Yona of the Dawn",
-				english: "Yona of the Dawn",
-				native: null,
-				romaji: null,
-			},
 		};
 
-		expect(new Sources({ anime: yona }).about.credit).toBe(
-			"© Mizuho Kusanagi, Hakusensha/“Yona of the Dawn” Production Committee",
-		);
+		const title = "Yona of the Dawn";
+
+		expect(
+			new Sources({
+				anime: yona,
+				title,
+			}).about.credit,
+		).toBe("© Mizuho Kusanagi, Hakusensha/“Yona of the Dawn” Production Committee");
 		expect(
 			new Sources({
 				anime: {
@@ -201,6 +201,7 @@ describe("About", () => {
 					producers: [],
 					staff: [],
 				},
+				title,
 			}).about.credit,
 		).toBe("© Studio Pierrot/“Yona of the Dawn” Production Committee");
 		expect(
@@ -210,6 +211,7 @@ describe("About", () => {
 					countryOfOrigin: "CN",
 					producers: [],
 				},
+				title,
 			}).about.credit,
 		).toBe("© Mizuho Kusanagi/Studio Pierrot");
 	});

@@ -8,6 +8,7 @@ import { series } from "../database/schema/series";
 import { isNamedAfter } from "./franchise";
 import { FranchiseWalk } from "./franchise-walk";
 import { byStartDate } from "./queries";
+import { officialTitle } from "./shown-title";
 
 export class CatchUp {
 	/** What a franchise starts with: a show or a film, rather than a special or an OVA. */
@@ -32,6 +33,7 @@ export class CatchUp {
 		const rows = await db
 			.select({
 				format: animeSearch.format,
+				officialTitle,
 				series,
 			})
 			.from(series)
@@ -56,7 +58,9 @@ export class CatchUp {
 				chosen = opening;
 			}
 
-			return byStartDate(chosen.map((row) => row.series))[0];
+			const [earliest] = byStartDate(chosen.map((row) => row.series));
+
+			return chosen.find((row) => row.series === earliest);
 		};
 
 		// A crossover shares the universe, not the story, so catching up never
@@ -79,13 +83,15 @@ export class CatchUp {
 		}
 
 		const named = rows.filter(
-			(row) => crossovers.has(row.series.anilistId) && isNamedAfter(start.title, row.series.title),
+			(row) =>
+				crossovers.has(row.series.anilistId) &&
+				isNamedAfter(start.officialTitle, row.officialTitle),
 		);
 
 		if (named.length > 0) {
-			return earliestOf([...own, ...named]) ?? null;
+			return earliestOf([...own, ...named])?.series ?? null;
 		}
 
-		return start;
+		return start.series;
 	}
 }

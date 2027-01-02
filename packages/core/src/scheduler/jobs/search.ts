@@ -13,8 +13,10 @@ import { db } from "../../database/client";
 import { animeSearch } from "../../database/schema/catalog";
 import { series } from "../../database/schema/series";
 import { aniKotoCarries } from "../../series/episodes";
+import { shownTitles } from "../../series/shown-title";
 import { parseInput } from "../payload";
 import { scheduleSeriesStore, seriesStorePriority, storeSeriesTask } from "../queue";
+import { checkChangedStatuses } from "./airing";
 
 /** The graphile-worker task that queues popular titles to be stored. */
 export const backfillSeriesTask = "backfill-series";
@@ -37,6 +39,20 @@ export const syncIndex: Task = async (rawPayload, helpers) => {
 	});
 
 	helpers.logger.info(`Indexed ${stored} anime from ${pages} AniList pages`);
+
+	// Every series rather than the entries just indexed: a new English title also
+	// confirms the titles of its sequels, and matches with TMDB change in between.
+	const renamed = await shownTitles.refresh();
+
+	if (renamed > 0) {
+		helpers.logger.info(`Renamed ${renamed} series after their titles changed`);
+	}
+
+	const checked = await checkChangedStatuses();
+
+	if (checked > 0) {
+		helpers.logger.info(`Checking ${checked} series whose status changed on AniList`);
+	}
 
 	if (payload?.full === true) {
 		const refreshed = await Promise.all([
