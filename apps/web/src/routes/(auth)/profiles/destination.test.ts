@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { localPath } from "./destination";
+import { afterEditing, localPath } from "./destination";
 
 const origin = "https://sora.example";
 
@@ -29,5 +29,31 @@ describe("localPath", () => {
 		"https://",
 	])("refuses %p", (address) => {
 		expect(localPath(address, origin)).toBeNull();
+	});
+});
+
+describe("afterEditing", () => {
+	test("returns to the page the header was on", () => {
+		const opener = encodeURIComponent("/series/KXBENNV81?season=2");
+
+		expect(afterEditing(new URL(`/profiles/1?return=${opener}`, origin))).toBe(
+			"/series/KXBENNV81?season=2",
+		);
+	});
+
+	test("returns to Manage Profiles", () => {
+		expect(afterEditing(new URL("/profiles/1", origin))).toBe("/profiles");
+	});
+
+	test("keeps where Manage Profiles leads after choosing a profile", () => {
+		expect(afterEditing(new URL("/profiles/1?redirect=%2Fsearch%3Fq%3Da%26b", origin))).toBe(
+			"/profiles?redirect=%2Fsearch%3Fq%3Da%26b",
+		);
+	});
+
+	test("falls back to Manage Profiles for an address on another site", () => {
+		expect(afterEditing(new URL("/profiles/1?return=https%3A%2F%2Fevil.example", origin))).toBe(
+			"/profiles",
+		);
 	});
 });

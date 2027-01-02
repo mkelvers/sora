@@ -32,6 +32,8 @@
 		profiles: Profile[];
 	} = $props();
 
+	const address = $derived(encodeURIComponent(page.url.pathname + page.url.search));
+
 	const unread = getUnread();
 	const genres = getGenres();
 
@@ -329,7 +331,7 @@
 								class="max-sm:min-h-0 max-sm:flex-1 max-sm:overflow-y-auto max-sm:overscroll-contain"
 							>
 								<Button
-									href="/profiles/{profile.id}"
+									href="/profiles/{profile.id}?return={address}"
 									variant="item"
 									class="gap-3"
 									aria-label="Edit Profile {profile.name}"
@@ -341,13 +343,7 @@
 									<PencilSimpleIcon size="1.25rem" />
 								</Button>
 
-								<form
-									class="contents"
-									method="POST"
-									action="/profiles?/select&redirect={encodeURIComponent(
-										page.url.pathname + page.url.search,
-									)}"
-								>
+								<form class="contents" method="POST" action="/profiles?/select&redirect={address}">
 									{#each profiles.filter((other) => other.id !== profile.id) as other (other.id)}
 										<Button
 											type="submit"

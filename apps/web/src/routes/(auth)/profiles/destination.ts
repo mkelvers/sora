@@ -13,3 +13,19 @@ export const localPath = (address: string | null, origin: string) => {
 
 	return path;
 };
+
+export const afterEditing = ({ origin, searchParams }: URL) => {
+	const opener = localPath(searchParams.get("return"), origin);
+
+	if (opener) {
+		return opener;
+	}
+
+	const target = searchParams.get("redirect");
+
+	if (target) {
+		return `/profiles?redirect=${encodeURIComponent(target)}`;
+	}
+
+	return "/profiles";
+};
