@@ -16,6 +16,7 @@ import { watchlist } from "../../library/watchlist/watchlist";
 import * as providerUnits from "../../playback/episodes/episodes";
 import { loadByIds } from "../../series/entries";
 import { matchingVersion } from "../../series/mapping";
+import { titles } from "../../series/queries";
 import { store } from "../../series/store";
 import { track } from "./airing";
 import { storeEntry } from "./series";
@@ -109,12 +110,30 @@ export class Airing {
 
 	/** Stores what AniKoto now carries. */
 	async carry(carried: readonly number[]) {
+		await this.list(Airing.#units(carried));
+	}
+
+	async list(units: readonly providerUnits.ProviderUnit[]) {
 		await db
 			.update(providerEpisodes)
 			.set({
-				units: Airing.#units(carried),
+				units,
 			})
 			.where(eq(providerEpisodes.anilistId, this.anilistId));
+	}
+
+	async listed() {
+		const episodes = await titles.episodes(this.id);
+
+		return episodes.map(({ number }) => number);
+	}
+
+	async isQueued() {
+		const jobs = await db.execute(sql`
+			select 1 from graphile_worker.jobs where key = ${`series:${this.anilistId}`}
+		`);
+
+		return jobs.length > 0;
 	}
 
 	/** Stores the status AniList now gives. */
