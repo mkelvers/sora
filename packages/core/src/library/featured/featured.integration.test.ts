@@ -1,22 +1,70 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import { defined } from "@sora/shared";
+
 import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
-import { animeSearch } from "../../database/schema/catalog";
+import { anime } from "../../database/schema/catalog";
 import { episodeProgress, featuredPick, seriesState } from "../../database/schema/library";
 import { providerEpisodes } from "../../database/schema/playback";
-import { series, titleEpisode } from "../../database/schema/series";
+import { series, titleEpisode, titleRelation } from "../../database/schema/series";
 import { featured } from "./featured";
 import { numberOf, slideCount } from "./rotation";
 
 describe("the season a featured title opens", () => {
 	const now = new Date();
 	const profile = `featured-test-${crypto.randomUUID()}`;
+	const mini = `${profile}-mini`;
+	const recap = `${profile}-recap`;
 	const first = `${profile}-season-1`;
 	const second = `${profile}-season-2`;
 	const third = `${profile}-season-3`;
-
 	const fillers = Array.from({ length: slideCount - 1 }, (_, index) => `${profile}-other-${index}`);
+
+	/** One show as AniList lists it: a web season and two TV seasons, with a mini and a recap between them. */
+	const show = [
+		{
+			format: "ONA" as const,
+			id: first,
+			relation: {
+				to: recap,
+				type: "SUMMARY" as const,
+			},
+			title: "Featured",
+		},
+		{
+			format: "ONA" as const,
+			id: mini,
+			relation: {
+				to: first,
+				type: "PARENT" as const,
+			},
+			title: "Featured Mini",
+		},
+		{
+			format: "TV" as const,
+			id: recap,
+			title: "Featured Recap",
+		},
+		{
+			format: "TV" as const,
+			id: second,
+			relation: {
+				to: first,
+				type: "PREQUEL" as const,
+			},
+			title: "Featured Season 2",
+		},
+		{
+			format: "TV" as const,
+			id: third,
+			relation: {
+				to: second,
+				type: "PREQUEL" as const,
+			},
+			title: "Featured Season 3",
+		},
+	];
 
 	const start = async () => {
 		const cards = await featured.list(profile, now);
@@ -47,49 +95,99 @@ describe("the season a featured title opens", () => {
 	beforeEach(async () => {
 		const base = -Math.floor(Math.random() * 1_000_000_000) - 1;
 
-		const titles = [first, second, third, ...fillers].map((id, index) => {
-			let key = id;
-
-			if (!fillers.includes(id)) {
-				key = profile;
-			}
-
-			return {
-				anilistId: base - index,
+		const entries = [
+			...show.map((entry) => ({
+				...entry,
+				key: profile,
+			})),
+			...fillers.map((id) => ({
+				format: "TV" as const,
 				id,
-				key,
-				startDate: `${2020 + index}-01-01`,
-			};
-		});
+				key: id,
+				relation: undefined,
+				title: id,
+			})),
+		].map((entry, index) => ({
+			...entry,
+			anilistId: base - index,
+			startDate: `${2015 + index}-01-01`,
+		}));
+
+		const anilistIdOf = new Map(entries.map((entry) => [entry.id, entry.anilistId]));
 
 		await addProfiles(profile);
 		await db.insert(series).values(
-			titles.map((title) => ({
-				...title,
+			entries.map(({ anilistId, id, key, startDate, title }) => ({
+				anilistId,
 				backdropUrl: "https://image.tmdb.org/t/p/original/backdrop.jpg",
-				kind: "standalone" as const,
+				id,
+				key,
+				kind: "tv" as const,
 				laidOutAt: now,
 				logoUrl: "https://image.tmdb.org/t/p/original/logo.png",
+				startDate,
 				status: "FINISHED" as const,
-				title: title.id,
+				title,
 			})),
 		);
-		await db.insert(animeSearch).values(
-			titles.map(({ anilistId, startDate }) => ({
+		await db.insert(anime).values(
+			entries.map(({ anilistId, format, title }) => ({
 				anilistId,
-				format: "TV" as const,
-				genres: [],
-				isAdult: false,
-				popularity: 0,
-				searchText: `featured ${anilistId}`,
-				startDate,
-				synonyms: [],
-				trending: 0,
-				updatedAt: now,
+				media: {
+					averageScore: null,
+					bannerImage: null,
+					countryOfOrigin: null,
+					coverImage: null,
+					description: null,
+					duration: null,
+					endDate: null,
+					episodes: 3,
+					format,
+					genres: [],
+					id: anilistId,
+					idMal: null,
+					isAdult: false,
+					nextAiringEpisode: null,
+					popularity: null,
+					recommendations: null,
+					relations: null,
+					season: null,
+					seasonYear: null,
+					source: null,
+					staff: null,
+					startDate: null,
+					status: "FINISHED" as const,
+					studios: null,
+					synonyms: [],
+					tags: [],
+					title: {
+						english: title,
+						native: null,
+						romaji: null,
+					},
+				},
+				refreshedAt: now,
+				status: "FINISHED" as const,
 			})),
+		);
+		await db.insert(titleRelation).values(
+			entries.flatMap(({ id, relation }) => {
+				if (!relation) {
+					return [];
+				}
+
+				return [
+					{
+						anilistId: defined(anilistIdOf.get(relation.to)),
+						position: 0,
+						relation: relation.type,
+						seriesId: id,
+					},
+				];
+			}),
 		);
 		await db.insert(titleEpisode).values(
-			titles.flatMap(({ id }) =>
+			entries.flatMap(({ id }) =>
 				[1, 2, 3].map((number) => ({
 					number,
 					seriesId: id,
@@ -97,7 +195,7 @@ describe("the season a featured title opens", () => {
 			),
 		);
 		await db.insert(providerEpisodes).values(
-			titles.map(({ anilistId }) => ({
+			entries.map(({ anilistId }) => ({
 				anilistId,
 				fetchedAt: now,
 				provider: "anikoto",
@@ -129,6 +227,22 @@ describe("the season a featured title opens", () => {
 	test("is the one in progress, though an earlier one was never completed", async () => {
 		await play(second, 2, 1);
 		expect(await start()).toBe(second);
+	});
+
+	test("is the first one while only the mini is in progress", async () => {
+		await play(mini, 1, 1);
+		expect(await start()).toBe(first);
+	});
+
+	test("is never a recap, even once the season it retells is completed", async () => {
+		await complete(first);
+		await play(recap, 1, 1);
+		expect(await start()).toBe(second);
+	});
+
+	test("is a web season in progress, though the one featured is on TV", async () => {
+		await play(first, 1, 1);
+		expect(await start()).toBe(first);
 	});
 
 	test("is the one played last when several are in progress", async () => {

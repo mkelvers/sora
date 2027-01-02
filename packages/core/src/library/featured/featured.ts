@@ -15,6 +15,7 @@ import {
 import type { FeaturedCard, SeriesCard } from "../../models/series";
 import { scheduleSeriesStore } from "../../scheduler/queue";
 import { effectiveBackdrop, effectiveLogo } from "../../series/edges";
+import { titles } from "../../series/queries";
 import { upscaledBackdropUrl } from "../../series/upscaled-backdrop";
 import { progress } from "../progress/progress";
 import { Taste } from "../recommendations/taste";
@@ -38,9 +39,6 @@ import {
 } from "./rotation";
 import type { Activity, Candidate } from "./rotation";
 
-/** Formats worth featuring: shows and films, not music videos, specials, or OVAs. */
-const formats = ["TV", "MOVIE"] as const;
-
 /** The smallest backdrop worth leading the home page: 4K, so it stays sharp full-bleed. */
 export const minBackdropSize = {
 	height: 2160,
@@ -50,7 +48,8 @@ export const minBackdropSize = {
 export const worthFeaturing = (now: Date) =>
 	and(
 		eq(animeSearch.isAdult, false),
-		inArray(animeSearch.format, [...formats]),
+		// Shows and films, not music videos, specials, or OVAs.
+		inArray(animeSearch.format, ["TV", "MOVIE"]),
 		inArray(animeSearch.status, ["RELEASING", "FINISHED"]),
 		gte(animeSearch.averageScore, currentThresholds.score),
 		or(
@@ -158,66 +157,63 @@ class Picker {
 			return [];
 		}
 
-		const keys = await db
+		const ids = cards.map((card) => card.id);
+
+		const keys = db
 			.select({
 				key: series.key,
 			})
 			.from(series)
-			.where(
-				inArray(
-					series.id,
-					cards.map((card) => card.id),
-				),
-			);
+			.where(inArray(series.id, ids));
 
-		const [seasons, watching] = await Promise.all([
+		const [stored, franchises, watching] = await Promise.all([
 			db
 				.select({
-					completed: sql<boolean>`${seriesState.status} = 'completed'`,
+					completed: sql<boolean>`${seriesState.status} is not distinct from 'completed'`,
 					id: series.id,
 					key: series.key,
 				})
 				.from(series)
-				.innerJoin(animeSearch, eq(animeSearch.anilistId, series.anilistId))
 				.leftJoin(
 					seriesState,
 					and(eq(seriesState.seriesId, series.id), eq(seriesState.userId, userId)),
 				)
-				.where(
-					and(
-						inArray(
-							series.key,
-							keys.map((row) => row.key),
-						),
-						inArray(animeSearch.format, [...formats]),
-					),
-				)
-				.orderBy(asc(animeSearch.startDate)),
+				.where(inArray(series.key, keys)),
+			Promise.all(ids.map((id) => titles.franchise(id))),
 			progress.continueWatching(userId),
 		]);
 
-		const starts = new Map<string, string>();
-		const keyOf = new Map(seasons.map((season) => [season.id, season.key]));
+		const known = new Map(stored.map((row) => [row.id, row]));
 
-		// The most recently played comes first, so it wins over a season left halfway earlier.
-		for (const { series: season } of watching) {
-			const key = keyOf.get(season.id);
+		return cards.map((card, index) => {
+			const key = known.get(card.id)?.key;
 
-			if (key && !starts.has(key)) {
-				starts.set(key, season.id);
+			// A film that continues a show is a TMDB title of its own, and opens itself.
+			const seasons = defined(franchises[index]).filter(
+				(part) => part.role === "season" && known.get(part.series_id)?.key === key,
+			);
+
+			if (!seasons.some((season) => season.series_id === card.id)) {
+				return {
+					...card,
+					start_id: card.id,
+				};
 			}
-		}
 
-		for (const season of seasons) {
-			if (!season.completed && !starts.has(season.key)) {
-				starts.set(season.key, season.id);
-			}
-		}
+			// The most recently played comes first, so it wins over a season left halfway earlier.
+			const watched = watching.find((item) =>
+				seasons.some((season) => season.series_id === item.series.id),
+			);
 
-		return cards.map((card) => ({
-			...card,
-			start_id: starts.get(keyOf.get(card.id) ?? "") ?? card.id,
-		}));
+			const unfinished = seasons.find(
+				(season) => season.episode_count > 0 && !known.get(season.series_id)?.completed,
+			);
+
+			return {
+				...card,
+				start_id: watched?.series.id ?? unfinished?.series_id ?? card.id,
+			};
+		});
 	}
 
 	async pick({
