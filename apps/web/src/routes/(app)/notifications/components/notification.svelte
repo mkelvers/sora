@@ -2,12 +2,11 @@
 	import Button from "$lib/components/ui/button.svelte";
 	import Image from "$lib/components/ui/image.svelte";
 	import Tooltip from "$lib/components/ui/tooltip.svelte";
-	import { tmdbImage, tmdbSrcset } from "$lib/utils";
-	import { getLibrary } from "$routes/(app)/library.svelte";
+	import { cn, tmdbImage, tmdbSrcset } from "$lib/utils";
 	import { act } from "$routes/(app)/notice.svelte";
 	import { dismiss, markRead } from "$routes/(app)/notifications/notifications.remote";
 	import type { Notification } from "@sora/sdk";
-	import { BellSimpleIcon, CheckIcon, InfoIcon, PlayIcon, TrashIcon } from "phosphor-svelte";
+	import { BellSimpleIcon, CaretRightIcon, CheckIcon, ClockIcon, TrashIcon } from "phosphor-svelte";
 
 	let {
 		item,
@@ -17,44 +16,33 @@
 		unread: boolean;
 	} = $props();
 
-	const id = $props.id();
-	const library = getLibrary();
+	const releasedAt = $derived.by(() => {
+		let verb = "Released";
 
-	const time = $derived(
-		new Date(item.released_at).toLocaleTimeString("en-US", {
+		if (item.kind === "announced") {
+			verb = "Announced";
+		}
+
+		const released = new Date(item.released_at);
+
+		const time = new Intl.DateTimeFormat(undefined, {
 			hour: "2-digit",
 			hourCycle: "h23",
 			minute: "2-digit",
-		}),
-	);
+		}).format(released);
 
-	const artwork = $derived.by(() => {
-		if (item.kind === "episodes" || item.kind === "dub") {
-			return item.still_url ?? item.series.backdrop_url;
+		if (released.toDateString() === new Date().toDateString()) {
+			return `${verb} at ${time}`;
 		}
 
-		return item.series.backdrop_url ?? item.still_url;
+		const date = new Intl.DateTimeFormat(undefined, {
+			dateStyle: "medium",
+		}).format(released);
+
+		return `${verb} on ${date} at ${time}`;
 	});
 
-	const play = $derived.by(() => {
-		const episode = item.first_episode;
-		const next = library.resume.get(item.series.id)?.episode ?? 1;
-
-		if (episode !== next) {
-			return null;
-		}
-
-		let label = `Play E${episode}`;
-
-		if (item.series.format === "MOVIE") {
-			label = "Play";
-		}
-
-		return {
-			href: `/series/${item.series.id}/watch/${episode}`,
-			label,
-		};
-	});
+	const artwork = $derived(item.series.backdrop_url ?? item.still_url);
 
 	let row: HTMLElement;
 
@@ -72,97 +60,100 @@
 	};
 
 	const read = () => {
-		const { id: notification } = item;
+		const { id } = item;
 
-		return leave("Failed to mark the notification as read.", () => markRead([notification]));
+		return leave("Failed to mark the notification as read.", () => markRead([id]));
 	};
 
 	const remove = () => {
-		const { id: notification } = item;
+		const { id } = item;
 
-		return leave("Failed to delete the notification.", () => dismiss(notification));
+		return leave("Failed to delete the notification.", () => dismiss(id));
 	};
 </script>
 
 <article
 	bind:this={row}
 	class="group relative transition-colors focus-within:bg-hover hover:bg-hover"
-	aria-labelledby="{id}-title"
+	aria-labelledby="notification-{item.id}"
 >
 	<a
-		href={play?.href ?? `/series/${item.series.id}`}
+		href="/series/{item.series.id}"
 		data-notification
-		aria-labelledby="{id}-title"
-		aria-describedby="{id}-message {id}-time {id}-action"
-		class="grid grid-cols-[40%_minmax(0,1fr)] gap-x-3 p-2 focus-visible:outline-2 focus-visible:outline-accent sm:grid-cols-[10rem_minmax(0,1fr)] sm:items-center sm:gap-x-5 sm:pr-28 lg:grid-cols-[10rem_minmax(0,1fr)_auto]"
+		class="flex flex-col gap-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:flex-row sm:items-start sm:gap-8"
 	>
-		<div class="flex aspect-video w-full justify-center self-start overflow-hidden bg-raised">
+		<div
+			class={cn(
+				"relative aspect-video w-full shrink-0 bg-surface sm:aspect-4/3 sm:w-[40%] sm:max-w-96",
+				unread &&
+					"after:absolute after:top-2.5 after:left-2.5 after:size-2.5 after:rounded-full after:bg-danger",
+			)}
+		>
 			{#if artwork}
 				<Image
 					src={tmdbImage(artwork, "w780")}
 					srcset={tmdbSrcset(artwork, {
-						w300: 300,
-						w500: 500,
 						w780: 780,
+						w1280: 1280,
 					})}
-					sizes="(min-width: 40rem) 10rem, 40vw"
-					alt="Scene from {item.series.title}"
+					sizes="(min-width: 60rem) 24rem, (min-width: 40rem) 40vw, 100vw"
+					alt="Backdrop from {item.series.title}"
 					aria-hidden="true"
 				/>
 			{:else if item.series.poster_url}
-				<div class="aspect-2/3 h-full">
+				<div class="mx-auto aspect-2/3 h-full">
 					<Image
 						src={tmdbImage(item.series.poster_url, "w342")}
 						srcset={tmdbSrcset(item.series.poster_url, {
-							w154: 154,
 							w342: 342,
+							w500: 500,
 						})}
-						sizes="(min-width: 40rem) 4rem, 15vw"
+						sizes="(min-width: 40rem) 12rem, 40vw"
 						alt="Poster for {item.series.title}"
 						aria-hidden="true"
 					/>
 				</div>
 			{:else}
-				<BellSimpleIcon size="1.75rem" class="self-center text-subtle" aria-hidden="true" />
+				<BellSimpleIcon
+					size="2.5rem"
+					class="absolute inset-0 m-auto text-subtle"
+					aria-hidden="true"
+				/>
 			{/if}
 		</div>
 
-		<div class="flex min-w-0 flex-col">
-			<h3
-				id="{id}-title"
-				class="line-clamp-2 text-sm leading-snug font-semibold sm:text-base sm:leading-snug"
-			>
+		<div class="min-w-0 px-3 pb-1 sm:px-0 sm:pt-6 sm:pr-36 sm:pb-0">
+			<h2 id="notification-{item.id}" class="text-lg leading-snug font-bold">
+				{#if unread}<span class="sr-only">New:</span>{/if}
 				{item.series.title}
-			</h3>
-			<p id="{id}-message" class="mt-1 text-sm text-muted">{item.message}</p>
-			<time
-				id="{id}-time"
-				datetime={item.released_at}
-				class="mt-auto flex min-h-11 items-center text-sm text-subtle tabular-nums sm:mt-1 sm:min-h-0"
+			</h2>
+			<p class="mt-2 text-sm text-muted sm:mt-3 sm:text-base">{item.message}</p>
+			<p
+				class="mt-1 inline-flex min-h-11 items-center gap-2 text-xs font-bold tracking-wide uppercase sm:mt-4 sm:min-h-0 sm:text-sm"
+				aria-hidden="true"
 			>
-				{time}
-			</time>
+				View Now
+				<CaretRightIcon size="0.9rem" weight="bold" />
+			</p>
 		</div>
-
-		<span
-			id="{id}-action"
-			class="flex items-center gap-2 text-sm font-bold text-accent uppercase group-focus-within:opacity-100 group-hover:opacity-100 max-lg:hidden pointer-fine:not-any-pointer-coarse:opacity-0"
-		>
-			{#if play}
-				<PlayIcon size="1.25rem" weight="bold" aria-hidden="true" />
-				{play.label}
-			{:else}
-				<InfoIcon size="1.25rem" weight="bold" aria-hidden="true" />
-				View Series
-			{/if}
-		</span>
 	</a>
 
-	<div
-		class="absolute right-0 bottom-2 flex items-center sm:top-1/2 sm:right-2 sm:bottom-auto sm:-translate-y-1/2"
-	>
+	<div class="absolute right-1 bottom-1 flex items-center sm:top-3 sm:right-3 sm:bottom-auto">
+		<Tooltip text={releasedAt}>
+			{#snippet children(trigger)}
+				<Button
+					{...trigger}
+					variant="icon"
+					class="group-focus-within:opacity-100 group-hover:opacity-100 pointer-fine:not-any-pointer-coarse:opacity-0"
+					aria-label={releasedAt}
+				>
+					<ClockIcon size="1.125rem" />
+				</Button>
+			{/snippet}
+		</Tooltip>
+
 		{#if unread}
-			<Tooltip text="Mark as Read">
+			<Tooltip text="Mark as read">
 				{#snippet children(trigger)}
 					<Button
 						{...trigger}

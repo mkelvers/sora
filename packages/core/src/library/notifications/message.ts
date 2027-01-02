@@ -59,46 +59,58 @@ export class Message {
 
 		const first = group.first_episode ?? 1;
 		const last = group.last_episode ?? first;
-		let released = `Episode ${last} is`;
+		const count = last - first + 1;
+		const range = `${first} through ${last}`;
+		let episodeTitle = "";
 
 		if (group.episode_title && !placeholderTitle.test(group.episode_title)) {
-			released = `Episode ${last}, "${group.episode_title}", is`;
-		}
-
-		if (last - first === 1) {
-			released = `Episodes ${first} and ${last} are`;
-		} else if (last > first) {
-			released = `Episodes ${first} to ${last} are`;
-		}
-
-		if (movie) {
-			released = "The film is";
+			episodeTitle = `, "${group.episode_title}",`;
 		}
 
 		if (group.kind === "dub") {
-			return `${released} now dubbed in English.`;
+			if (movie) {
+				return "The English dub is now available. You can choose the dubbed version when you start the film.";
+			}
+
+			if (count === 1) {
+				return `The English dub of episode ${last}${episodeTitle} is now available. You can switch to English audio in the player for this episode.`;
+			}
+
+			return `English dubs are now available for episodes ${range}. You can choose English audio in the player for all ${count} episodes.`;
 		}
 
-		if (group.kind === "premiere" && !movie) {
-			return `The season has started. ${released} out.`;
+		if (group.kind === "premiere") {
+			if (movie) {
+				return "The film is now available to watch in Sora. Open its page to see the available audio versions and start watching.";
+			}
+
+			if (count > 1) {
+				return `The season has started with ${count} episodes available to watch. Episodes ${range} are listed on the season's page.`;
+			}
+
+			return `The season has started. Episode 1${episodeTitle} is now available to watch, and you can open the season's page to see its episode list.`;
 		}
 
-		return `${released} out.`;
+		if (count > 1) {
+			return `${count} new episodes are now available to watch, episodes ${range}. You can find them in the episode list on the season's page.`;
+		}
+
+		return `Episode ${last}${episodeTitle} is now available to watch. You can find it in the episode list on the season's page.`;
 	}
 
 	get #announcement(): string {
-		let announced = "A new season";
+		let announced = "A new season has been announced.";
 
 		if (this.#movie) {
-			announced = "A new film";
+			announced = "A new film has been announced.";
 		}
 
 		const starts = startsWhen(this.#startDate);
 
 		if (starts) {
-			return `${announced} is coming ${starts}.`;
+			return `${announced} It is set to start ${starts}.`;
 		}
 
-		return `${announced} has been announced.`;
+		return `${announced} No start date has been set yet.`;
 	}
 }

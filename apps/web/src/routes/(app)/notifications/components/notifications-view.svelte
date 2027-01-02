@@ -34,11 +34,11 @@
 
 	const views = [
 		{
-			label: "Unread",
+			label: "New",
 			value: "new",
 		},
 		{
-			label: "Read",
+			label: "Past",
 			value: "past",
 		},
 	] as const;
@@ -51,32 +51,6 @@
 		}
 
 		return items.filter((item) => !item.unread);
-	});
-
-	const dayOf = (moment: Date) =>
-		moment.toLocaleDateString("en-US", {
-			day: "numeric",
-			month: "short",
-		});
-
-	const days = $derived.by(() => {
-		const now = new Date();
-		const yesterday = new Date(now);
-		yesterday.setDate(now.getDate() - 1);
-
-		return Map.groupBy(shown, ({ released_at }) => {
-			const day = dayOf(new Date(released_at));
-
-			if (day === dayOf(now)) {
-				return "Today";
-			}
-
-			if (day === dayOf(yesterday)) {
-				return "Yesterday";
-			}
-
-			return day;
-		});
 	});
 
 	const readAll = async () => {
@@ -123,15 +97,7 @@
 
 <div class="page">
 	<div class="mx-auto max-w-7xl">
-		<div class="-mt-1.5 mb-6.5 flex min-h-11 flex-wrap items-center justify-between gap-x-4">
-			<h1 class="text-2xl font-bold">Notifications</h1>
-			{#if unread.length}
-				<Button variant="ghost" class="-mx-3 hover:bg-transparent" onclick={readAll}>
-					<ChecksIcon size="1.125rem" class="max-sm:hidden" />
-					Mark All as Read
-				</Button>
-			{/if}
-		</div>
+		<h1 class="mb-8 text-2xl font-bold">Notifications</h1>
 
 		{#if !loaded && opened && notifications.error}
 			<ul>
@@ -142,31 +108,22 @@
 				/>
 			</ul>
 		{:else if !loaded}
-			<div class="flex h-12 items-center gap-10 border-b border-border pl-5" aria-hidden="true">
-				<Skeleton class="h-4 w-16" />
-				<Skeleton class="h-4 w-10" />
+			<div class="flex h-12 items-center gap-4 border-b border-border" aria-hidden="true">
+				<Skeleton class="h-4 w-12 sm:mx-5" />
+				<Skeleton class="h-4 w-12" />
 			</div>
-			<ol class="flex flex-col gap-6 pt-6 pb-10 sm:gap-8" aria-hidden="true">
-				{#each { length: 2 }, day (day)}
-					<li class="grid gap-2 md:grid-cols-[7rem_minmax(0,1fr)] md:gap-6">
-						<Skeleton class="h-5 w-16 md:mt-2" />
-						<ul class="-mx-2 flex min-w-0 flex-col gap-1 md:mx-0">
-							{#each { length: 3 }, index (index)}
-								<li
-									class="grid grid-cols-[40%_minmax(0,1fr)] gap-x-3 p-2 sm:grid-cols-[10rem_minmax(0,1fr)] sm:items-center sm:gap-x-5 sm:pr-28"
-								>
-									<Skeleton class="aspect-video self-start" />
-									<div class="min-w-0">
-										<Skeleton class="h-4 w-3/4 max-w-72" />
-										<Skeleton class="mt-2 h-3.5 w-full max-w-96" />
-										<Skeleton class="mt-2 h-3.5 w-10" />
-									</div>
-								</li>
-							{/each}
-						</ul>
+			<ul class="flex flex-col gap-4 pt-6" aria-hidden="true">
+				{#each { length: 3 }, index (index)}
+					<li class="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-8">
+						<Skeleton class="aspect-video w-full shrink-0 sm:aspect-4/3 sm:w-[40%] sm:max-w-96" />
+						<div class="w-full min-w-0 px-3 pb-1 sm:px-0 sm:pt-6 sm:pr-36 sm:pb-0">
+							<Skeleton class="h-6 w-2/3 max-w-80" />
+							<Skeleton class="mt-3 h-4 w-full max-w-md" />
+							<Skeleton class="mt-4 h-4 w-24" />
+						</div>
 					</li>
 				{/each}
-			</ol>
+			</ul>
 		{:else if items.length === 0}
 			<EmptyState
 				mascot={mascots.emptyNotifications}
@@ -175,23 +132,25 @@
 			/>
 		{:else}
 			<Tabs items={views} bind:value={view} label="Notifications" panelClass="pt-6">
+				{#snippet actions()}
+					{#if view === "new" && unread.length}
+						<Button variant="ghost" class="ml-auto hover:bg-transparent" onclick={readAll}>
+							<ChecksIcon size="1.125rem" />
+							<span class="max-sm:sr-only">Mark All as Read</span>
+						</Button>
+					{/if}
+				{/snippet}
+
 				{#snippet children(current)}
 					{#if shown.length}
-						<ol
-							class="flex flex-col gap-6 pb-10 sm:gap-8"
-							aria-label={current === "new" ? "Unread notifications" : "Read notifications"}
+						<ul
+							class="flex flex-col gap-4"
+							aria-label={current === "new" ? "New notifications" : "Past notifications"}
 						>
-							{#each days as [day, released] (day)}
-								<li class="grid gap-2 md:grid-cols-[7rem_minmax(0,1fr)] md:gap-6">
-									<h2 class="text-lg font-bold md:pt-2">{day}</h2>
-									<ul class="-mx-2 flex min-w-0 flex-col gap-1 md:mx-0">
-										{#each released as item (item.id)}
-											<li><Notification {item} unread={current === "new"} /></li>
-										{/each}
-									</ul>
-								</li>
+							{#each shown as item (item.id)}
+								<li><Notification {item} unread={current === "new"} /></li>
 							{/each}
-						</ol>
+						</ul>
 					{:else}
 						{#if current === "new"}
 							<EmptyState
@@ -202,7 +161,7 @@
 						{:else}
 							<EmptyState
 								mascot={mascots.emptyNotifications}
-								title="No read notifications yet."
+								title="No past notifications yet."
 								hint="Notifications you mark as read are kept here for 30 days."
 							/>
 						{/if}
