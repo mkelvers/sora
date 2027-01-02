@@ -16,6 +16,7 @@ import type { FeaturedCard, SeriesCard } from "../../models/series";
 import { scheduleSeriesStore } from "../../scheduler/queue";
 import { effectiveBackdrop, effectiveLogo } from "../../series/edges";
 import { upscaledBackdropUrl } from "../../series/upscaled-backdrop";
+import { progress } from "../progress/progress";
 import { Taste } from "../recommendations/taste";
 import { Cards } from "./cards";
 import {
@@ -169,31 +170,43 @@ class Picker {
 				),
 			);
 
-		const seasons = await db
-			.select({
-				completed: sql<boolean>`${seriesState.status} = 'completed'`,
-				id: series.id,
-				key: series.key,
-			})
-			.from(series)
-			.innerJoin(animeSearch, eq(animeSearch.anilistId, series.anilistId))
-			.leftJoin(
-				seriesState,
-				and(eq(seriesState.seriesId, series.id), eq(seriesState.userId, userId)),
-			)
-			.where(
-				and(
-					inArray(
-						series.key,
-						keys.map((row) => row.key),
+		const [seasons, watching] = await Promise.all([
+			db
+				.select({
+					completed: sql<boolean>`${seriesState.status} = 'completed'`,
+					id: series.id,
+					key: series.key,
+				})
+				.from(series)
+				.innerJoin(animeSearch, eq(animeSearch.anilistId, series.anilistId))
+				.leftJoin(
+					seriesState,
+					and(eq(seriesState.seriesId, series.id), eq(seriesState.userId, userId)),
+				)
+				.where(
+					and(
+						inArray(
+							series.key,
+							keys.map((row) => row.key),
+						),
+						inArray(animeSearch.format, [...formats]),
 					),
-					inArray(animeSearch.format, [...formats]),
-				),
-			)
-			.orderBy(asc(animeSearch.startDate));
+				)
+				.orderBy(asc(animeSearch.startDate)),
+			progress.continueWatching(userId),
+		]);
 
 		const starts = new Map<string, string>();
 		const keyOf = new Map(seasons.map((season) => [season.id, season.key]));
+
+		// The most recently played comes first, so it wins over a season left halfway earlier.
+		for (const { series: season } of watching) {
+			const key = keyOf.get(season.id);
+
+			if (key && !starts.has(key)) {
+				starts.set(key, season.id);
+			}
+		}
 
 		for (const season of seasons) {
 			if (!season.completed && !starts.has(season.key)) {
