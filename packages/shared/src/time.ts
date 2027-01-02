@@ -47,3 +47,18 @@ export const wait = async (ms: number, signal?: AbortSignal) => {
 		signal?.removeEventListener("abort", stop);
 	}
 };
+
+export const within = async <TData>(work: PromiseLike<TData>, ms: number): Promise<TData> => {
+	const { promise: late, reject } = Promise.withResolvers<never>();
+
+	const timer = setTimeout(
+		() => reject(new Error(`Nothing came back within ${ms / second} seconds`)),
+		ms,
+	);
+
+	try {
+		return await Promise.race([work, late]);
+	} finally {
+		clearTimeout(timer);
+	}
+};

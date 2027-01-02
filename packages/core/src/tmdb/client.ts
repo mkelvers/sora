@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { attempt, parseRetryAfter } from "@sora/shared";
+import { attempt, parseRetryAfter, second, within } from "@sora/shared";
 import type { Json } from "@sora/shared";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -76,10 +76,12 @@ export interface ResponseStore {
 /** What a TMDB client depends on, so tests can give it a plain `fetch` and an in-memory store. */
 export interface TmdbDependencies {
 	fetch: Fetch;
+	/** How long TMDB may take to answer a request; 10 seconds by default. */
+	requestTimeoutMs?: number;
 	store: ResponseStore;
 }
 
-export const connect = ({ fetch, store }: TmdbDependencies) => {
+export const connect = ({ fetch, requestTimeoutMs = 10 * second, store }: TmdbDependencies) => {
 	/** A 429 is retried this many times before giving up. */
 	const rateLimitRetries = 2;
 
@@ -109,14 +111,19 @@ export const connect = ({ fetch, store }: TmdbDependencies) => {
 	const execute = async (url: URL, tries = 0): Promise<Json> => {
 		await nextSlot();
 
+		// Whoever asks for the same URL shares this request, so it must end even when `fetch` ignores
+		// its signal.
 		const response = await attempt(
-			fetch(url, {
-				headers: {
-					Accept: "application/json",
-					Authorization: `Bearer ${config.tmdbReadAccessToken}`,
-				},
-				signal: AbortSignal.timeout(10_000),
-			}),
+			within(
+				fetch(url, {
+					headers: {
+						Accept: "application/json",
+						Authorization: `Bearer ${config.tmdbReadAccessToken}`,
+					},
+					signal: AbortSignal.timeout(requestTimeoutMs),
+				}),
+				requestTimeoutMs,
+			),
 		);
 
 		if (response.error) {
@@ -159,7 +166,7 @@ export const connect = ({ fetch, store }: TmdbDependencies) => {
 			);
 		}
 
-		const body = await attempt(response.data.json());
+		const body = await attempt(within(response.data.json(), requestTimeoutMs));
 
 		if (body.error) {
 			throw new UpstreamUnavailableError(
