@@ -68,11 +68,18 @@ export class HeavyWork {
 	 */
 	#waiting: boolean | null = null;
 	#watching = false;
+	/** How many commands wait for power or memory before they start. */
+	#held = 0;
 
 	constructor(supplies: PowerSupplies, memory: Memory, checkEveryMs: number) {
 		this.#supplies = supplies;
 		this.#memory = memory;
 		this.#checkEveryMs = checkEveryMs;
+	}
+
+	/** Whether a command waits for power or memory, not started yet or paused, which can take days. */
+	get isOnHold(): boolean {
+		return this.#held > 0 || (this.#running !== null && this.#waiting !== false);
 	}
 
 	async run(
@@ -108,7 +115,13 @@ export class HeavyWork {
 			}
 
 			// Memory is only checked here: a paused command would still hold all of it.
-			await this.#untilAllowed(signal);
+			this.#held += 1;
+
+			try {
+				await this.#untilAllowed(signal);
+			} finally {
+				this.#held -= 1;
+			}
 
 			// Nothing awaits from here until the kill below listens, so an abort
 			// either lands before this check or reaches the listener.
