@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from "$app/state";
 	import EmptyState from "$lib/components/empty-state.svelte";
+	import LoadFailed from "$lib/components/load-failed.svelte";
 	import Skeleton from "$lib/components/snippets/skeleton.svelte";
 	import Button from "$lib/components/ui/button.svelte";
 	import { mascots } from "$lib/mascots";
@@ -104,10 +105,7 @@
 						{/snippet}
 
 						{#snippet failed(_, reset)}
-							<li class="col-span-full flex items-center gap-4 text-muted">
-								<p>These results couldn’t be loaded.</p>
-								<Button variant="ghost" onclick={reset}>Try Again</Button>
-							</li>
+							<LoadFailed message="These results couldn’t be loaded." retry={reset} />
 						{/snippet}
 					</svelte:boundary>
 				{/each}
