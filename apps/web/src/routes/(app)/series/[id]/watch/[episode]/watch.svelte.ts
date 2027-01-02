@@ -164,6 +164,8 @@ export class Player {
 		}
 
 		this.#resume = start;
+		this.time = start;
+		this.buffered = [];
 		this.paused = false;
 		this.duration = 0;
 		this.cues = [];
