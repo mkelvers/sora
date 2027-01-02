@@ -5,11 +5,12 @@ type Details = Pick<
 	"airDate" | "overview" | "runtimeMinutes" | "stillUrl" | "title"
 >;
 
+export const placeholderTitle = /^episode [0-9]+$/iu;
+
 export const episodeDetails = (
 	incoming: Omit<Details, "stillUrl"> & { stillUrl: string | null | undefined },
 	fallback?: Details,
 ) => {
-	const placeholderTitle = /^episode [0-9]+$/iu;
 	const { stillUrl = fallback?.stillUrl, title: incomingTitle } = incoming;
 	let title = fallback?.title;
 

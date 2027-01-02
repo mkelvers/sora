@@ -40,7 +40,7 @@ export const CardSchema = z
 		}),
 		backdrop_url: z.string().nullable().meta({
 			description:
-				"TMDB's backdrop of the show or film, which the seasons of a show share, or AniList's banner when TMDB has none.",
+				"TMDB's backdrop of the show or film, which the seasons of a show share, or AniList's banner when TMDB has none. A season TMDB does not list yet has that of the show it continues.",
 		}),
 		details: z.string().meta({
 			description:
@@ -77,7 +77,10 @@ export const CardSchema = z
 			description: "How large to draw the logo, relative to its usual size: 1 is as usual.",
 			example: 1,
 		}),
-		logo_url: z.string().nullable(),
+		logo_url: z.string().nullable().meta({
+			description:
+				"TMDB's logo of the show or film. A season TMDB does not list yet has that of the show it continues.",
+		}),
 		overview: z.string().nullable(),
 		poster_url: z.string().nullable().meta({
 			description: "AniList's cover of the entry.",
@@ -671,7 +674,11 @@ export type Recommendations = RecommendationRow[];
 export const FeaturedCardSchema = CardSchema.extend({
 	start_id: z.string().meta({
 		description:
-			"The season to open for the profile: the first one released of the show that the profile has not completed, or the title itself when it has completed them all.",
+			"The season to open for the profile: the one of the show it is watching, as `listContinueWatching` lists it, else the latest one that is `watching` on its watchlist, such as one it is caught up with, else the first one released that it has not completed, or the title itself when it has completed them all.",
+	}),
+	started: z.boolean().meta({
+		description:
+			"Whether the profile played any of that season. One that it started and `listContinueWatching` leaves out has nothing to play next, or was dismissed from there.",
 	}),
 }).meta({
 	id: "FeaturedCard",

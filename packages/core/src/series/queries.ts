@@ -1,5 +1,5 @@
 import { day, defined } from "@sora/shared";
-import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { toFormat } from "../catalog/models/anime";
@@ -42,7 +42,6 @@ import { requestSubtitleProbe } from "../scheduler/queue";
 import { About } from "./about";
 import { BrowsePage } from "./browse-page";
 import { Cards } from "./cards";
-import { effectiveBackdrop, effectiveStill } from "./edges";
 import {
 	anilistKey,
 	aniKotoCarries,
@@ -57,6 +56,7 @@ import { FranchiseWalk } from "./franchise-walk";
 import { Listing } from "./listing";
 import { ReleaseAge } from "./release-age";
 import { classify } from "./roles";
+import { ShownArtwork } from "./shown-artwork";
 import { officialTitle, shownTitles } from "./shown-title";
 
 type SeriesRow = typeof series.$inferSelect;
@@ -478,32 +478,9 @@ class Title {
 
 	async describe(episodes: (typeof titleEpisode.$inferSelect)[]): Promise<Episode[]> {
 		const row = this.#row;
-		const first = episodes.at(0);
-		const last = episodes.at(-1);
 
-		const stillsOf = async () => {
-			if (!first || !last) {
-				return [];
-			}
-
-			return await db
-				.select({
-					number: titleEpisode.number,
-					stillUrl: effectiveStill,
-				})
-				.from(titleEpisode)
-				.innerJoin(series, eq(series.id, titleEpisode.seriesId))
-				.where(
-					and(
-						eq(titleEpisode.seriesId, row.id),
-						gte(titleEpisode.number, first.number),
-						lte(titleEpisode.number, last.number),
-					),
-				);
-		};
-
-		const [stills, listings] = await Promise.all([
-			stillsOf(),
+		const [artwork, listings] = await Promise.all([
+			ShownArtwork.load([row]),
 			findListings(
 				episodes.map((episode) => ({
 					anilistId: row.anilistId,
@@ -512,7 +489,15 @@ class Title {
 			),
 		]);
 
-		const stillOf = new Map(stills.map((still) => [still.number, still.stillUrl]));
+		const { backdrop_url: backdropUrl } = artwork.of(row);
+
+		const stillOf = (episode: (typeof episodes)[number]) => {
+			if (row.kind === "movie") {
+				return backdropUrl ?? episode.stillUrl;
+			}
+
+			return episode.stillUrl ?? backdropUrl;
+		};
 
 		return episodes.map((episode) => {
 			const listing = listings.get(anilistKey(row.anilistId, episode.number));
@@ -525,7 +510,7 @@ class Title {
 				number: episode.number,
 				overview: episode.overview,
 				runtime_minutes: episode.runtimeMinutes,
-				still_url: stillOf.get(episode.number) ?? null,
+				still_url: stillOf(episode),
 				title: episode.title,
 			};
 		});
@@ -754,25 +739,14 @@ export const titles = {
 		return new Title(row).describe(listed.get(id) ?? []);
 	},
 
+	async franchise(id: string): Promise<FranchisePart[]> {
+		const row = await Title.load(id);
+
+		return await new Title(row).franchise();
+	},
+
 	async get(id: string): Promise<Series> {
-		const [found] = await db
-			.select({
-				edges: {
-					left: imageEdge.left,
-					right: imageEdge.right,
-				},
-				series,
-			})
-			.from(series)
-			.leftJoin(imageEdge, eq(imageEdge.url, effectiveBackdrop))
-			.where(eq(series.id, id))
-			.limit(1);
-
-		if (!found) {
-			throw new UnknownSeriesError(id);
-		}
-
-		const row = found.series;
+		const row = await Title.load(id);
 		const title = new Title(row);
 
 		const [anime, cards, franchise, overdue, onAniKoto, [indexed]] = await Promise.all([
@@ -792,7 +766,19 @@ export const titles = {
 		]);
 
 		const card = defined(cards.get(row.id));
-		const about = await title.aboutSources(card.audio);
+
+		const [about, [edges]] = await Promise.all([
+			title.aboutSources(card.audio),
+			db
+				.select({
+					left: imageEdge.left,
+					right: imageEdge.right,
+				})
+				.from(imageEdge)
+				.where(eq(imageEdge.url, card.backdrop_url ?? ""))
+				.limit(1),
+		]);
+
 		const current = franchise.find((part) => part.series_id === row.id);
 		const seasons = franchise.filter((part) => part.role === "season");
 
@@ -829,7 +815,7 @@ export const titles = {
 				overview: card.overview,
 				title: card.title,
 			}).section,
-			backdrop_edges: found.edges,
+			backdrop_edges: edges ?? null,
 			genres: anime.genres,
 			// An aired episode still to come out is next until it is listed, ahead of
 			// the one AniList announces after it.

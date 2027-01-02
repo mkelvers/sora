@@ -6,6 +6,7 @@
 	import Previous from "$lib/components/ui/carousel/previous.svelte";
 	import Poster from "$routes/(app)/components/poster.svelte";
 	import { getLibrary } from "$routes/(app)/library.svelte";
+	import { onMount } from "svelte";
 
 	import type { PageProps } from "./$types";
 	import ContinueWatching from "./components/continue-watching.svelte";
@@ -15,6 +16,7 @@
 	let { data }: PageProps = $props();
 
 	const library = getLibrary();
+	const continuing = getContinueWatching();
 
 	const rows = $derived(
 		data.rows
@@ -24,6 +26,10 @@
 			}))
 			.filter((row) => row.cards.length),
 	);
+
+	onMount(() => {
+		void continuing.refresh();
+	});
 </script>
 
 <svelte:head>
@@ -36,7 +42,7 @@
 		class="grid grid-cols-1 xl:not-has-[>_.continue-watching-section]:-mb-36 xl:not-has-[>_.continue-watching-section]:[--hero-overlap:9rem] wide:has-[>_.continue-watching-section]:pb-8 wide:has-[>_.continue-watching-section]:[--hero-overlap:5rem] hero:has-[>_.continue-watching-section]:pb-12 [&>section:first-child]:col-start-1 [&>section:first-child]:row-start-1"
 	>
 		<Hero featured={data.featured} />
-		<ContinueWatching items={getContinueWatching().current ?? []} />
+		<ContinueWatching items={continuing.current ?? []} />
 	</div>
 
 	{#each rows as row (row.id)}

@@ -1,13 +1,14 @@
 import { attempt, sequence } from "@sora/shared";
 import { bestSimilarity } from "anime-sdk";
 import type { HttpClient } from "anime-sdk";
-import { and, eq, gte, inArray, lte, or } from "drizzle-orm";
-import type { SQL } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, not, or, sql } from "drizzle-orm";
+import type { SQL, SQLWrapper } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Anime, AnimeFormat } from "../../catalog/models/anime";
 import { catalog } from "../../catalog/queries/anime";
 import { db } from "../../database/client";
+import { anime as animeTable } from "../../database/schema/catalog";
 import { anikotoSeries } from "../../database/schema/playback";
 import { UnknownAnimeError } from "../../errors";
 import { Rows } from "./rows";
@@ -45,6 +46,14 @@ export const strictTitle = (title: string) =>
 		.toLowerCase()
 		.replaceAll(/[^\p{L}\p{N}]+/gu, " ")
 		.trim();
+
+export const namesAnotherAnime = (anilistId: number | SQLWrapper) =>
+	// AniKoto's AniList ID alone can be wrong, as DAN DA DAN's is, so its MyAnimeList ID must agree.
+	// AniList gives several parts one MyAnimeList ID, which then finds an earlier part's series too.
+	sql<boolean>`coalesce(${anikotoSeries.anilistId} <> ${anilistId} and ${anikotoSeries.malId}::text = (
+    select ${animeTable.media} ->> 'idMal' from ${animeTable}
+    where ${animeTable.anilistId} = ${anikotoSeries.anilistId}
+  ), false)`;
 
 export class Search {
 	/** Formats one site may list as another: a TV short as TV, a web series as TV or OVA. */
@@ -199,7 +208,10 @@ export class Search {
 			byId = or(eq(anikotoSeries.anilistId, anime.id), eq(anikotoSeries.malId, anime.malId));
 		}
 
-		const candidates = await db.select().from(anikotoSeries).where(byId);
+		const candidates = await db
+			.select()
+			.from(anikotoSeries)
+			.where(and(byId, not(namesAnotherAnime(anime.id))));
 
 		const best = this.best(candidates);
 
@@ -230,6 +242,8 @@ export class Search {
 					eq(anikotoSeries.format, anime.format),
 					gte(anikotoSeries.year, year - 1),
 					lte(anikotoSeries.year, year + 1),
+					// Seasons and recaps share titles, so a series filed under another entry is not the anime's.
+					or(isNull(anikotoSeries.anilistId), eq(anikotoSeries.anilistId, anime.id)),
 				),
 			);
 

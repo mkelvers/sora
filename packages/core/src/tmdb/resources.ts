@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { attempt, day, hour, sequence } from "@sora/shared";
+import { decodeHTMLStrict } from "entities";
 import { z } from "zod";
 
 import { UpstreamUnavailableError } from "../errors";
@@ -14,6 +15,9 @@ const OptionalText = z
 	.string()
 	.nullish()
 	.transform((value) => value || null);
+
+/** An overview as plain text; TMDB sends a few with HTML codes, such as `&amp;`. */
+const OverviewText = OptionalText.transform((value) => value && decodeHTMLStrict(value));
 
 const ShowSearchSchema = z.object({
 	results: z.array(
@@ -44,7 +48,7 @@ const EpisodeSchema = z.object({
 	episode_number: z.number().int(),
 	id: z.number().int(),
 	name: OptionalText,
-	overview: OptionalText,
+	overview: OverviewText,
 	runtime: z
 		.number()
 		.nullish()
@@ -80,7 +84,7 @@ const MovieSchema = z.object({
 		.transform((value) => value ?? null),
 	id: z.number().int(),
 	original_title: z.string(),
-	overview: OptionalText,
+	overview: OverviewText,
 	poster_path: OptionalText,
 	release_date: OptionalText,
 	// An unreleased film's runtime is 0 until TMDB knows it.
@@ -154,7 +158,7 @@ const ShowSchema = z.object({
 	id: z.number().int(),
 	name: z.string(),
 	original_name: z.string(),
-	overview: OptionalText,
+	overview: OverviewText,
 	poster_path: OptionalText,
 	seasons: z.array(
 		z.object({
@@ -164,7 +168,7 @@ const ShowSchema = z.object({
 				.nullish()
 				.transform((value) => value ?? 0),
 			name: OptionalText,
-			overview: OptionalText,
+			overview: OverviewText,
 			poster_path: OptionalText,
 			season_number: z.number().int(),
 		}),
@@ -324,7 +328,7 @@ export const withEdits = async (
 	return {
 		...episode,
 		name: title,
-		overview: episode.overview ?? changeLog.text("overview"),
+		overview: episode.overview ?? OverviewText.parse(changeLog.text("overview")),
 		runtime: episode.runtime ?? changeLog.runtime,
 		still_path: episode.still_path ?? [...changeLog.stills].at(0) ?? null,
 	};

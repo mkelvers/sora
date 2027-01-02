@@ -1,3 +1,4 @@
+import { defined, sequence } from "@sora/shared";
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 
 import { seriesAllowed } from "../../catalog/visibility";
@@ -13,9 +14,11 @@ import type {
 	ProgressInput,
 	SeriesProgress,
 } from "../../models/library";
+import type { MovedEpisode } from "../../playback/episodes/parts";
 import { locate } from "../../series/episodes";
 import { listedDatesOf, toCards, titles } from "../../series/queries";
 import { clearSeries } from "../state";
+import { watchlist } from "../watchlist/watchlist";
 import { Played } from "./played";
 import { Viewer } from "./viewer";
 
@@ -197,6 +200,7 @@ export const progress = {
 					eq(episodeProgress.rewatch, await viewer.rewatching(address.seriesId)),
 				),
 			);
+		await watchlist.followUnwatching(userId, address.seriesId);
 	},
 
 	async markWatched(userId: string, seriesId: string, episode?: number) {
@@ -280,6 +284,65 @@ export const progress = {
 		});
 	},
 
+	async move(seriesId: string, episodes: readonly MovedEpisode[]) {
+		const destinations = new Map(episodes.map((episode) => [episode.from, episode]));
+		// Recaps are numbered between two episodes, which progress never is.
+		const numbers = [...destinations.keys()].filter((number) => Number.isInteger(number));
+
+		const moved = await db.transaction(async (tx) => {
+			const taken = await tx
+				.delete(episodeProgress)
+				.where(
+					and(eq(episodeProgress.seriesId, seriesId), inArray(episodeProgress.episode, numbers)),
+				)
+				.returning();
+
+			const rows = taken.map((row) => {
+				const { part, to } = defined(destinations.get(row.episode));
+
+				return {
+					...row,
+					episode: to,
+					// The part is not being watched again, even when the season is.
+					rewatch: false,
+					seriesId: part.seriesId,
+				};
+			});
+
+			await sequence.all(rows, async (row) => {
+				await tx
+					.insert(episodeProgress)
+					.values(row)
+					.onConflictDoUpdate({
+						set: {
+							durationSeconds: row.durationSeconds,
+							finished: row.finished,
+							positionSeconds: row.positionSeconds,
+							watchedAt: row.watchedAt,
+						},
+						setWhere: sql`not ${episodeProgress.finished} and (excluded.finished or excluded.watched_at > ${episodeProgress.watchedAt})`,
+						target: uniqueKey,
+					});
+			});
+
+			return rows;
+		});
+
+		const latest = new Map(
+			moved
+				.toSorted((left, right) => left.watchedAt.getTime() - right.watchedAt.getTime())
+				.map((row) => [`${row.userId}:${row.seriesId}`, row]),
+		);
+
+		await sequence.all([...latest.values()], async (row) => {
+			await watchlist.followPlayback(row.userId, row.seriesId, {
+				episode: row.episode,
+				finished: row.finished,
+				rewatching: false,
+			});
+		});
+	},
+
 	async remove(userId: string, seriesId: string) {
 		await titles.assertExists(seriesId);
 		await db
@@ -289,6 +352,7 @@ export const progress = {
 			dismissal: true,
 			rewatch: true,
 		});
+		await watchlist.followUnwatching(userId, seriesId);
 	},
 
 	async rewatch(userId: string, seriesId: string) {

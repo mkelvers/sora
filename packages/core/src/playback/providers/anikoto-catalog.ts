@@ -1,12 +1,29 @@
 import { hour } from "@sora/shared";
 import type { HttpClient } from "anime-sdk";
-import { and, eq, isNotNull, max, notExists, notInArray, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	inArray,
+	isNotNull,
+	max,
+	ne,
+	notExists,
+	notInArray,
+	or,
+	sql,
+} from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "../../database/client";
-import { anikotoSeries, providerMapping } from "../../database/schema/playback";
+import {
+	anikotoSeries,
+	episodeDub,
+	providerEpisodes,
+	providerMapping,
+} from "../../database/schema/playback";
 import { Rows } from "./rows";
-import { apiUrl } from "./search";
+import { apiUrl, namesAnotherAnime } from "./search";
 import { Series } from "./series";
 
 const CatalogPageSchema = z.object({
@@ -26,6 +43,80 @@ export interface AniKotoChange {
 }
 
 export const aniKotoCatalog = {
+	async dropMisfiled(limit: number): Promise<number[]> {
+		return await db.transaction(async (tx) => {
+			const misfiled = await tx
+				.select({
+					anilistId: providerMapping.anilistId,
+					mediaId: providerMapping.providerMediaId,
+				})
+				.from(providerMapping)
+				.innerJoin(
+					anikotoSeries,
+					sql`${anikotoSeries.anikotoId}::text = ${providerMapping.providerMediaId}`,
+				)
+				.where(
+					and(
+						eq(providerMapping.provider, Rows.provider),
+						or(
+							and(
+								eq(providerMapping.method, "title"),
+								ne(anikotoSeries.anilistId, providerMapping.anilistId),
+							),
+							and(eq(providerMapping.method, "id"), namesAnotherAnime(providerMapping.anilistId)),
+						),
+					),
+				)
+				.orderBy(asc(providerMapping.anilistId))
+				.limit(limit);
+
+			if (misfiled.length === 0) {
+				return [];
+			}
+
+			const dropped = await tx
+				.delete(providerMapping)
+				.where(
+					and(
+						eq(providerMapping.provider, Rows.provider),
+						or(
+							inArray(
+								providerMapping.anilistId,
+								misfiled.map((row) => row.anilistId),
+							),
+							// Later parts counted their first episode from the wrong match.
+							and(
+								eq(providerMapping.method, "continuation"),
+								inArray(
+									providerMapping.providerMediaId,
+									misfiled.flatMap((row) => row.mediaId ?? []),
+								),
+							),
+						),
+					),
+				)
+				.returning({
+					anilistId: providerMapping.anilistId,
+				});
+
+			const ids = dropped.map((row) => row.anilistId);
+
+			// The episodes and dubs of the wrong show go too, or the stored list is never looked up
+			// again and its dubs hide or fake new ones.
+			await tx
+				.delete(providerEpisodes)
+				.where(
+					and(
+						eq(providerEpisodes.provider, Rows.provider),
+						inArray(providerEpisodes.anilistId, ids),
+					),
+				);
+			await tx.delete(episodeDub).where(inArray(episodeDub.anilistId, ids));
+
+			return ids;
+		});
+	},
+
 	async recentChanges(http: HttpClient, since: Date): Promise<AniKotoChange[]> {
 		/** Catalogue pages {@link aniKotoCatalog.recentChanges} reads at most, 20 series each. */
 		const recentPageLimit = 5;

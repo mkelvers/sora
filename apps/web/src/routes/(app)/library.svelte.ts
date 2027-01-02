@@ -9,7 +9,7 @@ import { getEntries, getLists, getStatuses, setStatus } from "./watchlist/watchl
 export const statuses = [
 	{
 		empty: {
-			hint: "Finish an episode of a title on your Watchlist and it lands here.",
+			hint: "Titles you start watching land here.",
 			title: "Nothing on the go right now.",
 		},
 		label: "Watching",
