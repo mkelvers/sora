@@ -270,6 +270,42 @@ describe("notifications across seasons", () => {
 		});
 	});
 
+	const backdropUrl = "https://image.tmdb.org/t/p/original/backdrop.jpg";
+	const episodeStill = "https://image.tmdb.org/t/p/original/still.jpg";
+
+	test("an episode without a still leaves the picture to its title's backdrop", async () => {
+		await completeFirst();
+		await db.update(series).set({ backdropUrl }).where(eq(series.id, second));
+
+		const result = await notifications.list(profile, {}, now);
+		expect(result.items.find((item) => item.id === `${second}:2`)).toMatchObject({
+			series: {
+				backdrop_url: backdropUrl,
+			},
+			still_url: null,
+		});
+	});
+
+	test("a film shows its backdrop, and its still only without one", async () => {
+		await completeFirst();
+		await db.update(series).set({ kind: "movie" }).where(eq(series.id, second));
+		await db
+			.update(titleEpisode)
+			.set({ stillUrl: episodeStill })
+			.where(and(eq(titleEpisode.seriesId, second), eq(titleEpisode.number, 2)));
+
+		const stillOf = async () => {
+			const { items } = await notifications.list(profile, {}, now);
+
+			return items.find((item) => item.id === `${second}:2:dub`)?.still_url;
+		};
+
+		expect(await stillOf()).toBe(episodeStill);
+
+		await db.update(series).set({ backdropUrl }).where(eq(series.id, second));
+		expect(await stillOf()).toBe(backdropUrl);
+	});
+
 	/** Stores an announced season after `third` and returns its ID. */
 	const announce = async (storedAt: Date): Promise<string> => {
 		const announced = `${profile}-announced`;

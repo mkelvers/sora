@@ -291,7 +291,7 @@ export const NotificationSchema = z
 		series: CardSchema,
 		still_url: z.string().nullable().meta({
 			description:
-				"A still of `last_episode`, or of the first episode for a premiere; null for `announced` and when the profile hides spoilers.",
+				"The stored still of `last_episode`, or of the first episode for a premiere; null when it has none, for `announced`, and when the profile hides spoilers. A film's is its `series.backdrop_url` when it has one.",
 		}),
 		unread: z.boolean().meta({
 			description: "Whether the profile has not marked it read.",
