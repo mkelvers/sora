@@ -13,7 +13,7 @@
 		"test": "bun test"
 	},
 	"dependencies": {
-		"@hono/zod-openapi": "^1.7.2",
+		"@hono/zod-openapi": "^1.8.0",
 		"@sora/api": "workspace:*",
 		"@sora/core": "workspace:*",
 		"@sora/shared": "workspace:*"

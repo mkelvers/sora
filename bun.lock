@@ -21,7 +21,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@hono/bun": "^1.0.4",
-        "@hono/zod-openapi": "^1.7.2",
+        "@hono/zod-openapi": "^1.8.0",
         "@sora/core": "workspace:*",
         "@sora/shared": "workspace:*",
         "hono": "^5.0.8",
@@ -102,7 +102,7 @@
       "name": "@sora/sdk",
       "version": "0.0.1",
       "dependencies": {
-        "@hono/zod-openapi": "^1.7.2",
+        "@hono/zod-openapi": "^1.8.0",
         "@sora/api": "workspace:*",
         "@sora/core": "workspace:*",
         "@sora/shared": "workspace:*",
@@ -354,9 +354,9 @@
 
     "@hono/bun": ["@hono/bun@1.0.4", "", { "peerDependencies": { "hono": ">=4.13.9 || ^5.0.0-0" } }, "sha512-Qp7RoXhCnz8/ASlCFSBcKQrnFgMEnnWYDYBwpYUZxnStadSueleN7DZ+B5YWjwwwJ0cZfl+LUJERiJokMvuLGg=="],
 
-    "@hono/zod-openapi": ["@hono/zod-openapi@1.7.2", "", { "dependencies": { "@asteasolutions/zod-to-openapi": "^9.1.0", "@hono/zod-validator": "^0.9.3", "openapi3-ts": "^4.5.0" }, "peerDependencies": { "hono": ">=4.13.18", "zod": "^4.0.0" } }, "sha512-1a+1zbc+QOG+oTqyHcG/WYz62p4nV9AWJgCAfx2m0WgACX1ZzIMztTNVk3LzcwboNF6gjkumwDNbEnfA2jUJ5w=="],
+    "@hono/zod-openapi": ["@hono/zod-openapi@1.8.0", "", { "dependencies": { "@asteasolutions/zod-to-openapi": "^9.1.0", "@hono/zod-validator": "^0.9.4", "openapi3-ts": "^4.5.0" }, "peerDependencies": { "hono": ">=4.13.18", "zod": "^4.0.0" } }, "sha512-/+oc0pSB2ZWgKr6hwGpZlR36Me3Cfo9BXDfLPS4klOFvXnmSUz6dXI7ZGrw9YbrzqsNydJx7+XUGm46sxrXONQ=="],
 
-    "@hono/zod-validator": ["@hono/zod-validator@0.9.3", "", { "peerDependencies": { "hono": ">=4.11.2", "zod": "^3.25.0 || ^4.0.0" } }, "sha512-QSFMEU++rM9Y8RYI1KWR7kvHEgC/uIRHsVDYijJ8I1VIyCz9H4nv/x6gC05WhYJeJ5340cgbS9HqD/cpxBv13Q=="],
+    "@hono/zod-validator": ["@hono/zod-validator@0.9.4", "", { "peerDependencies": { "hono": ">=4.11.2", "zod": "^3.25.0 || ^4.0.0" } }, "sha512-mr9ihQFB1LDVUoU8+V4hR6aLuFar+1PnJ7kqz5jZTSs4PafDkM/80Bf2Vk0Z7hOi5SiILTZ4oah0L8J7FnoAzw=="],
 
     "@huggingface/jinja": ["@huggingface/jinja@0.5.13", "", {}, "sha512-jM17MqFily1iyT/1LD3r5w8/CZiyapVB0+7vOw48PfVtzyKsXStmHE4jVTyDAD05Tqv3un1xrS9ILUU1ugQAYQ=="],
 

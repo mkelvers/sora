@@ -18,7 +18,7 @@
 	},
 	"dependencies": {
 		"@hono/bun": "^1.0.4",
-		"@hono/zod-openapi": "^1.7.2",
+		"@hono/zod-openapi": "^1.8.0",
 		"@sora/core": "workspace:*",
 		"@sora/shared": "workspace:*",
 		"hono": "^5.0.8",
