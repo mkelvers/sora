@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import { attempt, parseRetryAfter, second } from "@sora/shared";
+import { attempt, parseRetryAfter, second, within } from "@sora/shared";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -107,6 +107,8 @@ export interface ResponseStore {
 /** What an AniList client depends on, so tests can give it a plain `fetch` and an in-memory store. */
 export interface AniListDependencies {
 	fetch: Fetch;
+	/** How long AniList may take to answer a request; 10 seconds by default. */
+	requestTimeoutMs?: number;
 	store: ResponseStore;
 }
 
@@ -201,7 +203,7 @@ export const nextBudget = (previous: Budget | null, remaining: number, now: numb
 	};
 };
 
-export const connect = ({ fetch, store }: AniListDependencies) => {
+export const connect = ({ fetch, requestTimeoutMs = 10 * second, store }: AniListDependencies) => {
 	/** The transport envelope; result fields are checked with each operation's schema. */
 	const EnvelopeSchema = z.object({
 		data: z.record(z.string(), z.unknown()).nullable().optional(),
@@ -221,8 +223,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 	 * degraded limit of 30 per minute, but a 429 only pauses the queue.
 	 */
 	const mediaBatchRetries = 3;
-
-	const requestTimeoutMs = 10_000;
 
 	const endpoint = "https://graphql.anilist.co";
 
@@ -384,19 +384,23 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		variables: TVariables,
 		schema: z.ZodType<TResult>,
 	) => {
+		// Every other request waits for this one, so it must end even when `fetch` ignores its signal.
 		const response = await attempt(
-			fetch(endpoint, {
-				body: JSON.stringify({
-					query,
-					variables,
+			within(
+				fetch(endpoint, {
+					body: JSON.stringify({
+						query,
+						variables,
+					}),
+					headers: {
+						Accept: "application/json",
+						"Content-Type": "application/json",
+					},
+					method: "POST",
+					signal: AbortSignal.timeout(requestTimeoutMs),
 				}),
-				headers: {
-					Accept: "application/json",
-					"Content-Type": "application/json",
-				},
-				method: "POST",
-				signal: AbortSignal.timeout(requestTimeoutMs),
-			}),
+				requestTimeoutMs,
+			),
 		);
 
 		if (response.error) {
@@ -430,7 +434,7 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 			});
 		}
 
-		const json = await attempt(response.data.json());
+		const json = await attempt(within(response.data.json(), requestTimeoutMs));
 
 		if (json.error) {
 			throw new UpstreamUnavailableError(
