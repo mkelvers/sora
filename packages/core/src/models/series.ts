@@ -40,7 +40,7 @@ export const CardSchema = z
 		}),
 		backdrop_url: z.string().nullable().meta({
 			description:
-				"TMDB's backdrop of the show or film, which the seasons of a show share, or AniList's banner when TMDB has none.",
+				"TMDB's backdrop of the show or film, which the seasons of a show share, or AniList's banner when TMDB has none. A season TMDB does not list yet has that of the show it continues.",
 		}),
 		details: z.string().meta({
 			description:
@@ -77,7 +77,10 @@ export const CardSchema = z
 			description: "How large to draw the logo, relative to its usual size: 1 is as usual.",
 			example: 1,
 		}),
-		logo_url: z.string().nullable(),
+		logo_url: z.string().nullable().meta({
+			description:
+				"TMDB's logo of the show or film. A season TMDB does not list yet has that of the show it continues.",
+		}),
 		overview: z.string().nullable(),
 		poster_url: z.string().nullable().meta({
 			description: "AniList's cover of the entry.",

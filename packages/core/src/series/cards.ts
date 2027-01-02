@@ -5,10 +5,10 @@ import type { AnimeFormat } from "../catalog/models/anime";
 import { isVisibleFormat } from "../catalog/visibility";
 import { db } from "../database/client";
 import { anime as animeTable } from "../database/schema/catalog";
-import { noArtwork, titleArtwork } from "../database/schema/series";
 import type { series } from "../database/schema/series";
 import type { ContentLanguage, SeriesCard } from "../models/series";
 import { findAnimeLanguages } from "../playback/episodes/versions";
+import { ShownArtwork } from "./shown-artwork";
 
 type SeriesRow = typeof series.$inferSelect;
 
@@ -44,35 +44,16 @@ export class Cards {
 		this.#includeHiddenIds = includeHiddenIds;
 	}
 
-	static #artwork(override: string | null, laidOut: string | null) {
-		if (override === noArtwork) {
-			return null;
-		}
-
-		return override ?? laidOut;
-	}
-
-	static #artworkOf(row: SeriesRow, title: typeof titleArtwork.$inferSelect | undefined) {
-		return {
-			backdrop_url: Cards.#artwork(title?.backdropUrlOverride ?? null, row.backdropUrl),
-			logo_offset_x: title?.logoOffsetX ?? 0,
-			logo_offset_y: title?.logoOffsetY ?? 0,
-			logo_scale: title?.logoScale ?? 1,
-			logo_url: Cards.#artwork(title?.logoUrlOverride ?? null, row.logoUrl),
-			poster_url: Cards.#artwork(row.posterUrlOverride, row.posterUrl),
-		};
-	}
-
 	static #card(
 		row: SeriesRow,
 		known: {
+			artwork: ReturnType<ShownArtwork["of"]>;
 			audio: ContentLanguage[];
 			details: ReturnType<typeof toDetails> | undefined;
 			episodeCount: number;
-			title: typeof titleArtwork.$inferSelect | undefined;
 		},
 	): SeriesCard {
-		const { audio, details, episodeCount, title } = known;
+		const { artwork, audio, details, episodeCount } = known;
 		const format = details?.format;
 
 		// A card's line of year, format, and status.
@@ -92,7 +73,7 @@ export class Cards {
 
 		return {
 			audio,
-			...Cards.#artworkOf(row, title),
+			...artwork,
 			details: line,
 			episode_count: episodeCount,
 			format: details?.format ?? null,
@@ -110,9 +91,8 @@ export class Cards {
 	async build(): Promise<Map<string, SeriesCard>> {
 		const rows = this.#rows;
 		const anilistIds = rows.map((row) => row.anilistId);
-		const keys = [...new Set(rows.map((row) => row.key))];
 
-		const [stored, languages, chosen] = await Promise.all([
+		const [stored, languages, artwork] = await Promise.all([
 			db
 				.select({
 					anilistId: animeTable.anilistId,
@@ -121,11 +101,10 @@ export class Cards {
 				.from(animeTable)
 				.where(inArray(animeTable.anilistId, anilistIds)),
 			findAnimeLanguages(anilistIds),
-			db.select().from(titleArtwork).where(inArray(titleArtwork.key, keys)),
+			ShownArtwork.load(rows),
 		]);
 
 		const anime = new Map(stored.map((row) => [row.anilistId, toDetails(row.media)]));
-		const artwork = new Map(chosen.map((row) => [row.key, row]));
 		const order: ContentLanguage[] = ["dub", "sub", "raw"];
 
 		return new Map(
@@ -142,10 +121,10 @@ export class Cards {
 					[
 						row.id,
 						Cards.#card(row, {
+							artwork: artwork.of(row),
 							audio: order.filter((language) => audio.has(language)),
 							details,
 							episodeCount: this.#listed.get(row.id)?.length ?? 0,
-							title: artwork.get(row.key),
 						}),
 					] as const,
 				];
