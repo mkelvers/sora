@@ -52,6 +52,17 @@ describe("divide", () => {
 		});
 	});
 
+	test("leaves an episode just out to a part that is only known by the videos both list", () => {
+		const part = following(list("god-of-war", 353, { video: 273 }), { episodes: 506 });
+		const { moved, own } = divide(list("god-of-war", 626), 272, [part]);
+
+		expect(own).toHaveLength(272);
+		expect(moved.at(-1)).toMatchObject({
+			from: 626,
+			to: 354,
+		});
+	});
+
 	test("ends a season at a part AniKoto also lists in a series of its own", () => {
 		const { moved, own } = divide(list("1365", 24), 12, [following(list("1491", 12))]);
 

@@ -1,3 +1,5 @@
+import { defined } from "@sora/shared";
+
 import type { Anime } from "../../catalog/models/anime";
 import { sqlConnection } from "../../database/client";
 import { aniKoto } from "../providers/registry";
@@ -58,6 +60,23 @@ export const divide = (
 		return isSameLength && past.length > 1;
 	});
 
+	const placed = parts.map((part) => {
+		const numbers = new Map(part.units.map(({ id, number }) => [id, number]));
+		const shared = past.findLast(({ id }) => numbers.has(id));
+		let { offset } = part;
+
+		// A part without a match still has its place, by the latest video both list.
+		if (shared) {
+			offset ??= shared.number - defined(numbers.get(shared.id));
+		}
+
+		return {
+			numbers,
+			offset,
+			part,
+		};
+	});
+
 	const moved = past.flatMap((unit, index): MovedEpisode[] => {
 		const from = unit.number;
 
@@ -80,11 +99,11 @@ export const divide = (
 			return [];
 		}
 
-		for (const part of parts) {
+		for (const { numbers, offset, part } of placed) {
 			// An episode just out is often in the season's list before it is in the part's.
-			const expected = from - (part.offset ?? Infinity);
+			const expected = from - (offset ?? Infinity);
 			const isExpected = expected >= 1 && expected <= (part.episodes ?? Infinity);
-			let to = part.units.find((candidate) => candidate.id === unit.id)?.number;
+			let to = numbers.get(unit.id);
 
 			if (isExpected) {
 				to ??= expected;
