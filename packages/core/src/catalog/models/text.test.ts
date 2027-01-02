@@ -9,6 +9,18 @@ describe("plain", () => {
 		);
 	});
 
+	test("decodes every named code, accented letters and symbols included", () => {
+		expect(plain("Pok&eacute;mon Mystery Dungeon &amp; Wei&szlig; Survive at 30&deg;")).toBe(
+			"Pokémon Mystery Dungeon & Weiß Survive at 30°",
+		);
+	});
+
+	test("keeps an ampersand that starts no code", () => {
+		expect(plain("An R&D team at AT&T; released on BD&DVD")).toBe(
+			"An R&D team at AT&T; released on BD&DVD",
+		);
+	});
+
 	test("removes a trailing source attribution", () => {
 		expect(plain("An elf mage outlives her party.\n\n(Source: Crunchyroll)")).toBe(
 			"An elf mage outlives her party.",

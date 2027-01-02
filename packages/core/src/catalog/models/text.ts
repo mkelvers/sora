@@ -1,41 +1,9 @@
+import { decodeHTMLStrict } from "entities";
+
 export const plain = (value: string) => {
-	const namedEntities = new Map<string, string>(
-		Object.entries({
-			amp: "&",
-			apos: "'",
-			gt: ">",
-			hellip: "…",
-			ldquo: "“",
-			lsquo: "‘",
-			lt: "<",
-			mdash: "—",
-			nbsp: " ",
-			ndash: "–",
-			quot: '"',
-			rdquo: "”",
-			rsquo: "’",
-		}),
-	);
+	const text = value.replaceAll(/<br\s*\/?>/giu, "\n").replaceAll(/<[^>]+>/gu, "");
 
-	const decode = (entity: string, body: string) => {
-		if (body.startsWith("#x") || body.startsWith("#X")) {
-			return String.fromCodePoint(Number.parseInt(body.slice(2), 16));
-		}
-
-		if (body.startsWith("#")) {
-			return String.fromCodePoint(Math.trunc(Number(body.slice(1))));
-		}
-
-		return namedEntities.get(body.toLowerCase()) ?? entity;
-	};
-
-	return value
-		.replaceAll(/<br\s*\/?>/giu, "\n")
-		.replaceAll(/<[^>]+>/gu, "")
-		.replaceAll(
-			/&(?<entity>#\d+|#x[\da-f]+|amp|lt|gt|quot|apos|nbsp|mdash|ndash|hellip|rsquo|lsquo|rdquo|ldquo);/giu,
-			decode,
-		)
+	return decodeHTMLStrict(text)
 		.replace(/\s*[([]\s*(?:source|written by)\s*:[\s\S]*$/iu, "")
 		.replace(/^\s*note\s*:[^\n]*/iu, "")
 		.replace(/\s*\b(?:note|\*?(?:this )?includes)\s*:[\s\S]*$/iu, "")
