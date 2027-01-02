@@ -286,6 +286,9 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 
 	const sendWaiting = async (): Promise<void> => {
 		if (waiting.length === 0) {
+			// Cleared in the same step that sees none, so a request queued right after starts a new drain.
+			isDraining = false;
+
 			return;
 		}
 
@@ -336,7 +339,6 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 
 		isDraining = true;
 		await sendWaiting();
-		isDraining = false;
 	};
 
 	const rateLimited = <T>(key: string, task: () => Promise<T>): Promise<T> => {
