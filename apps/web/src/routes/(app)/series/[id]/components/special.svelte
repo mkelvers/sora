@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LoadFailed from "$lib/components/load-failed.svelte";
 	import { getLibrary } from "$routes/(app)/library.svelte";
 	import { getEpisodes, getTitleProgress } from "$routes/(app)/series/[id]/series.remote";
 	import type { Episode as EpisodeData, FranchisePart } from "@sora/sdk";
@@ -49,6 +50,14 @@
 		return `${part.title} E${episode.number}`;
 	};
 </script>
+
+{#if !episodes.current && episodes.error}
+	<LoadFailed
+		message="{part.title} couldn’t be loaded."
+		loading={episodes.loading}
+		retry={() => episodes.refresh()}
+	/>
+{/if}
 
 {#each episodes.current ?? [] as episode (episode.number)}
 	<Episode

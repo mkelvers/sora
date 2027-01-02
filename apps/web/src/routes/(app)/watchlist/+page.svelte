@@ -1,5 +1,6 @@
 <script lang="ts">
 	import EmptyState from "$lib/components/empty-state.svelte";
+	import LoadFailed from "$lib/components/load-failed.svelte";
 	import Skeleton from "$lib/components/snippets/skeleton.svelte";
 	import Button from "$lib/components/ui/button.svelte";
 	import Sheet from "$lib/components/ui/sheet.svelte";
@@ -148,6 +149,11 @@
 										<Poster card={entry.series} />
 									</li>
 								{/each}
+							{:else if watchlist.error && !watchlist.loading}
+								<LoadFailed
+									message="Your Watchlist couldn’t be loaded."
+									retry={() => watchlist.refresh()}
+								/>
 							{:else}
 								{#each { length: 12 }, index (index)}
 									<li>
