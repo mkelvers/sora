@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { fitQuality, HlsStream, loadHls } from "./hls-stream";
 import type { Quality } from "./hls-stream";
+import { PointerInput } from "./pointer-input";
 
 type Source = PlaybackMedia["sources"][number];
 
@@ -52,6 +53,7 @@ export class Player {
 	speed = $state(1);
 	readyState = $state(0);
 	idle = $state(false);
+	#dismissed = $state(false);
 	cues = $state<VTTCue[]>([]);
 	qualities = $state<Quality[]>([]);
 	quality = $state<number | null>(null);
@@ -82,8 +84,11 @@ export class Player {
 			!this.buffered.some((range) => range.start <= this.time && this.time + 0.5 < range.end),
 	);
 
+	hidden = $derived(this.idle && (!this.paused || this.#dismissed));
+
+	readonly pointer = new PointerInput(this);
+
 	#timer: ReturnType<typeof setTimeout> | undefined;
-	#dismissing = false;
 	#resume: number | undefined;
 	#instance: Hls | undefined;
 	#frameSession = 0;
@@ -154,10 +159,25 @@ export class Player {
 		this.cues = [];
 	};
 
+	get menuOpen() {
+		return Boolean(this.root?.querySelector(":popover-open"));
+	}
+
 	wake = () => {
-		this.idle = false;
-		clearTimeout(this.#timer);
+		this.hold();
 		this.#timer = setTimeout(() => (this.idle = true), 3000);
+	};
+
+	hold = () => {
+		this.idle = false;
+		this.#dismissed = false;
+		clearTimeout(this.#timer);
+	};
+
+	dismiss = () => {
+		clearTimeout(this.#timer);
+		this.idle = true;
+		this.#dismissed = this.paused;
 	};
 
 	togglePlayback = () => {
@@ -194,16 +214,6 @@ export class Player {
 	seekTo = (fraction: number) => {
 		if (this.duration > 0) {
 			this.time = this.duration * fraction;
-		}
-	};
-
-	onpointerdown = () => {
-		this.#dismissing = document.querySelector(":popover-open") !== null;
-	};
-
-	onclick = () => {
-		if (!this.#dismissing) {
-			this.togglePlayback();
 		}
 	};
 

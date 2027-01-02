@@ -536,7 +536,10 @@
 			player.onkeydown(event);
 		}
 	}}
-	onpointermove={player.wake}
+	onpointerdowncapture={player.pointer.onpointerdown}
+	onpointermove={player.pointer.onpointermove}
+	onpointerup={player.pointer.onpointerup}
+	onpointercancel={player.pointer.onpointerup}
 />
 <svelte:document
 	onvisibilitychange={() => {
@@ -551,7 +554,7 @@
 	tabindex="-1"
 	class={[
 		"grid h-dvh grid-cols-1 grid-rows-1 overflow-hidden bg-black text-white outline-none *:[grid-area:1/1]",
-		selected && player.idle && !player.paused && "idle cursor-none",
+		selected && player.hidden && "idle cursor-none",
 	]}
 	bind:this={player.root}
 	{@attach (node) => {
@@ -572,9 +575,8 @@
 		crossorigin="anonymous"
 		autoplay={selected !== undefined && !player.paused}
 		playsinline
-		onpointerdown={player.onpointerdown}
-		onclick={player.onclick}
-		ondblclick={player.toggleFullscreen}
+		onclick={player.pointer.onclick}
+		ondblclick={player.pointer.ondblclick}
 		onplay={() => (player.paused = false)}
 		onplaying={() => {
 			if (!session.started) {
