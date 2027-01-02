@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 
 import { SQL } from "bun";
+import { sql } from "drizzle-orm";
 
 import { config } from "../config";
 import { brokenQueries, db, migrate, migrationLockKey } from "./client";
@@ -71,5 +72,15 @@ describe("a test run", () => {
 		}
 
 		await db.$client.unsafe("delete from series where false");
+	});
+
+	test("keeps other runs waiting while its file runs", async () => {
+		const [held] = await db.execute<{ locks: number }>(sql`
+			select count(*)::int as locks
+			from pg_locks
+			where locktype = 'advisory' and granted and pid = pg_backend_pid()
+		`);
+
+		expect(held?.locks).toBe(1);
 	});
 });

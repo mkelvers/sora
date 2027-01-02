@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";
 
+import { minute } from "@sora/shared";
+
 import { config } from "../src/config";
 
 const database = new URL(config.databaseUrl);
@@ -34,7 +36,22 @@ const savepoints = new Savepoints();
 
 // Each file runs inside one transaction, because `--isolate` loads this preload again for every
 // file, and each test inside a savepoint. Both are rolled back, innermost first.
-beforeAll(() => savepoints.open());
+beforeAll(async () => {
+	await savepoints.open();
+
+	// Files use the same fixed IDs, so they take turns, in this run and across worktrees. The
+	// transaction holds the lock, so it is let go however the file ends.
+	const lockKey = 7_302_024_002;
+
+	const [lock] = await connection.client<[{ free: boolean }]>`
+		select pg_try_advisory_xact_lock(${lockKey}::bigint) as free
+	`;
+
+	if (!lock.free) {
+		console.warn("Waiting for another integration test run to finish with the database…");
+		await connection.client`select pg_advisory_xact_lock(${lockKey}::bigint)`;
+	}
+}, 10 * minute);
 
 beforeEach(() => savepoints.open());
 
