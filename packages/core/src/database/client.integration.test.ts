@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 
 import { config } from "../config";
-import { brokenQueries, migrate, migrationLockKey } from "./client";
+import { brokenQueries, db, migrate, migrationLockKey } from "./client";
 import { fileQueries } from "./schema-check";
 
 describe("database migrations", () => {
@@ -54,5 +54,22 @@ describe("database migrations", () => {
 		expect(broken).toEqual([
 			'series/sql/broken.sql (Broken): column "no_such_column" does not exist',
 		]);
+	});
+});
+
+describe("a test run", () => {
+	test("cannot write outside its own transaction", async () => {
+		const session = await db.$client.reserve();
+
+		try {
+			// Matches no row, so it would change nothing even if it were allowed.
+			await expect(session`delete from series where false`).rejects.toThrow(
+				"cannot execute DELETE in a read-only transaction",
+			);
+		} finally {
+			session.release();
+		}
+
+		await db.$client.unsafe("delete from series where false");
 	});
 });

@@ -1,10 +1,18 @@
 import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";
 
-import { connection } from "../src/database/client";
+import { config } from "../src/config";
 
-// Database tests run on the development database and leave nothing in it:
-// each file runs inside one transaction and each test inside a savepoint,
-// and both are rolled back, innermost first.
+const database = new URL(config.databaseUrl);
+
+// PostgreSQL itself refuses a write from any session of a test run, except in
+// the transaction `connection.isolate` opens and never commits.
+database.searchParams.set("options", "-c default_transaction_read_only=on");
+
+config.databaseUrl = database.href;
+
+// Loaded only now, because it connects to the URL it finds when it loads.
+const { connection } = await import("../src/database/client");
+
 class Savepoints {
 	readonly #opened: Promise<() => Promise<void>>[] = [];
 
@@ -24,6 +32,8 @@ class Savepoints {
 
 const savepoints = new Savepoints();
 
+// Each file runs inside one transaction and each test inside a savepoint, and
+// both are rolled back, innermost first.
 beforeAll(() => savepoints.open());
 
 beforeEach(() => savepoints.open());
