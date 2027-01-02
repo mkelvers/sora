@@ -2,6 +2,7 @@ import { lastingCookie } from "$lib/server/sora";
 import { error, redirect } from "@sveltejs/kit";
 
 import type { Actions, PageServerLoad } from "./$types";
+import { localPath } from "./destination";
 
 export const load: PageServerLoad = ({ locals }) => {
 	if (!locals.viewer) {
@@ -30,14 +31,6 @@ export const actions: Actions = {
 
 		cookies.set("sora_profile", profile.id, lastingCookie(url));
 
-		const target = new URL(url.searchParams.get("redirect") ?? "/", url.origin);
-		const path = target.pathname + target.search;
-		const local = target.origin === url.origin && !path.startsWith("//");
-
-		if (local) {
-			redirect(303, path);
-		}
-
-		redirect(303, "/");
+		redirect(303, localPath(url.searchParams.get("redirect"), url.origin) ?? "/");
 	},
 };
