@@ -32,8 +32,8 @@ class Savepoints {
 
 const savepoints = new Savepoints();
 
-// Each file runs inside one transaction and each test inside a savepoint, and
-// both are rolled back, innermost first.
+// Each file runs inside one transaction, because `--isolate` loads this preload again for every
+// file, and each test inside a savepoint. Both are rolled back, innermost first.
 beforeAll(() => savepoints.open());
 
 beforeEach(() => savepoints.open());
