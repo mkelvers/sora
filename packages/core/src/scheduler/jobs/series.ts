@@ -31,6 +31,7 @@ import { parseInput } from "../payload";
 import { scheduleSeriesStore, scheduleRefresh } from "../queue";
 import { Absence } from "./absence";
 import { Behind, storedShowMs } from "./behind";
+import { Season } from "./parts";
 import { StoredEpisodes } from "./stored-episodes";
 
 export const storeEntry = async (
@@ -70,7 +71,16 @@ export const storeEntry = async (
 		return;
 	}
 
-	const { data, error } = await attempt(store.save(anilistId), UnknownAnimeError);
+	const { data, error } = await attempt(
+		(async () => {
+			if (before) {
+				await new Season(anilistId).divide(before.seriesId);
+			}
+
+			return await store.save(anilistId);
+		})(),
+		UnknownAnimeError,
+	);
 
 	if (error) {
 		// Searches queue every entry they find that is not stored, so an entry
