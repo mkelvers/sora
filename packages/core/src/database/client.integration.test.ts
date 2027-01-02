@@ -1,9 +1,10 @@
 import { afterAll, describe, expect, test } from "bun:test";
 
 import { SQL } from "bun";
+import { sql } from "drizzle-orm";
 
 import { config } from "../config";
-import { brokenQueries, migrate, migrationLockKey } from "./client";
+import { brokenQueries, db, migrate, migrationLockKey } from "./client";
 import { fileQueries } from "./schema-check";
 
 describe("database migrations", () => {
@@ -54,5 +55,32 @@ describe("database migrations", () => {
 		expect(broken).toEqual([
 			'series/sql/broken.sql (Broken): column "no_such_column" does not exist',
 		]);
+	});
+});
+
+describe("a test run", () => {
+	test("cannot write outside its own transaction", async () => {
+		const session = await db.$client.reserve();
+
+		try {
+			// Matches no row, so it would change nothing even if it were allowed.
+			await expect(session`delete from series where false`).rejects.toThrow(
+				"cannot execute DELETE in a read-only transaction",
+			);
+		} finally {
+			session.release();
+		}
+
+		await db.$client.unsafe("delete from series where false");
+	});
+
+	test("keeps other runs waiting while its file runs", async () => {
+		const [held] = await db.execute<{ locks: number }>(sql`
+			select count(*)::int as locks
+			from pg_locks
+			where locktype = 'advisory' and granted and pid = pg_backend_pid()
+		`);
+
+		expect(held?.locks).toBe(1);
 	});
 });
