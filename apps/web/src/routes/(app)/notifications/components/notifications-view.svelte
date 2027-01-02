@@ -20,11 +20,11 @@
 
 	const views = [
 		{
-			label: "New",
+			label: "Unread",
 			value: "new",
 		},
 		{
-			label: "Past",
+			label: "Read",
 			value: "past",
 		},
 	] as const;
@@ -39,10 +39,40 @@
 		return items?.filter((item) => !item.unread) ?? [];
 	});
 
-	const readAll = () => {
-		const ids = unread.map((item) => item.id);
+	const dayOf = (moment: Date) =>
+		moment.toLocaleDateString("en-US", {
+			day: "numeric",
+			month: "short",
+		});
 
-		return act("Failed to mark all notifications as read.", () => markRead(ids));
+	const days = $derived.by(() => {
+		const now = new Date();
+		const yesterday = new Date(now);
+		yesterday.setDate(now.getDate() - 1);
+
+		return Map.groupBy(shown, ({ released_at }) => {
+			const day = dayOf(new Date(released_at));
+
+			if (day === dayOf(now)) {
+				return "Today";
+			}
+
+			if (day === dayOf(yesterday)) {
+				return "Yesterday";
+			}
+
+			return day;
+		});
+	});
+
+	const readAll = async () => {
+		const ids = unread.map((item) => item.id);
+		const tab = document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+		const done = await act("Failed to mark all notifications as read.", () => markRead(ids));
+
+		if (done) {
+			tab?.focus();
+		}
 	};
 
 	$effect(() => pollWhileVisible(() => notifications.refresh()));
@@ -54,7 +84,15 @@
 
 <div class="page">
 	<div class="mx-auto max-w-7xl">
-		<h1 class="mb-8 text-2xl font-bold">Notifications</h1>
+		<div class="-mt-1.5 mb-6.5 flex min-h-11 flex-wrap items-center justify-between gap-x-4">
+			<h1 class="text-2xl font-bold">Notifications</h1>
+			{#if unread.length}
+				<Button variant="ghost" class="-mx-3 hover:bg-transparent" onclick={readAll}>
+					<ChecksIcon size="1.125rem" class="max-sm:hidden" />
+					Mark All as Read
+				</Button>
+			{/if}
+		</div>
 
 		{#if items?.length === 0}
 			<EmptyState
@@ -64,25 +102,23 @@
 			/>
 		{:else}
 			<Tabs items={views} bind:value={view} label="Notifications" panelClass="pt-6">
-				{#snippet actions()}
-					{#if view === "new" && unread.length}
-						<Button variant="ghost" class="ml-auto hover:bg-transparent" onclick={readAll}>
-							<ChecksIcon size="1.125rem" />
-							<span class="max-sm:sr-only">Mark All as Read</span>
-						</Button>
-					{/if}
-				{/snippet}
-
 				{#snippet children(current)}
 					{#if shown.length}
-						<ul
-							class="flex flex-col gap-4"
-							aria-label={current === "new" ? "New notifications" : "Past notifications"}
+						<ol
+							class="flex flex-col gap-6 pb-10 sm:gap-8"
+							aria-label={current === "new" ? "Unread notifications" : "Read notifications"}
 						>
-							{#each shown as item (item.id)}
-								<li><Notification {item} unread={current === "new"} /></li>
+							{#each days as [day, released] (day)}
+								<li class="grid gap-2 md:grid-cols-[7rem_minmax(0,1fr)] md:gap-6">
+									<h2 class="text-lg font-bold md:pt-2">{day}</h2>
+									<ul class="-mx-2 flex min-w-0 flex-col gap-1 md:mx-0">
+										{#each released as item (item.id)}
+											<li><Notification {item} unread={current === "new"} /></li>
+										{/each}
+									</ul>
+								</li>
 							{/each}
-						</ul>
+						</ol>
 					{:else if items}
 						{#if current === "new"}
 							<EmptyState
@@ -93,7 +129,7 @@
 						{:else}
 							<EmptyState
 								mascot={mascots.emptyNotifications}
-								title="No past notifications yet."
+								title="No read notifications yet."
 								hint="Notifications you mark as read are kept here for 30 days."
 							/>
 						{/if}
