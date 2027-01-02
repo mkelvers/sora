@@ -27,8 +27,23 @@
 
 	let held = $state(-1);
 
-	const play = (slide: FeaturedCard) => {
+	const action = (slide: FeaturedCard) => {
 		const resume = library.resume.get(slide.start_id);
+
+		if (!resume && slide.started) {
+			let label = "View Series";
+
+			if (slide.format === "MOVIE") {
+				label = "View Movie";
+			}
+
+			return {
+				href: `/series/${slide.start_id}`,
+				label,
+				plays: false,
+			};
+		}
+
 		const episode = resume?.episode ?? 1;
 		const format = resume?.series.format ?? slide.format;
 		let verb = "Start Watching";
@@ -50,6 +65,7 @@
 		return {
 			href: `/series/${slide.start_id}/watch/${episode}`,
 			label,
+			plays: true,
 		};
 	};
 
@@ -176,9 +192,11 @@
 							class="pointer-events-auto mt-5 flex items-center gap-2 px-5 sm:px-10 lg:mt-6 lg:px-20"
 						>
 							{#if slide.episode_count > 0}
-								{const { href, label } = $derived(play(slide))}
+								{const { href, label, plays } = $derived(action(slide))}
 								<Button {href} variant="primary" class="min-w-0 max-sm:flex-1">
-									<PlayIcon size="1.2rem" weight="bold" />
+									{#if plays}
+										<PlayIcon size="1.2rem" weight="bold" />
+									{/if}
 									<span class="truncate max-sm:hidden">{label}</span>
 									<span class="truncate sm:hidden">{label.replace(" Watching", "")}</span>
 								</Button>

@@ -670,7 +670,11 @@ export type Recommendations = RecommendationRow[];
 export const FeaturedCardSchema = CardSchema.extend({
 	start_id: z.string().meta({
 		description:
-			"The season to open for the profile: the one of the show it is watching, as `listContinueWatching` lists it, else the first one released that it has not completed, or the title itself when it has completed them all.",
+			"The season to open for the profile: the one of the show it is watching, as `listContinueWatching` lists it, else the latest one that is `watching` on its watchlist, such as one it is caught up with, else the first one released that it has not completed, or the title itself when it has completed them all.",
+	}),
+	started: z.boolean().meta({
+		description:
+			"Whether the profile played any of that season. One that it started and `listContinueWatching` leaves out has nothing to play next, or was dismissed from there.",
 	}),
 }).meta({
 	id: "FeaturedCard",

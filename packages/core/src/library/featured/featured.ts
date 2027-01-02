@@ -3,7 +3,12 @@ import { and, asc, eq, gte, inArray, lt, lte, max, or, sql } from "drizzle-orm";
 
 import { db } from "../../database/client";
 import { animeSearch, animeTrend } from "../../database/schema/catalog";
-import { featuredPick, seriesRating, seriesState } from "../../database/schema/library";
+import {
+	episodeProgress,
+	featuredPick,
+	seriesRating,
+	seriesState,
+} from "../../database/schema/library";
 import {
 	series,
 	titleEpisode,
@@ -169,9 +174,17 @@ class Picker {
 		const [stored, franchises, watching] = await Promise.all([
 			db
 				.select({
-					completed: sql<boolean>`${seriesState.status} is not distinct from 'completed'`,
 					id: series.id,
 					key: series.key,
+					started: sql<boolean>`exists ${db
+						.select({
+							episode: episodeProgress.episode,
+						})
+						.from(episodeProgress)
+						.where(
+							and(eq(episodeProgress.seriesId, series.id), eq(episodeProgress.userId, userId)),
+						)}`,
+					status: seriesState.status,
 				})
 				.from(series)
 				.leftJoin(
@@ -193,25 +206,36 @@ class Picker {
 				(part) => part.role === "season" && known.get(part.series_id)?.key === key,
 			);
 
-			if (!seasons.some((season) => season.series_id === card.id)) {
-				return {
-					...card,
-					start_id: card.id,
-				};
-			}
+			const startOfShow = () => {
+				if (!seasons.some((season) => season.series_id === card.id)) {
+					return card.id;
+				}
 
-			// The most recently played comes first, so it wins over a season left halfway earlier.
-			const watched = watching.find((item) =>
-				seasons.some((season) => season.series_id === item.series.id),
-			);
+				// The most recently played comes first, so it wins over a season left halfway earlier.
+				const playing = watching.find((item) =>
+					seasons.some((season) => season.series_id === item.series.id),
+				);
 
-			const unfinished = seasons.find(
-				(season) => season.episode_count > 0 && !known.get(season.series_id)?.completed,
-			);
+				const released = seasons.filter((season) => season.episode_count > 0);
+
+				// Someone caught up with an airing season has nothing to continue, but is still on it.
+				const followed = released.findLast(
+					(season) => known.get(season.series_id)?.status === "watching",
+				);
+
+				const unfinished = released.find(
+					(season) => known.get(season.series_id)?.status !== "completed",
+				);
+
+				return playing?.series.id ?? followed?.series_id ?? unfinished?.series_id ?? card.id;
+			};
+
+			const startId = startOfShow();
 
 			return {
 				...card,
-				start_id: watched?.series.id ?? unfinished?.series_id ?? card.id,
+				start_id: startId,
+				started: known.get(startId)?.started ?? false,
 			};
 		});
 	}

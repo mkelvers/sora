@@ -66,10 +66,16 @@ describe("the season a featured title opens", () => {
 		},
 	];
 
-	const start = async () => {
+	const slide = async () => {
 		const cards = await featured.list(profile, now);
 
-		return cards.find((card) => card.id === third)?.start_id;
+		return cards.find((card) => card.id === third);
+	};
+
+	const start = async () => {
+		const card = await slide();
+
+		return card?.start_id;
 	};
 
 	const play = (seriesId: string, episode: number, minutesAgo: number) =>
@@ -83,11 +89,24 @@ describe("the season a featured title opens", () => {
 			watchedAt: new Date(now.getTime() - minutesAgo * 60_000),
 		});
 
-	const complete = (seriesId: string) =>
+	const finish = (seriesId: string) =>
+		db.insert(episodeProgress).values(
+			[1, 2, 3].map((episode) => ({
+				durationSeconds: 1400,
+				episode,
+				finished: true,
+				positionSeconds: 1400,
+				seriesId,
+				userId: profile,
+				watchedAt: now,
+			})),
+		);
+
+	const mark = (seriesId: string, status: "completed" | "watching") =>
 		db.insert(seriesState).values({
 			addedAt: now,
 			seriesId,
-			status: "completed",
+			status,
 			statusChangedAt: now,
 			userId: profile,
 		});
@@ -220,7 +239,7 @@ describe("the season a featured title opens", () => {
 	});
 
 	test("is the one after those the profile completed", async () => {
-		await complete(first);
+		await mark(first, "completed");
 		expect(await start()).toBe(second);
 	});
 
@@ -235,7 +254,7 @@ describe("the season a featured title opens", () => {
 	});
 
 	test("is never a recap, even once the season it retells is completed", async () => {
-		await complete(first);
+		await mark(first, "completed");
 		await play(recap, 1, 1);
 		expect(await start()).toBe(second);
 	});
@@ -249,5 +268,40 @@ describe("the season a featured title opens", () => {
 		await play(first, 1, 60);
 		await play(third, 2, 1);
 		expect(await start()).toBe(third);
+	});
+
+	test("is the one the profile is caught up with, though an earlier one was never completed", async () => {
+		await finish(second);
+		await mark(second, "watching");
+		expect(await slide()).toMatchObject({
+			start_id: second,
+			started: true,
+		});
+	});
+
+	test("is the web season the profile is caught up with", async () => {
+		await finish(first);
+		await mark(first, "watching");
+		expect(await slide()).toMatchObject({
+			start_id: first,
+			started: true,
+		});
+	});
+
+	test("is the latest of several the profile is watching", async () => {
+		await finish(first);
+		await mark(first, "watching");
+		await mark(second, "watching");
+		expect(await slide()).toMatchObject({
+			start_id: second,
+			started: false,
+		});
+	});
+
+	test("is not started for a profile that never watched the show", async () => {
+		expect(await slide()).toMatchObject({
+			start_id: first,
+			started: false,
+		});
 	});
 });
