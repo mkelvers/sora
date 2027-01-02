@@ -27,6 +27,7 @@ class Fixture {
 			anilistId: this.#anilistId,
 			episodeCount: 12,
 			format: this.#format,
+			officialTitle: this.#name,
 			seriesId: `series-${this.#anilistId}`,
 			startDate: this.#startDate,
 			title: this.#name,
@@ -424,6 +425,56 @@ describe("Franchise", () => {
 			"Thousand-Year Blood War",
 			"Bleachers",
 		]);
+	});
+
+	test.each([
+		["Train to the End of the World", "Wan Wan Train Doko e Iku?", "Mini Anime"],
+		["My Tiny Senpai", "Uchi no Kaisha no Chiisai Senpai no Hanashi Mini Anime", "Mini Anime"],
+		["Carole & Tuesday", "Car & Tue", "Mini Series"],
+		['SING "YESTERDAY" FOR ME', "Yesterday wo Utatte Extras", "Extras"],
+	])(
+		"keeps the extra of %s out of its seasons whichever title it is shown by",
+		(show, own, rest) => {
+			const season = new Fixture(1, show, "TV", "2023-07-02").title;
+			const extra = new Fixture(2, own, "ONA", "2023-07-08").title;
+
+			const rolesShowing = (title: string) => {
+				const { parts } = new Franchise(
+					[
+						season,
+						{
+							...extra,
+							title,
+						},
+					],
+					[],
+					{ sideStories: [[1, 2]] },
+				);
+
+				return parts.map((part) => part.role);
+			};
+
+			expect(rolesShowing(own)).toEqual(["season", "extra"]);
+			expect(rolesShowing(`${show} ${rest}`)).toEqual(["season", "extra"]);
+		},
+	);
+
+	test("joins an era to its show by AniList's titles when one is shown by a synonym", () => {
+		const first = new Fixture(1, "Ao no Hako", "TV", "2004-10-05").title;
+		const second = new Fixture(2, "Ao no Hako: Sennen", "TV", "2022-10-11").title;
+
+		const { parts } = new Franchise(
+			[
+				first,
+				{
+					...second,
+					title: "Blue Box: A Thousand Years",
+				},
+			],
+			[],
+		);
+
+		expect(parts.map((part) => part.role)).toEqual(["season", "season"]);
 	});
 
 	test("drops the marks a title wraps its own name in", () => {

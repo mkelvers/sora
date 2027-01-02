@@ -1,6 +1,9 @@
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { sqlConnection } from "../database/client";
+import { animeSearch } from "../database/schema/catalog";
+import { series } from "../database/schema/series";
 import { Name } from "./name";
 import { storedTitles, storeTitles, titleSources } from "./sql/shown-titles.generated";
 import { TitleText } from "./title-text";
@@ -34,6 +37,12 @@ export interface TitleSources {
 	predecessors: number;
 	tmdb: TmdbName | null;
 }
+
+/**
+ * AniList's own title of a series, without the synonym it may be shown by.
+ * Needs the series' search entry joined.
+ */
+export const officialTitle = sql<string>`coalesce(${animeSearch.english}, ${animeSearch.romaji}, ${animeSearch.native}, ${series.title})`;
 
 export class ShownTitle {
 	// AniList does not say what language a synonym is in, so "Blue Box Temporada 3" must not pass.

@@ -57,7 +57,7 @@ import { FranchiseWalk } from "./franchise-walk";
 import { Listing } from "./listing";
 import { ReleaseAge } from "./release-age";
 import { classify } from "./roles";
-import { shownTitles } from "./shown-title";
+import { officialTitle, shownTitles } from "./shown-title";
 
 type SeriesRow = typeof series.$inferSelect;
 
@@ -111,16 +111,31 @@ class Title {
 	async franchise(): Promise<FranchisePart[]> {
 		const row = this.#row;
 		const { ids, crossovers, apart } = await new FranchiseWalk(row.anilistId).reach();
-		const rows = await db.select().from(series).where(inArray(series.anilistId, ids));
+
+		const rows = await db
+			.select({
+				officialTitle,
+				series,
+			})
+			.from(series)
+			.leftJoin(animeSearch, eq(animeSearch.anilistId, series.anilistId))
+			.where(inArray(series.anilistId, [row.anilistId, ...ids]));
+
+		// A synonym confirmed for a mini anime must not move it among the seasons.
+		const officialTitleOf = new Map(rows.map((found) => [found.series.id, found.officialTitle]));
+		const ownTitle = officialTitleOf.get(row.id) ?? row.title;
 
 		const entries = [
 			row,
-			...rows.filter(
-				(other) =>
-					!crossovers.has(other.anilistId) ||
-					isNamedAfter(row.title, other.title) ||
-					isNamedAfter(other.title, row.title),
-			),
+			...rows
+				.filter(
+					(other) =>
+						other.series.id !== row.id &&
+						(!crossovers.has(other.series.anilistId) ||
+							isNamedAfter(ownTitle, other.officialTitle) ||
+							isNamedAfter(other.officialTitle, ownTitle)),
+				)
+				.map((other) => other.series),
 		];
 
 		const [cards, relations, searched] = await Promise.all([
@@ -177,6 +192,7 @@ class Title {
 					anilistId: title.anilistId,
 					episodeCount: card?.episode_count ?? 0,
 					format: card?.format ?? null,
+					officialTitle: officialTitleOf.get(title.id) ?? title.title,
 					seriesId: title.id,
 					startDate: title.startDate,
 					title: card?.title ?? title.title,

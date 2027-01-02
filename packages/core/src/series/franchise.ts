@@ -6,7 +6,10 @@ import { Name } from "./name";
 export interface FranchiseTitle {
 	seriesId: string;
 	anilistId: number;
+	/** What the picker shows. */
 	title: string;
+	/** AniList's own, which decides the titles that belong together whatever they are shown by. */
+	officialTitle: string;
 	format: AnimeFormat | null;
 	/** `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`; `null` when unknown. */
 	startDate: string | null;
@@ -201,7 +204,7 @@ export class Franchise {
 		const links = this.#links;
 		const selected = this.#selected;
 		const current = byRelease.find((title) => title.anilistId === options.currentId);
-		const base = new Name(selected?.title ?? "").plain;
+		const base = new Name(selected?.officialTitle ?? "").plain;
 		let continuity = new Set<number>();
 
 		if (selected) {
@@ -226,7 +229,7 @@ export class Franchise {
 			}
 
 			if (links.length === 0) {
-				return Franchise.#isSeason(title) && new Name(title.title).without(base) !== null;
+				return Franchise.#isSeason(title) && new Name(title.officialTitle).without(base) !== null;
 			}
 
 			const continues =
@@ -360,7 +363,7 @@ export class Franchise {
 				title !== opening &&
 				(Franchise.#isSeason(title) || !Franchise.#isSeason(opening)) &&
 				crossovers?.includes(title.anilistId) &&
-				isNamedAfter(opening.title, title.title),
+				isNamedAfter(opening.officialTitle, title.officialTitle),
 		);
 
 		return namedAfter ?? opening;
@@ -370,7 +373,7 @@ export class Franchise {
 		const byRelease = this.#byRelease;
 		const links = this.#links;
 		const sideStories = this.#options.sideStories ?? [];
-		const base = new Name(selected.title).plain;
+		const base = new Name(selected.officialTitle).plain;
 		const joined = Franchise.#component(links, selected.anilistId);
 
 		const sideChain = (title: FranchiseTitle) =>
@@ -385,7 +388,7 @@ export class Franchise {
 				apart.has(title.anilistId) ||
 				!links.some(([left, right]) => left === title.anilistId || right === title.anilistId) ||
 				!Franchise.#isSeason(title) ||
-				new Name(new Name(title.title).plain).without(base) === null ||
+				new Name(new Name(title.officialTitle).plain).without(base) === null ||
 				sideChain(title);
 
 			if (separate) {

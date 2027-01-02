@@ -7,7 +7,7 @@ import type { Job, JobHelpers } from "graphile-worker";
 import * as search from "../catalog/queries/search";
 import { searchText } from "../catalog/queries/titles";
 import { db } from "../database/client";
-import { animeSearch, tmdbResponse } from "../database/schema/catalog";
+import { anime, animeSearch, tmdbResponse } from "../database/schema/catalog";
 import { series, titleRelation, tmdbMapping } from "../database/schema/series";
 import { syncIndex, syncIndexTask } from "../scheduler/jobs/search";
 import { titles } from "./queries";
@@ -51,7 +51,8 @@ const catalogue = {
 			...names,
 			genres: [],
 			isAdult: false,
-			popularity: 1,
+			// A less watched extra is never listed on its show's page.
+			popularity: 2000,
 			searchText: searchText([entry.english, entry.romaji, ...synonyms]),
 			synonyms,
 			trending: 0,
@@ -79,6 +80,46 @@ const catalogue = {
 				seriesId: id,
 			});
 		}
+	},
+
+	async describe(anilistId: number, format: "ONA" | "TV") {
+		await db.insert(anime).values({
+			anilistId,
+			media: {
+				averageScore: null,
+				bannerImage: null,
+				countryOfOrigin: null,
+				coverImage: null,
+				description: null,
+				duration: null,
+				endDate: null,
+				episodes: null,
+				format,
+				genres: [],
+				id: anilistId,
+				idMal: null,
+				isAdult: false,
+				nextAiringEpisode: null,
+				popularity: null,
+				recommendations: null,
+				relations: null,
+				season: null,
+				seasonYear: null,
+				source: null,
+				staff: null,
+				startDate: null,
+				status: "NOT_YET_RELEASED",
+				studios: null,
+				synonyms: [],
+				tags: [],
+				title: {
+					english: null,
+					native: null,
+					romaji: `Anime ${anilistId}`,
+				},
+			},
+			refreshedAt: new Date(),
+		});
 	},
 
 	async shown() {
@@ -134,7 +175,7 @@ beforeEach(async () => {
 	// A refresh reads the whole catalogue. Keep it on the fixtures even when
 	// the integration suite runs on a populated development database.
 	await Promise.all(
-		[animeSearch, series, titleRelation, tmdbMapping, tmdbResponse].map((table) => {
+		[anime, animeSearch, series, titleRelation, tmdbMapping, tmdbResponse].map((table) => {
 			const name = sql.identifier(getTableName(table));
 
 			return db.execute(sql`
@@ -201,6 +242,56 @@ test("a new season is shown by the synonym its prequels confirm, until AniList n
 		"Blue Box Season 2",
 		"Blue Box: The Final Serve",
 	]);
+});
+
+test("a mini anime shown by its English synonym stays out of its show's seasons", async () => {
+	await catalogue.index({
+		anilistId: 6,
+		english: "My Tiny Senpai",
+		romaji: "Uchi no Kaisha no Chiisai Senpai no Hanashi",
+		startDate: "2023-07-02",
+	});
+	await catalogue.index({
+		anilistId: 7,
+		english: null,
+		romaji: "Uchi no Kaisha no Chiisai Senpai no Hanashi Mini Anime",
+		startDate: "2023-07-08",
+		synonyms: ["My Tiny Senpai Mini Anime"],
+	});
+	await catalogue.store(6, "My Tiny Senpai");
+	await catalogue.store(7, "Uchi no Kaisha no Chiisai Senpai no Hanashi Mini Anime");
+	await catalogue.describe(6, "TV");
+	await catalogue.describe(7, "ONA");
+	await db.update(series).set({ status: "NOT_YET_RELEASED" });
+	await db.insert(titleRelation).values({
+		anilistId: 7,
+		position: 0,
+		relation: "SIDE_STORY",
+		seriesId: "series-6",
+	});
+	await db.insert(tmdbMapping).values({
+		anilistId: 7,
+		episodes: [],
+		mediaType: "tv",
+		resolvedAt: new Date(),
+		seasonNumber: 0,
+		tmdbId: 88,
+	});
+	await db.insert(tmdbResponse).values({
+		data: { name: "My Tiny Senpai" },
+		fetchedAt: new Date(),
+		key: "show",
+		path: "/tv/88",
+	});
+
+	await shownTitles.refresh();
+
+	expect(await catalogue.shown()).toEqual(["My Tiny Senpai", "My Tiny Senpai Mini Anime"]);
+
+	const { related, seasons } = await titles.get("series-6");
+
+	expect(seasons.map((part) => part.series_id)).toEqual(["series-6"]);
+	expect(related.map((part) => part.series_id)).toEqual(["series-7"]);
 });
 
 test("a stored series is renamed after the TMDB title it is matched to", async () => {
