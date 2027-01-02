@@ -180,15 +180,18 @@
 
 	{@render children?.()}
 
-	<Button
-		variant="icon"
-		aria-label={player.fullscreen ? "Exit fullscreen" : "Fullscreen"}
-		onclick={player.toggleFullscreen}
-	>
-		{#if player.fullscreen}
-			<CornersInIcon size="1.5rem" weight="bold" />
-		{:else}
-			<CornersOutIcon size="1.5rem" weight="bold" />
-		{/if}
-	</Button>
+	{#if player.fullscreenTarget}
+		<Button
+			variant="icon"
+			disabled={player.fullscreenTarget === "video" && player.readyState === 0}
+			aria-label={player.fullscreen ? "Exit fullscreen" : "Fullscreen"}
+			onclick={player.toggleFullscreen}
+		>
+			{#if player.fullscreen}
+				<CornersInIcon size="1.5rem" weight="bold" />
+			{:else}
+				<CornersOutIcon size="1.5rem" weight="bold" />
+			{/if}
+		</Button>
+	{/if}
 </div>

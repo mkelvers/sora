@@ -563,6 +563,7 @@
 	}}
 >
 	<video
+		bind:this={player.video}
 		bind:currentTime={player.time}
 		bind:duration={player.duration}
 		bind:buffered={player.buffered}

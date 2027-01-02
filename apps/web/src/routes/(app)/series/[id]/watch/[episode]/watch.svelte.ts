@@ -9,6 +9,7 @@ import { on } from "svelte/events";
 import { createSubscriber } from "svelte/reactivity";
 import { z } from "zod";
 
+import { targetOf } from "./fullscreen";
 import { fitQuality, HlsStream, loadHls } from "./hls-stream";
 import type { Quality } from "./hls-stream";
 import { PointerInput } from "./pointer-input";
@@ -43,6 +44,7 @@ export class Player {
 
 	root?: HTMLElement;
 	frame?: HTMLCanvasElement;
+	video = $state.raw<HTMLVideoElement>();
 	holdingFrame = $state(false);
 	paused = $state(false);
 	time = $state(0);
@@ -83,6 +85,12 @@ export class Player {
 			!this.paused &&
 			!this.buffered.some((range) => range.start <= this.time && this.time + 0.5 < range.end),
 	);
+
+	fullscreenTarget = $derived.by(() => {
+		if (this.video) {
+			return targetOf(document, this.video);
+		}
+	});
 
 	hidden = $derived(this.idle && (!this.paused || this.#dismissed));
 
@@ -187,8 +195,10 @@ export class Player {
 	toggleFullscreen = () => {
 		if (document.fullscreenElement) {
 			document.exitFullscreen();
-		} else {
+		} else if (this.fullscreenTarget === "player") {
 			this.root?.requestFullscreen();
+		} else if (this.video?.webkitSupportsFullscreen) {
+			this.video.webkitEnterFullscreen?.();
 		}
 	};
 
