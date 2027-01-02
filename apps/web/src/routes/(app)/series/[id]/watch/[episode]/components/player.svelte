@@ -704,17 +704,17 @@
 	</div>
 
 	<header
-		class="z-1 flex items-center gap-3 self-start bg-[linear-gradient(rgb(0_0_0/0.6),transparent)] px-4 pt-4 pb-10 transition-opacity duration-200 text-shadow-md in-[.idle:not(:has(:popover-open))]:pointer-events-none in-[.idle:not(:has(:popover-open))]:opacity-0 sm:bg-[linear-gradient(rgb(0_0_0/0.45),transparent)]"
+		class="pointer-events-none z-1 flex items-center gap-3 self-start bg-[linear-gradient(rgb(0_0_0/0.6),transparent)] px-4 pt-4 pb-10 transition-opacity duration-200 text-shadow-md in-[.idle:not(:has(:popover-open))]:opacity-0 sm:bg-[linear-gradient(rgb(0_0_0/0.45),transparent)]"
 	>
 		<Button
 			href={back}
 			variant="icon"
-			class="text-white drop-shadow-md hover:text-white focus-visible:outline-white"
+			class="pointer-events-auto text-white drop-shadow-md hover:text-white focus-visible:outline-white in-[.idle:not(:has(:popover-open))]:pointer-events-none"
 			aria-label="Back to {series.title}"
 		>
 			<CaretLeftIcon size="1.75rem" weight="bold" />
 		</Button>
-		<h1 class="min-w-0">
+		<h1 class="pointer-events-auto min-w-0 in-[.idle:not(:has(:popover-open))]:pointer-events-none">
 			<span class="block truncate text-base font-semibold">{series.title}</span>
 			<span class="block truncate text-sm text-foreground/80">{heading}</span>
 		</h1>
