@@ -6,15 +6,18 @@
 	import Tabs from "$lib/components/ui/tabs.svelte";
 	import { mascots } from "$lib/mascots";
 	import { pollWhileVisible } from "$lib/utils";
+	import { getContinueWatching } from "$routes/(app)/(home)/home.remote";
 	import { act } from "$routes/(app)/notice.svelte";
 	import { attempt } from "@sora/shared";
 	import { ChecksIcon } from "phosphor-svelte";
-	import { onMount } from "svelte";
+	import { onMount, untrack } from "svelte";
 
 	import { getLatest, getUnread, markRead } from "../notifications.remote";
 	import Notification from "./notification.svelte";
 
 	const notifications = getLatest();
+	const continuing = getContinueWatching();
+	const known = new Set<string>();
 
 	let opened = $state(false);
 
@@ -97,6 +100,24 @@
 		if (loaded) {
 			getUnread().set(loaded.unread);
 		}
+	});
+
+	$effect(() => {
+		const added = items.map((item) => item.id).filter((id) => !known.has(id));
+
+		if (!added.length) {
+			return;
+		}
+
+		untrack(async () => {
+			const { error } = await attempt(continuing.refresh());
+
+			if (!error) {
+				for (const id of added) {
+					known.add(id);
+				}
+			}
+		});
 	});
 </script>
 
