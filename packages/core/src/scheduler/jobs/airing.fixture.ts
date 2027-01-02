@@ -70,6 +70,8 @@ export class Airing {
 		});
 		await db.insert(series).values({
 			anilistId: this.anilistId,
+			// Left to the database, its clock could put this after the layouts the test queues.
+			createdAt: new Date(0),
 			id: this.id,
 			key: `anilist:${this.anilistId}`,
 			kind: "standalone",

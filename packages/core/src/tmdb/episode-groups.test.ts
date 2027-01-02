@@ -44,6 +44,7 @@ const { tmdb } = connect({
 									...episode,
 									episode_number: 25,
 									id: 3,
+									overview: "The Straw Hats plus Vivi &amp; Ace cross the desert.",
 								},
 							],
 							name: "Part 3",
@@ -97,6 +98,14 @@ test("loads episode groups in order and retains canonical episode numbers", asyn
 		],
 	]);
 	expect(requests).toEqual(["/tv/45790/episode_groups", "/tv/episode_group/anime-parts"]);
+});
+
+test("decodes the HTML codes TMDB sends in an overview", async () => {
+	const [groups] = await getEpisodeGroups(45_790, tmdb);
+
+	expect(groups?.at(-1)?.episodes.map((entry) => entry.overview)).toEqual([
+		"The Straw Hats plus Vivi & Ace cross the desert.",
+	]);
 });
 
 test("makes no detail requests for shows without episode groups", async () => {

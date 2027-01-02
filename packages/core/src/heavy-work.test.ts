@@ -367,6 +367,33 @@ describe("HeavyWork", () => {
 		expect(performance.now() - startedAt).toBeLessThan(2000);
 	});
 
+	test("is on hold while a command waits for power, before it starts or paused", async () => {
+		await supplies.laptop(50);
+		const work = new HeavyWork(new PowerSupplies(supplies.folder), unknownMemory, 20);
+		expect(work.isOnHold).toBe(false);
+
+		const finished = work.run(["sleep", "0.5"], {
+			timeoutMs: 5000,
+		});
+
+		await Bun.sleep(100);
+		expect(work.isOnHold).toBe(true);
+
+		await supplies.laptop(78);
+		await Bun.sleep(150);
+		expect(work.isOnHold).toBe(false);
+
+		await supplies.laptop(50);
+		await Bun.sleep(100);
+		expect(work.isOnHold).toBe(true);
+
+		await supplies.laptop(78);
+		expect(await finished).toMatchObject({
+			code: 0,
+		});
+		expect(work.isOnHold).toBe(false);
+	});
+
 	test("leaves no listener on its signal once a command exits", async () => {
 		const work = new HeavyWork(
 			new PowerSupplies(path.join(supplies.folder, "missing")),

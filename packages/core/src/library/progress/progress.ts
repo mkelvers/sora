@@ -200,6 +200,7 @@ export const progress = {
 					eq(episodeProgress.rewatch, await viewer.rewatching(address.seriesId)),
 				),
 			);
+		await watchlist.followUnwatching(userId, address.seriesId);
 	},
 
 	async markWatched(userId: string, seriesId: string, episode?: number) {
@@ -351,6 +352,7 @@ export const progress = {
 			dismissal: true,
 			rewatch: true,
 		});
+		await watchlist.followUnwatching(userId, seriesId);
 	},
 
 	async rewatch(userId: string, seriesId: string) {

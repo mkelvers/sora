@@ -172,6 +172,55 @@ export const watchlist = {
 			);
 	},
 
+	async followUnwatching(userId: string, seriesId: string) {
+		const episodes = await titles.episodes(seriesId);
+
+		const played = and(
+			eq(episodeProgress.userId, seriesState.userId),
+			eq(episodeProgress.seriesId, seriesState.seriesId),
+			inArray(
+				episodeProgress.episode,
+				episodes.map(({ number }) => number),
+			),
+		);
+
+		const ofSeries = and(
+			eq(seriesState.userId, userId),
+			eq(seriesState.seriesId, seriesId),
+			// Starting a rewatch says the series was watched, whatever is marked in it.
+			isNull(seriesState.rewatchStartedAt),
+		);
+
+		await db
+			.update(seriesState)
+			.set({
+				status: "plan_to_watch",
+				statusChangedAt: sql`now()`,
+			})
+			.where(
+				and(
+					ofSeries,
+					inArray(seriesState.status, ["completed", "watching"]),
+					eq(db.$count(episodeProgress, played), 0),
+				),
+			);
+
+		// What is left of a completed series here is an episode played partway.
+		await db
+			.update(seriesState)
+			.set({
+				status: "watching",
+				statusChangedAt: sql`now()`,
+			})
+			.where(
+				and(
+					ofSeries,
+					eq(seriesState.status, "completed"),
+					eq(db.$count(episodeProgress, and(played, eq(episodeProgress.finished, true))), 0),
+				),
+			);
+	},
+
 	async list(userId: string): Promise<WatchlistEntry[]> {
 		const rows = await db
 			.select({

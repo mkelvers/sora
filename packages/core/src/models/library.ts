@@ -157,7 +157,7 @@ export const WatchlistStatusSchema = z
 	.enum(["watching", "plan_to_watch", "completed", "dropped"])
 	.meta({
 		description:
-			"Where the profile is with a title on its watchlist. The profile picks it, and playing an episode moves it on: playing any part of an episode makes the title `watching`, and finishing every episode of a title that has finished airing, in any order, makes it `completed`; on a rewatch, finishing the last one does. Either adds a title that was not listed. A title whose episodes were all finished before it finished airing becomes `completed` then. A `completed` title stays completed until another episode of it comes out, which makes it `watching` again for a profile that finished all the others, and a `dropped` one is picked back up only when an episode is finished.",
+			"Where the profile is with a title on its watchlist. The profile picks it, and playing an episode moves it on: playing any part of an episode makes the title `watching`, and finishing every episode of a title that has finished airing, in any order, makes it `completed`; on a rewatch, finishing the last one does. Either adds a title that was not listed. A title whose episodes were all finished before it finished airing becomes `completed` then. A `completed` title stays completed until another episode of it comes out, which makes it `watching` again for a profile that finished all the others, and a `dropped` one is picked back up only when an episode is finished. Marking episodes unwatched until none is watched makes a `completed` or `watching` title `plan_to_watch`, or `watching` while part of an episode is still played.",
 		id: "WatchlistStatus",
 	});
 
@@ -262,7 +262,7 @@ export const SeriesProgressSchema = z
 export const NotificationSchema = z
 	.object({
 		episode_title: z.string().nullable().meta({
-			description: "The title of `last_episode`.",
+			description: "The title of `last_episode`; null when the profile hides spoilers.",
 		}),
 		first_episode: z.number().int().nullable().meta({
 			description: "The first episode that came out, or was dubbed, from 1; null for `announced`.",
@@ -281,7 +281,7 @@ export const NotificationSchema = z
 		}),
 		message: z.string().meta({
 			description: "What came out, as a sentence to show under the title.",
-			example: "Episode 13 is out. Settle in and catch up.",
+			example: "Episode 13 is out.",
 		}),
 		released_at: z.string().meta({
 			description:
@@ -291,7 +291,7 @@ export const NotificationSchema = z
 		series: CardSchema,
 		still_url: z.string().nullable().meta({
 			description:
-				"A still of `last_episode`, or of the first episode for a premiere; null for `announced`.",
+				"The stored still of `last_episode`, or of the first episode for a premiere; null when it has none, for `announced`, and when the profile hides spoilers. A film's is its `series.backdrop_url` when it has one.",
 		}),
 		unread: z.boolean().meta({
 			description: "Whether the profile has not marked it read.",

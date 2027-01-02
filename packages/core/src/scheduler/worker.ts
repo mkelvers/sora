@@ -1,7 +1,9 @@
+import { hour, minute } from "@sora/shared";
 import type { Task } from "graphile-worker";
 
 import { aniListPriority } from "../anilist/client";
 import { config } from "../config";
+import { heavyWork } from "../heavy-work";
 import { upscaler } from "../series/realesrgan";
 import { upscales } from "../series/upscale";
 import { fillEmptyCatalog } from "./first-start";
@@ -17,6 +19,7 @@ import { lookUp } from "./jobs/episodes";
 import { storeImages, storeImagesTask } from "./jobs/featured-images";
 import { syncTmdb, syncTmdbTask } from "./jobs/hints";
 import { rematchOutdated, rematchOutdatedTask } from "./jobs/mappings";
+import { correctBroken, correctBrokenTask } from "./jobs/overviews";
 import { divideSeasons, divideSeasonsTask } from "./jobs/parts";
 import { pollAniKoto, watchAnikoto, watchAnikotoTask } from "./jobs/releases";
 import { backfillSeries, backfillSeriesTask, syncIndex, syncIndexTask } from "./jobs/search";
@@ -49,6 +52,7 @@ import {
 	trackAiringTask,
 	upscaleBackdropTask,
 } from "./queue";
+import { recurring } from "./recurring";
 import { startTested } from "./start-tested";
 
 /** The running scheduler. */
@@ -80,7 +84,7 @@ export const scheduler = {
 			// and serves the most urgent job first, so more slots cost it nothing.
 			concurrency: 8,
 			connectionString: config.databaseUrl,
-			crontab: [
+			parsedCronItems: recurring([
 				`0 * * * * ${reviveChecksTask}`,
 				`30 4 * * * ${discoverEntriesTask}`,
 				// As far apart as `runEveryMs` says.
@@ -110,7 +114,10 @@ export const scheduler = {
 				`*/10 * * * * ${refreshStaleTask} ?priority=5`,
 				`50 * * * * ${storeFactsTask} ?priority=5`,
 				`*/10 * * * * ${rematchOutdatedTask} ?priority=5`,
-			].join("\n"),
+				`35 * * * * ${correctBrokenTask} ?fill=1h&priority=5`,
+			]),
+			// In 42 hours of production it was never full for more than six minutes without a job ending.
+			stuckAfterMs: hour,
 			taskList: failWithoutRetry(
 				JobPriority.applyTo({
 					[trackAiringTask]: track,
@@ -136,6 +143,7 @@ export const scheduler = {
 					[refreshStaleTask]: refreshStale,
 					[storeFactsTask]: storeFacts,
 					[rematchOutdatedTask]: rematchOutdated,
+					[correctBrokenTask]: correctBroken,
 				}),
 			),
 		});
@@ -153,6 +161,7 @@ export const scheduler = {
 			connectionString: config.databaseUrl,
 			// graphile-worker opens connections as jobs need them, up to this.
 			maxPoolSize: 24,
+			stuckAfterMs: 30 * minute,
 			taskList: failWithoutRetry(JobPriority.applyTo(waitedOnTasks)),
 		});
 
@@ -165,6 +174,7 @@ export const scheduler = {
 			concurrency: 12,
 			connectionString: config.databaseUrl,
 			maxPoolSize: 12,
+			stuckAfterMs: 30 * minute,
 			taskList: failWithoutRetry({
 				[lookupEpisodesTask]: (payload, helpers) =>
 					aniListPriority.run(
@@ -183,11 +193,12 @@ export const scheduler = {
 		const releases = await watched.run("releases", {
 			concurrency: 4,
 			connectionString: config.databaseUrl,
-			crontab: [
+			parsedCronItems: recurring([
 				`*/30 * * * * ${watchAnikotoTask} ?priority=-1`,
 				`0 0 * * * ${syncScheduleTask} ?id=dub-schedule&fill=1d&priority=-1`,
-			].join("\n"),
+			]),
 			maxPoolSize: 4,
+			stuckAfterMs: 30 * minute,
 			taskList: failWithoutRetry(
 				JobPriority.applyTo({
 					[watchAnikotoTask]: watchAnikoto,
@@ -207,6 +218,8 @@ export const scheduler = {
 			concurrency: 1,
 			connectionString: config.databaseUrl,
 			maxPoolSize: 2,
+			// Each stretch it reads may take ffmpeg five minutes, and an episode has many.
+			stuckAfterMs: 2 * hour,
 			taskList: failWithoutRetry({
 				[detectSegmentsTask]: detectSegments,
 			}),
@@ -225,7 +238,10 @@ export const scheduler = {
 				watched.run("upscaling", {
 					concurrency: 1,
 					connectionString: config.databaseUrl,
+					isOnHold: () => heavyWork.isOnHold,
 					maxPoolSize: 2,
+					// An upscale is killed after 15 minutes, not counting the time it waits for power.
+					stuckAfterMs: hour,
 					taskList: failWithoutRetry({
 						[upscaleBackdropTask]: enlargeBackdrop,
 					}),
