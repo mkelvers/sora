@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LoadFailed from "$lib/components/load-failed.svelte";
 	import Button from "$lib/components/ui/button.svelte";
 	import Dialog from "$lib/components/ui/dialog.svelte";
 	import Tooltip from "$lib/components/ui/tooltip.svelte";
@@ -6,6 +7,7 @@
 	import { act, notice } from "$routes/(app)/notice.svelte";
 	import NameForm from "$routes/(app)/watchlist/components/name-form.svelte";
 	import * as commands from "$routes/(app)/watchlist/lists.remote";
+	import { getLists } from "$routes/(app)/watchlist/watchlist.remote";
 	import type { List, Series } from "@sora/sdk";
 	import { CheckIcon, PlusIcon, XIcon } from "phosphor-svelte";
 
@@ -16,6 +18,7 @@
 	} = $props();
 
 	const library = getLibrary();
+	const query = getLists();
 	const lists = $derived(library.lists);
 	const holds = (list: List) => list.series_ids.includes(series.id);
 	const saved = $derived(lists.some(holds));
@@ -25,7 +28,7 @@
 	let creating = $state(false);
 
 	const start = () => {
-		naming = lists.length === 0;
+		naming = query.current?.length === 0;
 		open = true;
 	};
 
@@ -146,6 +149,16 @@
 				Create New List
 			</Button>
 		</div>
+	{/if}
+
+	{#if !query.current && query.error}
+		<ul class="px-4 pt-2">
+			<LoadFailed
+				message="Your lists couldn’t be loaded."
+				loading={query.loading}
+				retry={() => query.refresh()}
+			/>
+		</ul>
 	{/if}
 
 	{#if lists.length > 0}
