@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 
 import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
+import { anime } from "../../database/schema/catalog";
 import { episodeProgress, seriesState } from "../../database/schema/library";
 import { episodeDub } from "../../database/schema/playback";
 import { series, titleEpisode, titleRelation } from "../../database/schema/series";
@@ -328,6 +329,50 @@ describe("notifications across seasons", () => {
 			`${third}:2`,
 			`${second}:2:dub`,
 		]);
+	});
+
+	test("a title whose format is hidden is neither listed nor counted as unread", async () => {
+		await completeFirst();
+		await db.insert(anime).values({
+			anilistId: defined(anilistIds[1]),
+			media: {
+				averageScore: null,
+				bannerImage: null,
+				countryOfOrigin: null,
+				coverImage: null,
+				description: null,
+				duration: null,
+				endDate: null,
+				episodes: 2,
+				format: "TV_SHORT",
+				genres: [],
+				id: defined(anilistIds[1]),
+				idMal: null,
+				isAdult: false,
+				nextAiringEpisode: null,
+				popularity: null,
+				recommendations: null,
+				relations: null,
+				season: null,
+				seasonYear: null,
+				source: null,
+				staff: null,
+				startDate: null,
+				status: "RELEASING",
+				studios: null,
+				synonyms: [],
+				tags: [],
+				title: {
+					english: "Hidden short title",
+					native: null,
+					romaji: null,
+				},
+			},
+			refreshedAt: now,
+		});
+		const result = await notifications.list(profile, {}, now);
+		expect(result.items.map((item) => item.id)).toEqual([`${third}:2`]);
+		expect(result.unread).toBe(1);
 	});
 
 	test("watching after the releases does not notify about older episodes or dubs", async () => {
