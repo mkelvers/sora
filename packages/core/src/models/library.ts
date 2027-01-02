@@ -262,7 +262,7 @@ export const SeriesProgressSchema = z
 export const NotificationSchema = z
 	.object({
 		episode_title: z.string().nullable().meta({
-			description: "The title of `last_episode`.",
+			description: "The title of `last_episode`; null when the profile hides spoilers.",
 		}),
 		first_episode: z.number().int().nullable().meta({
 			description: "The first episode that came out, or was dubbed, from 1; null for `announced`.",
@@ -291,7 +291,7 @@ export const NotificationSchema = z
 		series: CardSchema,
 		still_url: z.string().nullable().meta({
 			description:
-				"A still of `last_episode`, or of the first episode for a premiere; null for `announced`.",
+				"A still of `last_episode`, or of the first episode for a premiere; null for `announced` and when the profile hides spoilers.",
 		}),
 		unread: z.boolean().meta({
 			description: "Whether the profile has not marked it read.",

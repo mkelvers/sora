@@ -388,6 +388,7 @@ export const notifications = {
 					return {
 						...group,
 						episode_title: null,
+						still_url: null,
 					};
 				}
 

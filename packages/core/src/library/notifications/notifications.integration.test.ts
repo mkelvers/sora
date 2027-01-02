@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 
 import { day, defined } from "@sora/shared";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
@@ -9,6 +9,7 @@ import { anime } from "../../database/schema/catalog";
 import { episodeProgress, seriesState } from "../../database/schema/library";
 import { episodeDub } from "../../database/schema/playback";
 import { series, titleEpisode, titleRelation } from "../../database/schema/series";
+import { preferences } from "../preferences/preferences";
 import { notifications } from "./notifications";
 
 describe("notifications across seasons", () => {
@@ -229,6 +230,46 @@ describe("notifications across seasons", () => {
 		expect(result.items.map((item) => item.id)).toEqual([`${third}:2`]);
 	});
 
+	const completeFirst = async () => {
+		await db.insert(seriesState).values({
+			addedAt: followedAt,
+			seriesId: first,
+			status: "completed",
+			statusChangedAt: followedAt,
+			userId: profile,
+		});
+	};
+
+	test("hiding spoilers leaves out the title and still of an episode", async () => {
+		await completeFirst();
+		const stillUrl = "https://image.tmdb.org/t/p/original/still.jpg";
+		await db
+			.update(titleEpisode)
+			.set({
+				stillUrl,
+				title: "The Hero",
+			})
+			.where(and(eq(titleEpisode.seriesId, second), eq(titleEpisode.number, 2)));
+
+		const shown = await notifications.list(profile, {}, now);
+		expect(shown.items.find((item) => item.id === `${second}:2`)).toMatchObject({
+			episode_title: "The Hero",
+			message: 'Episode 2, "The Hero", is out.',
+			still_url: stillUrl,
+		});
+
+		await preferences.updateProfile(profile, {
+			hide_spoilers: true,
+		});
+
+		const hidden = await notifications.list(profile, {}, now);
+		expect(hidden.items.find((item) => item.id === `${second}:2`)).toMatchObject({
+			episode_title: null,
+			message: "Episode 2 is out.",
+			still_url: null,
+		});
+	});
+
 	/** Stores an announced season after `third` and returns its ID. */
 	const announce = async (storedAt: Date): Promise<string> => {
 		const announced = `${profile}-announced`;
@@ -252,16 +293,6 @@ describe("notifications across seasons", () => {
 		});
 
 		return announced;
-	};
-
-	const completeFirst = async () => {
-		await db.insert(seriesState).values({
-			addedAt: followedAt,
-			seriesId: first,
-			status: "completed",
-			statusChangedAt: followedAt,
-			userId: profile,
-		});
 	};
 
 	test("an announced sequel notifies until it starts", async () => {
