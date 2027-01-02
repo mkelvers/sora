@@ -1,5 +1,4 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import { attempt, parseRetryAfter, second } from "@sora/shared";
 import { eq } from "drizzle-orm";
@@ -302,13 +301,11 @@ export const connect = ({ fetch, store }: AniListDependencies) => {
 		}
 
 		if (wait > 0) {
-			const waking = new AbortController();
-			wake = () => waking.abort();
-			await attempt(
-				sleep(wait, undefined, {
-					signal: waking.signal,
-				}),
-			);
+			const { promise: woken, resolve } = Promise.withResolvers<null>();
+			const timer = setTimeout(() => resolve(null), wait);
+			wake = () => resolve(null);
+			await woken;
+			clearTimeout(timer);
 			wake = null;
 			await sendWaiting();
 
