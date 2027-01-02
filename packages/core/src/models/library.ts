@@ -281,7 +281,7 @@ export const NotificationSchema = z
 		}),
 		message: z.string().meta({
 			description: "What came out, as a sentence to show under the title.",
-			example: "Episode 13 is out. Settle in and catch up.",
+			example: "Episode 13 is out.",
 		}),
 		released_at: z.string().meta({
 			description:

@@ -273,7 +273,7 @@ describe("notifications across seasons", () => {
 			id: `${announced}:announced`,
 			kind: "announced",
 			last_episode: null,
-			message: "A new season has been announced. It is set to start in April 2027.",
+			message: "A new season is coming in April 2027.",
 			released_at: releasedAt.toISOString(),
 			unread: true,
 		});
