@@ -8,7 +8,7 @@ import { mayGainEpisodes, catalog } from "../catalog/queries/anime";
 import { UnknownAnimeError } from "../errors";
 import { getLogoPath, imageUrl } from "../tmdb/resources";
 import type { TmdbMovie, TmdbShow } from "../tmdb/resources";
-import { franchiseRelations, loadByIds } from "./entries";
+import { franchiseRelations, idsRelatedBy, loadByIds } from "./entries";
 import { playableCount } from "./episodes";
 import { LaidOutEpisode } from "./laid-out-episode";
 import { Mapper } from "./mapper";
@@ -16,6 +16,8 @@ import { mappedEpisodes } from "./mapping";
 import { MatchedTitle } from "./matched-title";
 import type { EpisodeLink } from "./matching";
 import { Overview } from "./overview";
+import { shownTitles } from "./shown-title";
+import type { TmdbName } from "./shown-title";
 
 /**
  * Identifies the TMDB title an AniList entry was matched to:
@@ -174,6 +176,32 @@ export const layOut = async (anilistId: number): Promise<SeriesLayout> => {
 	const episodes = layoutEpisodes(card, links, show, movie);
 	let shownKind: SeriesKind = "standalone";
 	let logoUrl: string | null = null;
+	let tmdb: TmdbName | null = null;
+
+	if (show) {
+		tmdb = {
+			kind: "tv",
+			name: show.name,
+			season: mapping.seasonNumber,
+		};
+	}
+
+	if (movie) {
+		tmdb = {
+			kind: "movie",
+			name: movie.title,
+			season: null,
+		};
+	}
+
+	// The search index has AniList's latest titles; a stored card can be months old.
+	const shown = await shownTitles.of([
+		{
+			anilistId,
+			near: idsRelatedBy(entry, new Set<MediaRelation>(["SEQUEL", "PREQUEL"])),
+			tmdb,
+		},
+	]);
 
 	if (kind !== "anilist") {
 		shownKind = kind;
@@ -222,7 +250,7 @@ export const layOut = async (anilistId: number): Promise<SeriesLayout> => {
 		}),
 		startDate,
 		status: card.status,
-		title: card.title.display,
+		title: shown.get(anilistId) ?? card.title.display,
 		useAniListAirings: mapping.method !== "compilation",
 	};
 };
