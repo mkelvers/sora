@@ -232,7 +232,9 @@ describe("Message", () => {
 				},
 				season,
 			).text,
-		).toBe('Episode 5, "The Hero", is out.');
+		).toBe(
+			'Episode 5, "The Hero", is now available to watch. You can find it in the episode list on the season\'s page.',
+		);
 		expect(
 			new Message(
 				{
@@ -242,13 +244,24 @@ describe("Message", () => {
 				},
 				season,
 			).text,
-		).toBe("Episode 5 is out.");
+		).toBe(
+			"Episode 5 is now available to watch. You can find it in the episode list on the season's page.",
+		);
 	});
 
 	test.each([
-		["Episode 5", "Episode 5 is out."],
-		["Episode 720", "Episode 5 is out."],
-		["Episode 720: The Hero", 'Episode 5, "Episode 720: The Hero", is out.'],
+		[
+			"Episode 5",
+			"Episode 5 is now available to watch. You can find it in the episode list on the season's page.",
+		],
+		[
+			"Episode 720",
+			"Episode 5 is now available to watch. You can find it in the episode list on the season's page.",
+		],
+		[
+			"Episode 720: The Hero",
+			'Episode 5, "Episode 720: The Hero", is now available to watch. You can find it in the episode list on the season\'s page.',
+		],
 	])("shows the title %p only when it is a real one", (title, message) => {
 		expect(
 			new Message(
@@ -272,7 +285,9 @@ describe("Message", () => {
 				},
 				season,
 			).text,
-		).toBe("Episodes 4 and 5 are out.");
+		).toBe(
+			"2 new episodes are now available to watch, episodes 4 through 5. You can find them in the episode list on the season's page.",
+		);
 		expect(
 			new Message(
 				{
@@ -282,7 +297,9 @@ describe("Message", () => {
 				},
 				season,
 			).text,
-		).toBe("Episodes 2 to 5 are out.");
+		).toBe(
+			"4 new episodes are now available to watch, episodes 2 through 5. You can find them in the episode list on the season's page.",
+		);
 	});
 
 	test("says a season started with the episodes that are out", () => {
@@ -296,7 +313,9 @@ describe("Message", () => {
 				},
 				season,
 			).text,
-		).toBe('The season has started. Episode 1, "Departure", is out.');
+		).toBe(
+			'The season has started. Episode 1, "Departure", is now available to watch, and you can open the season\'s page to see its episode list.',
+		);
 		expect(
 			new Message(
 				{
@@ -307,7 +326,9 @@ describe("Message", () => {
 				},
 				season,
 			).text,
-		).toBe("The season has started. Episodes 1 to 12 are out.");
+		).toBe(
+			"The season has started with 12 episodes available to watch. Episodes 1 through 12 are listed on the season's page.",
+		);
 	});
 
 	test("says which episodes were dubbed", () => {
@@ -319,7 +340,9 @@ describe("Message", () => {
 				},
 				season,
 			).text,
-		).toBe('Episode 5, "The Hero", is now dubbed in English.');
+		).toBe(
+			'The English dub of episode 5, "The Hero", is now available. You can switch to English audio in the player for this episode.',
+		);
 		expect(
 			new Message(
 				{
@@ -329,7 +352,9 @@ describe("Message", () => {
 				},
 				season,
 			).text,
-		).toBe("Episodes 1 to 5 are now dubbed in English.");
+		).toBe(
+			"English dubs are now available for episodes 1 through 5. You can choose English audio in the player for all 5 episodes.",
+		);
 	});
 
 	test("never numbers a film's episode", () => {
@@ -347,7 +372,9 @@ describe("Message", () => {
 				},
 				film,
 			).text,
-		).toBe("The film is out.");
+		).toBe(
+			"The film is now available to watch in Sora. Open its page to see the available audio versions and start watching.",
+		);
 		expect(
 			new Message(
 				{
@@ -356,7 +383,9 @@ describe("Message", () => {
 				},
 				film,
 			).text,
-		).toBe("The film is now dubbed in English.");
+		).toBe(
+			"The English dub is now available. You can choose the dubbed version when you start the film.",
+		);
 	});
 
 	test("says when an announced title comes, if that is known", () => {
@@ -365,14 +394,18 @@ describe("Message", () => {
 				...season,
 				startDate: "2027-04",
 			}).text,
-		).toBe("A new season is coming in April 2027.");
-		expect(new Message(announced, season).text).toBe("A new season has been announced.");
+		).toBe("A new season has been announced. It is set to start in April 2027.");
+		expect(new Message(announced, season).text).toBe(
+			"A new season has been announced. No start date has been set yet.",
+		);
 		expect(
 			new Message(announced, {
 				...film,
 				startDate: "2027-04-04",
 			}).text,
-		).toBe("A new film is coming on April 4, 2027.");
-		expect(new Message(announced, film).text).toBe("A new film has been announced.");
+		).toBe("A new film has been announced. It is set to start on April 4, 2027.");
+		expect(new Message(announced, film).text).toBe(
+			"A new film has been announced. No start date has been set yet.",
+		);
 	});
 });

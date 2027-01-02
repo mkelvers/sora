@@ -254,7 +254,8 @@ describe("notifications across seasons", () => {
 		const shown = await notifications.list(profile, {}, now);
 		expect(shown.items.find((item) => item.id === `${second}:2`)).toMatchObject({
 			episode_title: "The Hero",
-			message: 'Episode 2, "The Hero", is out.',
+			message:
+				'Episode 2, "The Hero", is now available to watch. You can find it in the episode list on the season\'s page.',
 			still_url: stillUrl,
 		});
 
@@ -265,7 +266,8 @@ describe("notifications across seasons", () => {
 		const hidden = await notifications.list(profile, {}, now);
 		expect(hidden.items.find((item) => item.id === `${second}:2`)).toMatchObject({
 			episode_title: null,
-			message: "Episode 2 is out.",
+			message:
+				"Episode 2 is now available to watch. You can find it in the episode list on the season's page.",
 			still_url: null,
 		});
 	});
@@ -340,7 +342,7 @@ describe("notifications across seasons", () => {
 			id: `${announced}:announced`,
 			kind: "announced",
 			last_episode: null,
-			message: "A new season is coming in April 2027.",
+			message: "A new season has been announced. It is set to start in April 2027.",
 			released_at: releasedAt.toISOString(),
 			unread: true,
 		});

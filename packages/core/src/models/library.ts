@@ -281,7 +281,8 @@ export const NotificationSchema = z
 		}),
 		message: z.string().meta({
 			description: "What came out, as a sentence to show under the title.",
-			example: "Episode 13 is out.",
+			example:
+				"Episode 13 is now available to watch. You can find it in the episode list on the season's page.",
 		}),
 		released_at: z.string().meta({
 			description:
