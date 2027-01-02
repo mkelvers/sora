@@ -5,6 +5,8 @@ import type { Runner, RunnerOptions, TaskList } from "graphile-worker";
 
 import { db } from "../database/client";
 import { pool } from "../database/schema/scheduler";
+import { Occupancy } from "./occupancy";
+import type { OccupancyLimits } from "./occupancy";
 
 const logger = new Logger(consoleLogFactory).scope({
 	label: "pools",
@@ -12,15 +14,11 @@ const logger = new Logger(consoleLogFactory).scope({
 
 /** One of the pools a scheduler runs, as {@link pools.watch} sees it. */
 interface Watched {
-	concurrency: number;
 	/** Its graphile-worker ID, `null` until it starts its first job. */
 	id: string | null;
-	/** When it last started a job, or was started, in `performance.now()` milliseconds. */
-	lastStartedAt: number;
 	/** What it is called in the log. */
 	name: string;
-	/** The IDs of the jobs it runs now. */
-	running: Set<string>;
+	occupancy: Occupancy;
 	tasks: string[];
 }
 
@@ -32,21 +30,25 @@ export interface PoolWatch {
 	 */
 	run: (
 		name: string,
-		options: RunnerOptions & {
-			concurrency: number;
-			taskList: TaskList;
-		},
+		options: RunnerOptions &
+			OccupancyLimits & {
+				taskList: TaskList;
+			},
 	) => Promise<Runner>;
-	/** Rejects once a pool has stopped taking jobs; it never resolves. */
+	/** Rejects once a pool has stopped taking jobs or ending them; it never resolves. */
 	stalled: Promise<never>;
 	stop: () => Promise<void>;
 }
 
 export const pools = {
-	watch(): PoolWatch {
+	watch({
 		/** How often a scheduler says its pools are alive, and looks for dead ones. */
-		const heartbeatMs = 30_000;
-
+		heartbeatMs = 30_000,
+		start = run,
+	}: {
+		heartbeatMs?: number;
+		start?: typeof run;
+	} = {}): PoolWatch {
 		/**
 		 * How long a pool with a free slot may start no job while one of its jobs
 		 * is free to take. Far longer than graphile-worker's polling, so a pool
@@ -59,10 +61,14 @@ export const pools = {
 
 		let running = Promise.resolve();
 
+		const stopFor = (failure: string) => {
+			logger.error(`${failure}; stopping the scheduler`);
+			stall(new Error(failure));
+		};
+
 		const look = async (watched: Watched, now: Date) => {
 			const isQuiet =
-				watched.running.size < watched.concurrency &&
-				performance.now() - watched.lastStartedAt > stallAfterMs;
+				!watched.occupancy.isFull && watched.occupancy.sinceStart(performance.now()) > stallAfterMs;
 
 			if (!isQuiet) {
 				return;
@@ -100,10 +106,9 @@ export const pools = {
 				return;
 			}
 
-			const failure = `The ${watched.name} pool has started no job for ${stallAfterMs / minute} minutes, though ${waiting.task} job ${waiting.id} has been free to take that long`;
-
-			logger.error(`${failure}; stopping the scheduler`);
-			stall(new Error(failure));
+			stopFor(
+				`The ${watched.name} pool has started no job for ${stallAfterMs / minute} minutes, though ${waiting.task} job ${waiting.id} has been free to take that long`,
+			);
 		};
 
 		const beat = async () => {
@@ -186,6 +191,15 @@ export const pools = {
 		};
 
 		const tick = () => {
+			// Not part of the heartbeat, which a query that never ends would stop.
+			for (const { name, occupancy } of ours) {
+				const reason = occupancy.stuck(performance.now());
+
+				if (reason) {
+					stopFor(`The ${name} pool ${reason}`);
+				}
+			}
+
 			running = beatAfter(running);
 		};
 
@@ -194,23 +208,22 @@ export const pools = {
 
 		return {
 			run: async (name, options) => {
+				const occupancy = new Occupancy(options, performance.now());
+
 				const watched: Watched = {
-					concurrency: options.concurrency,
 					id: null,
-					lastStartedAt: performance.now(),
 					name,
-					running: new Set(),
+					occupancy,
 					tasks: Object.keys(options.taskList),
 				};
 
 				ours.push(watched);
 
-				const runner = await run(options);
+				const runner = await start(options);
 
 				// The pool's ID is known only from the jobs it locks.
 				runner.events.on("job:start", ({ job }) => {
-					watched.running.add(job.id);
-					watched.lastStartedAt = performance.now();
+					occupancy.start(job.id, job.task_identifier, performance.now());
 
 					if (job.locked_by && watched.id === null) {
 						watched.id = job.locked_by;
@@ -218,7 +231,7 @@ export const pools = {
 					}
 				});
 				runner.events.on("job:complete", ({ job }) => {
-					watched.running.delete(job.id);
+					occupancy.end(job.id);
 				});
 				runner.events.on("pool:gracefulShutdown", ({ message }) => {
 					logger.info(`The ${name} pool shuts down: ${message}`);
