@@ -1,3 +1,4 @@
+import { afterEditing } from "$routes/(auth)/profiles/destination";
 import { route, SoraError } from "@sora/sdk";
 import { attempt } from "@sora/shared";
 import { error, fail, redirect } from "@sveltejs/kit";
@@ -5,7 +6,7 @@ import { z } from "zod";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = ({ locals, params }) => {
+export const load: PageServerLoad = ({ locals, params, url }) => {
 	if (!locals.viewer) {
 		error(401, "Not signed in");
 	}
@@ -18,6 +19,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
 	}
 
 	return {
+		back: afterEditing(url),
 		choices: Array.from(
 			{
 				length: 11,
@@ -146,12 +148,6 @@ export const actions: Actions = {
 			throw updated.error;
 		}
 
-		const target = url.searchParams.get("redirect");
-
-		if (target) {
-			redirect(303, `/profiles?redirect=${encodeURIComponent(target)}`);
-		}
-
-		redirect(303, "/profiles");
+		redirect(303, afterEditing(url));
 	},
 };

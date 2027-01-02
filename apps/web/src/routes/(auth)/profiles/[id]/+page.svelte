@@ -117,9 +117,7 @@
 		<Button type="submit" variant="primary" class="max-sm:flex-1" loading={pending}>
 			Save Profile
 		</Button>
-		<Button href="/profiles{page.url.search}" variant="primary" class="max-sm:flex-1">
-			Cancel
-		</Button>
+		<Button href={data.back} variant="primary" class="max-sm:flex-1">Cancel</Button>
 		{#if data.deletable}
 			<div class="ml-auto flex justify-end max-sm:basis-full">
 				<Button

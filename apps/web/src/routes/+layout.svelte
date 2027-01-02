@@ -44,6 +44,14 @@
 	});
 </script>
 
+<svelte:window
+	onpageshow={(event) => {
+		if (event.persisted) {
+			location.reload();
+		}
+	}}
+/>
+
 <svelte:head>
 	<link rel="icon" href={favicon} />
 	<link rel="preconnect" href="https://image.tmdb.org" />
