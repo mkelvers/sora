@@ -112,7 +112,7 @@ export const scheduler = {
 				`50 * * * * ${storeFactsTask} ?priority=5`,
 				`*/10 * * * * ${rematchOutdatedTask} ?priority=5`,
 			]),
-			// In three days of production it was never full for more than six minutes without a job ending.
+			// In 42 hours of production it was never full for more than six minutes without a job ending.
 			stuckAfterMs: hour,
 			taskList: failWithoutRetry(
 				JobPriority.applyTo({
