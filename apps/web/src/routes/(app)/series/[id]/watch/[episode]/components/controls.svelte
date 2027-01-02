@@ -122,7 +122,7 @@
 	<Button
 		variant="icon"
 		aria-label={player.paused ? "Play" : "Pause"}
-		onclick={() => (player.paused = !player.paused)}
+		onclick={player.togglePlayback}
 	>
 		{#if player.paused}
 			<PlayIcon size="1.5rem" weight="fill" />

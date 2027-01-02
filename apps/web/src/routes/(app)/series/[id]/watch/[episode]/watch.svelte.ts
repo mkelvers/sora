@@ -160,6 +160,10 @@ export class Player {
 		this.#timer = setTimeout(() => (this.idle = true), 3000);
 	};
 
+	togglePlayback = () => {
+		this.paused = !this.paused;
+	};
+
 	toggleFullscreen = () => {
 		if (document.fullscreenElement) {
 			document.exitFullscreen();
@@ -199,7 +203,7 @@ export class Player {
 
 	onclick = () => {
 		if (!this.#dismissing) {
-			this.paused = !this.paused;
+			this.togglePlayback();
 		}
 	};
 
@@ -235,19 +239,18 @@ export class Player {
 			return;
 		}
 
-		const toggle = () => (this.paused = !this.paused);
 		const { next, previous } = this.#episodes();
 
 		const actions = new Map<string, () => void>(
 			Object.entries({
-				" ": toggle,
+				" ": this.togglePlayback,
 				ArrowDown: () => this.nudgeVolume(-0.1),
 				ArrowLeft: () => (this.time -= 10),
 				ArrowRight: () => (this.time += 10),
 				ArrowUp: () => this.nudgeVolume(0.1),
 				f: this.toggleFullscreen,
 				j: () => (this.time -= 10),
-				k: toggle,
+				k: this.togglePlayback,
 				l: () => (this.time += 10),
 				m: this.toggleMute,
 			}),
