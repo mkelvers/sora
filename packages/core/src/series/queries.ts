@@ -57,6 +57,7 @@ import { FranchiseWalk } from "./franchise-walk";
 import { Listing } from "./listing";
 import { ReleaseAge } from "./release-age";
 import { classify } from "./roles";
+import { shownTitles } from "./shown-title";
 
 type SeriesRow = typeof series.$inferSelect;
 
@@ -623,6 +624,8 @@ export const titles = {
 			let preparing: PreparingTitle[] = [];
 
 			if (!audio) {
+				const shown = await shownTitles.of(missing);
+
 				preparing = BrowsePage.preparing(missing, pageStart, perPage, (anilistId) => {
 					const entry = indexed.get(anilistId);
 
@@ -638,7 +641,7 @@ export const titles = {
 
 					return {
 						format: toFormat(entry.format),
-						title: entry.english ?? entry.romaji ?? entry.native,
+						title: shown.get(anilistId) ?? null,
 						year,
 					};
 				});
@@ -668,6 +671,8 @@ export const titles = {
 		let preparing: PreparingTitle[] = [];
 
 		if (!audio) {
+			const shown = await shownTitles.of(missing);
+
 			preparing = BrowsePage.preparing(missing, 0, Number.POSITIVE_INFINITY, (anilistId) => {
 				const anime = cards.get(anilistId);
 
@@ -677,7 +682,7 @@ export const titles = {
 
 				return {
 					format: anime.format,
-					title: anime.title.display,
+					title: shown.get(anilistId) ?? anime.title.display,
 					year: anime.seasonYear,
 				};
 			});
