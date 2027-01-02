@@ -27,6 +27,32 @@
 
 	let held = $state(-1);
 
+	const play = (slide: FeaturedCard) => {
+		const resume = library.resume.get(slide.start_id);
+		const episode = resume?.episode ?? 1;
+		const format = resume?.series.format ?? slide.format;
+		let verb = "Start Watching";
+
+		if (resume) {
+			verb = "Continue Watching";
+
+			if (resume.position_seconds > 0) {
+				verb = "Resume";
+			}
+		}
+
+		let label = `${verb} E${episode}`;
+
+		if (format === "MOVIE") {
+			label = verb;
+		}
+
+		return {
+			href: `/series/${slide.start_id}/watch/${episode}`,
+			label,
+		};
+	};
+
 	const near = (index: number, active: number) =>
 		[0, 1, featured.length - 1].includes((index - active + featured.length) % featured.length);
 </script>
@@ -150,13 +176,11 @@
 							class="pointer-events-auto mt-5 flex items-center gap-2 px-5 sm:px-10 lg:mt-6 lg:px-20"
 						>
 							{#if slide.episode_count > 0}
-								<Button
-									href="/series/{slide.start_id}/watch/1"
-									variant="primary"
-									class="max-sm:flex-1"
-								>
+								{const { href, label } = $derived(play(slide))}
+								<Button {href} variant="primary" class="min-w-0 max-sm:flex-1">
 									<PlayIcon size="1.2rem" weight="bold" />
-									{slide.format === "MOVIE" ? "Start Watching" : "Start Watching E1"}
+									<span class="truncate max-sm:hidden">{label}</span>
+									<span class="truncate sm:hidden">{label.replace(" Watching", "")}</span>
 								</Button>
 								<Tooltip text={listed ? "Remove from Watchlist" : "Add to Watchlist"}>
 									{#snippet children(trigger)}
