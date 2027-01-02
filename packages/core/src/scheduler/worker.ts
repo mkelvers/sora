@@ -17,6 +17,7 @@ import { lookUp } from "./jobs/episodes";
 import { storeImages, storeImagesTask } from "./jobs/featured-images";
 import { syncTmdb, syncTmdbTask } from "./jobs/hints";
 import { rematchOutdated, rematchOutdatedTask } from "./jobs/mappings";
+import { correctBroken, correctBrokenTask } from "./jobs/overviews";
 import { pollAniKoto, watchAnikoto, watchAnikotoTask } from "./jobs/releases";
 import { backfillSeries, backfillSeriesTask, syncIndex, syncIndexTask } from "./jobs/search";
 import {
@@ -108,6 +109,7 @@ export const scheduler = {
 				`*/10 * * * * ${refreshStaleTask} ?priority=5`,
 				`50 * * * * ${storeFactsTask} ?priority=5`,
 				`*/10 * * * * ${rematchOutdatedTask} ?priority=5`,
+				`35 * * * * ${correctBrokenTask} ?fill=1h&priority=5`,
 			].join("\n"),
 			taskList: failWithoutRetry(
 				JobPriority.applyTo({
@@ -133,6 +135,7 @@ export const scheduler = {
 					[refreshStaleTask]: refreshStale,
 					[storeFactsTask]: storeFacts,
 					[rematchOutdatedTask]: rematchOutdated,
+					[correctBrokenTask]: correctBroken,
 				}),
 			),
 		});
