@@ -14,23 +14,34 @@
 	{#snippet pending()}
 		<div class="page">
 			<div class="mx-auto max-w-7xl">
-				<h1 class="mb-8 text-2xl font-bold">Notifications</h1>
-				<div class="flex h-12 items-center gap-4 border-b border-border" aria-hidden="true">
-					<Skeleton class="h-4 w-12 sm:mx-5" />
-					<Skeleton class="h-4 w-12" />
+				<div class="-mt-1.5 mb-6.5 flex min-h-11 items-center">
+					<h1 class="text-2xl font-bold">Notifications</h1>
 				</div>
-				<ul class="flex flex-col gap-4 pt-6" aria-hidden="true">
-					{#each { length: 3 }, index (index)}
-						<li class="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-8">
-							<Skeleton class="aspect-video w-full shrink-0 sm:aspect-4/3 sm:w-[40%] sm:max-w-96" />
-							<div class="w-full min-w-0 px-3 pb-1 sm:px-0 sm:pt-6 sm:pr-36 sm:pb-0">
-								<Skeleton class="h-6 w-2/3 max-w-80" />
-								<Skeleton class="mt-3 h-4 w-full max-w-md" />
-								<Skeleton class="mt-4 h-4 w-24" />
-							</div>
+				<div class="flex h-12 items-center gap-10 border-b border-border pl-5" aria-hidden="true">
+					<Skeleton class="h-4 w-16" />
+					<Skeleton class="h-4 w-10" />
+				</div>
+				<ol class="flex flex-col gap-6 pt-6 pb-10 sm:gap-8" aria-hidden="true">
+					{#each { length: 2 }, day (day)}
+						<li class="grid gap-2 md:grid-cols-[7rem_minmax(0,1fr)] md:gap-6">
+							<Skeleton class="h-5 w-16 md:mt-2" />
+							<ul class="-mx-2 flex min-w-0 flex-col gap-1 md:mx-0">
+								{#each { length: 3 }, index (index)}
+									<li
+										class="grid grid-cols-[40%_minmax(0,1fr)] gap-x-3 p-2 sm:grid-cols-[10rem_minmax(0,1fr)] sm:items-center sm:gap-x-5 sm:pr-28"
+									>
+										<Skeleton class="aspect-video self-start" />
+										<div class="min-w-0">
+											<Skeleton class="h-4 w-3/4 max-w-72" />
+											<Skeleton class="mt-2 h-3.5 w-full max-w-96" />
+											<Skeleton class="mt-2 h-3.5 w-10" />
+										</div>
+									</li>
+								{/each}
+							</ul>
 						</li>
 					{/each}
-				</ul>
+				</ol>
 			</div>
 		</div>
 	{/snippet}
