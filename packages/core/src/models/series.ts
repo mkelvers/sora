@@ -87,7 +87,8 @@ export const CardSchema = z
 		}),
 		status: StatusSchema.nullable(),
 		title: z.string().meta({
-			description: "AniList's title of the entry, which names its season.",
+			description:
+				"The title it is shown under everywhere, which names its season: AniList's English title, else a synonym confirmed to be its English name, else AniList's romaji title.",
 			example: "That Time I Got Reincarnated as a Slime Season 2",
 		}),
 		year: z.number().int().nullable().meta({
