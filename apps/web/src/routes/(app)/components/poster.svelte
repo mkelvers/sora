@@ -135,7 +135,9 @@
 			{/if}
 		</div>
 
-		<div class="pointer-events-auto mt-auto flex items-center gap-2 pt-3">
+		<div
+			class="mt-auto flex items-center gap-2 pt-3 group-hover:pointer-events-auto group-has-focus-visible:pointer-events-auto"
+		>
 			{#if play}
 				<Tooltip text={play.label}>
 					{#snippet children(trigger)}
