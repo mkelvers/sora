@@ -1,3 +1,4 @@
+import type { AnimeDetailsFragment } from "../../anilist/graphql.generated";
 import type { Anime } from "../../catalog/models/anime";
 import { anime } from "../../catalog/models/anime.fixture";
 import type { anikotoSeries } from "../../database/schema/playback";
@@ -56,3 +57,57 @@ export const format = (type: string) =>
 			type: [type],
 		},
 	}).row?.format;
+
+/** A finished anime as AniList answers it, following `prequel` when given. */
+export const media = (
+	fields: Partial<AnimeDetailsFragment> & Pick<AnimeDetailsFragment, "id" | "idMal" | "format">,
+	prequel?: AnimeDetailsFragment,
+): AnimeDetailsFragment => {
+	let relations: AnimeDetailsFragment["relations"] = null;
+
+	if (prequel) {
+		relations = {
+			edges: [
+				{
+					node: {
+						...prequel,
+						type: "ANIME",
+					},
+					relationType: "PREQUEL",
+				},
+			],
+		};
+	}
+
+	return {
+		averageScore: null,
+		bannerImage: null,
+		countryOfOrigin: null,
+		coverImage: null,
+		description: null,
+		duration: null,
+		endDate: null,
+		episodes: null,
+		genres: [],
+		isAdult: false,
+		nextAiringEpisode: null,
+		popularity: null,
+		recommendations: null,
+		relations,
+		season: null,
+		seasonYear: null,
+		source: null,
+		staff: null,
+		startDate: null,
+		status: "FINISHED",
+		studios: null,
+		synonyms: [],
+		tags: [],
+		title: {
+			english: null,
+			native: null,
+			romaji: `Anime ${fields.id}`,
+		},
+		...fields,
+	};
+};

@@ -16,6 +16,7 @@ import type {
 import { locate } from "../../series/episodes";
 import { listedDatesOf, toCards, titles } from "../../series/queries";
 import { clearSeries } from "../state";
+import { watchlist } from "../watchlist/watchlist";
 import { Played } from "./played";
 import { Viewer } from "./viewer";
 
@@ -197,6 +198,7 @@ export const progress = {
 					eq(episodeProgress.rewatch, await viewer.rewatching(address.seriesId)),
 				),
 			);
+		await watchlist.followUnwatching(userId, address.seriesId);
 	},
 
 	async markWatched(userId: string, seriesId: string, episode?: number) {
@@ -289,6 +291,7 @@ export const progress = {
 			dismissal: true,
 			rewatch: true,
 		});
+		await watchlist.followUnwatching(userId, seriesId);
 	},
 
 	async rewatch(userId: string, seriesId: string) {

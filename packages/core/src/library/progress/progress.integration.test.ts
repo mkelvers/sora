@@ -9,6 +9,7 @@ import { providerEpisodes } from "../../database/schema/playback";
 import { series, titleEpisode } from "../../database/schema/series";
 import type { ProgressInput, WatchlistStatus } from "../../models/library";
 import { titles } from "../../series/queries";
+import { lists } from "../lists/lists";
 import { watchlist } from "../watchlist/watchlist";
 import { progress } from "./progress";
 
@@ -83,6 +84,13 @@ class Viewing {
 			},
 			input,
 		);
+	}
+
+	unwatch(episode: number) {
+		return progress.markUnwatched(this.userId, {
+			episode,
+			seriesId: this.seriesId,
+		});
 	}
 
 	async position(episode: number) {
@@ -192,6 +200,157 @@ describe("completing a series", () => {
 
 		await viewing.save(3, played);
 		expect(await viewing.status()).toBe("completed");
+	});
+});
+
+describe("marking episodes unwatched", () => {
+	test("plans a completed series again when the whole season is marked unwatched", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([false, false]);
+		await progress.markWatched(viewing.userId, viewing.seriesId);
+		expect(await viewing.status()).toBe("completed");
+
+		await progress.remove(viewing.userId, viewing.seriesId);
+
+		expect(await viewing.status()).toBe("plan_to_watch");
+		const found = await progress.series(viewing.userId, viewing.seriesId);
+		expect(found.finished).toBe(false);
+		expect(found.next).toBeNull();
+	});
+
+	test("plans a completed series again once its last watched episode is marked unwatched", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await viewing.unwatch(1);
+		expect(await viewing.status()).toBe("completed");
+
+		await viewing.unwatch(2);
+		expect(await viewing.status()).toBe("plan_to_watch");
+	});
+
+	test("plans a watching series again once nothing of it is watched", async () => {
+		const season = new Viewing();
+		await season.watch([true, false]);
+		await watchlist.set(season.userId, season.seriesId, "watching");
+		const single = new Viewing();
+		await single.watch([true, false]);
+		await watchlist.set(single.userId, single.seriesId, "watching");
+
+		await progress.remove(season.userId, season.seriesId);
+		await single.unwatch(1);
+		await single.unwatch(2);
+
+		expect(await season.status()).toBe("plan_to_watch");
+		expect(await single.status()).toBe("plan_to_watch");
+	});
+
+	test.each(["completed", "watching"] as const)(
+		"makes a %s series with only part of an episode played watching",
+		async (status) => {
+			const viewing = new Viewing();
+			await viewing.watch([true, false]);
+			await watchlist.set(viewing.userId, viewing.seriesId, status);
+
+			await viewing.unwatch(1);
+
+			expect(await viewing.status()).toBe("watching");
+		},
+	);
+
+	test.each([null, "dropped", "plan_to_watch"] as const)(
+		"leaves a series with status %p as it was",
+		async (status) => {
+			const season = new Viewing();
+			await season.watch([true, true]);
+			const single = new Viewing();
+			await single.watch([true, true]);
+
+			if (status) {
+				await watchlist.set(season.userId, season.seriesId, status);
+				await watchlist.set(single.userId, single.seriesId, status);
+			}
+
+			await progress.remove(season.userId, season.seriesId);
+			await single.unwatch(1);
+			await single.unwatch(2);
+
+			expect(await season.status()).toBe(status);
+			expect(await single.status()).toBe(status);
+		},
+	);
+
+	test("keeps the series' added date and custom lists", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+		const addedAt = new Date("2026-08-20T17:43:26.059Z");
+		await db
+			.update(seriesState)
+			.set({ addedAt })
+			.where(
+				and(eq(seriesState.userId, viewing.userId), eq(seriesState.seriesId, viewing.seriesId)),
+			);
+		await lists.create(viewing.userId, {
+			name: "Favourites",
+			series_id: viewing.seriesId,
+		});
+
+		await progress.remove(viewing.userId, viewing.seriesId);
+
+		const [state] = await db
+			.select({
+				addedAt: seriesState.addedAt,
+				status: seriesState.status,
+			})
+			.from(seriesState)
+			.where(
+				and(eq(seriesState.userId, viewing.userId), eq(seriesState.seriesId, viewing.seriesId)),
+			);
+
+		expect(state).toEqual({
+			addedAt,
+			status: "plan_to_watch",
+		});
+		const [kept] = await lists.list(viewing.userId);
+		expect(kept?.series_ids).toEqual([viewing.seriesId]);
+	});
+
+	test("counts only the episodes a series lists, not one AniKoto never carried", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await viewing.carry([1]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+
+		await viewing.unwatch(1);
+
+		expect(await viewing.status()).toBe("plan_to_watch");
+	});
+
+	test("leaves the status alone when an episode of a rewatch is marked unwatched", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([false, false]);
+		await progress.remove(viewing.userId, viewing.seriesId);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+		await progress.rewatch(viewing.userId, viewing.seriesId);
+		await progress.markWatched(viewing.userId, viewing.seriesId, 1);
+
+		await viewing.unwatch(1);
+
+		expect(await viewing.status()).toBe("completed");
+	});
+
+	test("plans a series again when the whole season is marked unwatched during a rewatch", async () => {
+		const viewing = new Viewing();
+		await viewing.watch([true, true]);
+		await watchlist.set(viewing.userId, viewing.seriesId, "completed");
+		await progress.rewatch(viewing.userId, viewing.seriesId);
+
+		await progress.remove(viewing.userId, viewing.seriesId);
+
+		expect(await viewing.status()).toBe("plan_to_watch");
+		expect(await viewing.rewatchStartedAt()).toBeNull();
 	});
 });
 

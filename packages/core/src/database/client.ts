@@ -71,7 +71,8 @@ class Connection {
 			return await outer.savepoint(hold);
 		}
 
-		return await this.#pool.begin(hold);
+		// A test run's sessions are read-only unless a transaction asks to write.
+		return await this.#pool.begin("read write", hold);
 	}
 
 	#current(): SQL {

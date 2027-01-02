@@ -9,8 +9,11 @@ import { on } from "svelte/events";
 import { createSubscriber } from "svelte/reactivity";
 import { z } from "zod";
 
+import { targetOf } from "./fullscreen";
 import { fitQuality, HlsStream, loadHls } from "./hls-stream";
 import type { Quality } from "./hls-stream";
+import { PlaybackSync } from "./playback-sync";
+import { PointerInput } from "./pointer-input";
 
 type Source = PlaybackMedia["sources"][number];
 
@@ -42,6 +45,7 @@ export class Player {
 
 	root?: HTMLElement;
 	frame?: HTMLCanvasElement;
+	video = $state.raw<HTMLVideoElement>();
 	holdingFrame = $state(false);
 	paused = $state(false);
 	time = $state(0);
@@ -52,6 +56,7 @@ export class Player {
 	speed = $state(1);
 	readyState = $state(0);
 	idle = $state(false);
+	#dismissed = $state(false);
 	cues = $state<VTTCue[]>([]);
 	qualities = $state<Quality[]>([]);
 	quality = $state<number | null>(null);
@@ -82,8 +87,18 @@ export class Player {
 			!this.buffered.some((range) => range.start <= this.time && this.time + 0.5 < range.end),
 	);
 
+	fullscreenTarget = $derived.by(() => {
+		if (this.video) {
+			return targetOf(document, this.video);
+		}
+	});
+
+	hidden = $derived(this.idle && (!this.paused || this.#dismissed));
+
+	readonly pointer = new PointerInput(this);
+	readonly playback = new PlaybackSync(this);
+
 	#timer: ReturnType<typeof setTimeout> | undefined;
-	#dismissing = false;
 	#resume: number | undefined;
 	#instance: Hls | undefined;
 	#frameSession = 0;
@@ -154,17 +169,43 @@ export class Player {
 		this.cues = [];
 	};
 
+	get menuOpen() {
+		return Boolean(this.root?.querySelector(":popover-open"));
+	}
+
 	wake = () => {
-		this.idle = false;
-		clearTimeout(this.#timer);
+		this.hold();
 		this.#timer = setTimeout(() => (this.idle = true), 3000);
+	};
+
+	hold = () => {
+		this.idle = false;
+		this.#dismissed = false;
+		clearTimeout(this.#timer);
+	};
+
+	dismiss = () => {
+		clearTimeout(this.#timer);
+		this.idle = true;
+		this.#dismissed = this.paused;
+	};
+
+	onplay = () => {
+		this.paused = false;
+		this.#dismissed = false;
+	};
+
+	togglePlayback = () => {
+		this.paused = !this.paused;
 	};
 
 	toggleFullscreen = () => {
 		if (document.fullscreenElement) {
 			document.exitFullscreen();
-		} else {
+		} else if (this.fullscreenTarget === "player") {
 			this.root?.requestFullscreen();
+		} else if (this.video?.webkitSupportsFullscreen) {
+			this.video.webkitEnterFullscreen?.();
 		}
 	};
 
@@ -190,16 +231,6 @@ export class Player {
 	seekTo = (fraction: number) => {
 		if (this.duration > 0) {
 			this.time = this.duration * fraction;
-		}
-	};
-
-	onpointerdown = () => {
-		this.#dismissing = document.querySelector(":popover-open") !== null;
-	};
-
-	onclick = () => {
-		if (!this.#dismissing) {
-			this.paused = !this.paused;
 		}
 	};
 
@@ -235,19 +266,18 @@ export class Player {
 			return;
 		}
 
-		const toggle = () => (this.paused = !this.paused);
 		const { next, previous } = this.#episodes();
 
 		const actions = new Map<string, () => void>(
 			Object.entries({
-				" ": toggle,
+				" ": this.togglePlayback,
 				ArrowDown: () => this.nudgeVolume(-0.1),
 				ArrowLeft: () => (this.time -= 10),
 				ArrowRight: () => (this.time += 10),
 				ArrowUp: () => this.nudgeVolume(0.1),
 				f: this.toggleFullscreen,
 				j: () => (this.time -= 10),
-				k: toggle,
+				k: this.togglePlayback,
 				l: () => (this.time += 10),
 				m: this.toggleMute,
 			}),
@@ -272,28 +302,6 @@ export class Player {
 			action();
 		}
 	};
-
-	playback: Attachment<HTMLVideoElement> = (video) => {
-		if (this.paused === video.paused) {
-			return;
-		}
-
-		if (this.paused) {
-			video.pause();
-
-			return;
-		}
-
-		void this.#play(video);
-	};
-
-	async #play(video: HTMLVideoElement) {
-		const { error } = await attempt(video.play(), DOMException);
-
-		if (error && error.name !== "AbortError") {
-			this.paused = true;
-		}
-	}
 
 	stream =
 		(

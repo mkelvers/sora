@@ -12,7 +12,6 @@ import {
 import { episodeDub } from "../../database/schema/playback";
 import { series, titleEpisode } from "../../database/schema/series";
 import type { Notification } from "../../models/library";
-import { effectiveStill } from "../../series/edges";
 import { releaseTime, releasedBetween } from "../../series/episodes";
 import { listedDatesOf, toCards } from "../../series/queries";
 import { preferences } from "../preferences/preferences";
@@ -272,7 +271,7 @@ export const notifications = {
 		const episodeColumns = {
 			number: titleEpisode.number,
 			seriesId: titleEpisode.seriesId,
-			stillUrl: effectiveStill,
+			stillUrl: titleEpisode.stillUrl,
 			title: titleEpisode.title,
 		};
 
@@ -388,6 +387,7 @@ export const notifications = {
 					return {
 						...group,
 						episode_title: null,
+						still_url: null,
 					};
 				}
 
@@ -413,6 +413,12 @@ export const notifications = {
 				const card = cards.get(seriesId);
 
 				if (card) {
+					let still = group.still_url;
+
+					if (still && card.kind === "movie") {
+						still = card.backdrop_url ?? still;
+					}
+
 					return [
 						{
 							...group,
@@ -421,6 +427,7 @@ export const notifications = {
 								startDate: startDates.get(seriesId) ?? null,
 							}).text,
 							series: card,
+							still_url: still,
 						},
 					];
 				}
