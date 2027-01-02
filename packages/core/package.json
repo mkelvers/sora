@@ -39,7 +39,7 @@
 		"anime-sdk": "^1.1.0",
 		"better-auth": "^1.7.32",
 		"drizzle-orm": "^0.45.4",
-		"entities": "^9.0.0",
+		"entities": "^9.0.1",
 		"graphile-worker": "^0.18.1",
 		"sharp": "^0.35.6",
 		"zod": "^4.6.7"
