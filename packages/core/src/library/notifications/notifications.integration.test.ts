@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 
 import { day, defined } from "@sora/shared";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { addProfiles } from "../../../test/fixtures";
 import { db } from "../../database/client";
@@ -9,6 +9,7 @@ import { anime } from "../../database/schema/catalog";
 import { episodeProgress, seriesState } from "../../database/schema/library";
 import { episodeDub } from "../../database/schema/playback";
 import { series, titleEpisode, titleRelation } from "../../database/schema/series";
+import { preferences } from "../preferences/preferences";
 import { notifications } from "./notifications";
 
 describe("notifications across seasons", () => {
@@ -229,6 +230,82 @@ describe("notifications across seasons", () => {
 		expect(result.items.map((item) => item.id)).toEqual([`${third}:2`]);
 	});
 
+	const completeFirst = async () => {
+		await db.insert(seriesState).values({
+			addedAt: followedAt,
+			seriesId: first,
+			status: "completed",
+			statusChangedAt: followedAt,
+			userId: profile,
+		});
+	};
+
+	test("hiding spoilers leaves out the title and still of an episode", async () => {
+		await completeFirst();
+		const stillUrl = "https://image.tmdb.org/t/p/original/still.jpg";
+		await db
+			.update(titleEpisode)
+			.set({
+				stillUrl,
+				title: "The Hero",
+			})
+			.where(and(eq(titleEpisode.seriesId, second), eq(titleEpisode.number, 2)));
+
+		const shown = await notifications.list(profile, {}, now);
+		expect(shown.items.find((item) => item.id === `${second}:2`)).toMatchObject({
+			episode_title: "The Hero",
+			message: 'Episode 2, "The Hero", is out.',
+			still_url: stillUrl,
+		});
+
+		await preferences.updateProfile(profile, {
+			hide_spoilers: true,
+		});
+
+		const hidden = await notifications.list(profile, {}, now);
+		expect(hidden.items.find((item) => item.id === `${second}:2`)).toMatchObject({
+			episode_title: null,
+			message: "Episode 2 is out.",
+			still_url: null,
+		});
+	});
+
+	const backdropUrl = "https://image.tmdb.org/t/p/original/backdrop.jpg";
+	const episodeStill = "https://image.tmdb.org/t/p/original/still.jpg";
+
+	test("an episode without a still leaves the picture to its title's backdrop", async () => {
+		await completeFirst();
+		await db.update(series).set({ backdropUrl }).where(eq(series.id, second));
+
+		const result = await notifications.list(profile, {}, now);
+		expect(result.items.find((item) => item.id === `${second}:2`)).toMatchObject({
+			series: {
+				backdrop_url: backdropUrl,
+			},
+			still_url: null,
+		});
+	});
+
+	test("a film shows its backdrop, and its still only without one", async () => {
+		await completeFirst();
+		await db.update(series).set({ kind: "movie" }).where(eq(series.id, second));
+		await db
+			.update(titleEpisode)
+			.set({ stillUrl: episodeStill })
+			.where(and(eq(titleEpisode.seriesId, second), eq(titleEpisode.number, 2)));
+
+		const stillOf = async () => {
+			const { items } = await notifications.list(profile, {}, now);
+
+			return items.find((item) => item.id === `${second}:2:dub`)?.still_url;
+		};
+
+		expect(await stillOf()).toBe(episodeStill);
+
+		await db.update(series).set({ backdropUrl }).where(eq(series.id, second));
+		expect(await stillOf()).toBe(backdropUrl);
+	});
+
 	/** Stores an announced season after `third` and returns its ID. */
 	const announce = async (storedAt: Date): Promise<string> => {
 		const announced = `${profile}-announced`;
@@ -254,16 +331,6 @@ describe("notifications across seasons", () => {
 		return announced;
 	};
 
-	const completeFirst = async () => {
-		await db.insert(seriesState).values({
-			addedAt: followedAt,
-			seriesId: first,
-			status: "completed",
-			statusChangedAt: followedAt,
-			userId: profile,
-		});
-	};
-
 	test("an announced sequel notifies until it starts", async () => {
 		await completeFirst();
 		const announced = await announce(releasedAt);
@@ -273,7 +340,7 @@ describe("notifications across seasons", () => {
 			id: `${announced}:announced`,
 			kind: "announced",
 			last_episode: null,
-			message: "A new season has been announced. It is set to start in April 2027.",
+			message: "A new season is coming in April 2027.",
 			released_at: releasedAt.toISOString(),
 			unread: true,
 		});

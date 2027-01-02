@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { defined } from "@sora/shared";
 
-import { startsWhen } from "./message";
+import { Message, startsWhen } from "./message";
 import { announcements, groupReleases } from "./notifications";
 import type { ReleasedEpisode } from "./notifications";
 
@@ -196,5 +196,183 @@ describe("startsWhen", () => {
 	test("has nothing to say without a start date", () => {
 		expect(startsWhen(null)).toBeNull();
 		expect(startsWhen("")).toBeNull();
+	});
+});
+
+describe("Message", () => {
+	const season = {
+		movie: false,
+		startDate: null,
+	};
+
+	const film = {
+		movie: true,
+		startDate: null,
+	};
+
+	const episodeFive = {
+		episode_title: "The Hero",
+		first_episode: 5,
+		last_episode: 5,
+	};
+
+	const announced = {
+		episode_title: null,
+		first_episode: null,
+		kind: "announced",
+		last_episode: null,
+	} as const;
+
+	test("names a single episode, and its title when it may be shown", () => {
+		expect(
+			new Message(
+				{
+					...episodeFive,
+					kind: "episodes",
+				},
+				season,
+			).text,
+		).toBe('Episode 5, "The Hero", is out.');
+		expect(
+			new Message(
+				{
+					...episodeFive,
+					episode_title: null,
+					kind: "episodes",
+				},
+				season,
+			).text,
+		).toBe("Episode 5 is out.");
+	});
+
+	test.each([
+		["Episode 5", "Episode 5 is out."],
+		["Episode 720", "Episode 5 is out."],
+		["Episode 720: The Hero", 'Episode 5, "Episode 720: The Hero", is out.'],
+	])("shows the title %p only when it is a real one", (title, message) => {
+		expect(
+			new Message(
+				{
+					...episodeFive,
+					episode_title: title,
+					kind: "episodes",
+				},
+				season,
+			).text,
+		).toBe(message);
+	});
+
+	test("names the first and last of several episodes", () => {
+		expect(
+			new Message(
+				{
+					...episodeFive,
+					first_episode: 4,
+					kind: "episodes",
+				},
+				season,
+			).text,
+		).toBe("Episodes 4 and 5 are out.");
+		expect(
+			new Message(
+				{
+					...episodeFive,
+					first_episode: 2,
+					kind: "episodes",
+				},
+				season,
+			).text,
+		).toBe("Episodes 2 to 5 are out.");
+	});
+
+	test("says a season started with the episodes that are out", () => {
+		expect(
+			new Message(
+				{
+					episode_title: "Departure",
+					first_episode: 1,
+					kind: "premiere",
+					last_episode: 1,
+				},
+				season,
+			).text,
+		).toBe('The season has started. Episode 1, "Departure", is out.');
+		expect(
+			new Message(
+				{
+					episode_title: null,
+					first_episode: 1,
+					kind: "premiere",
+					last_episode: 12,
+				},
+				season,
+			).text,
+		).toBe("The season has started. Episodes 1 to 12 are out.");
+	});
+
+	test("says which episodes were dubbed", () => {
+		expect(
+			new Message(
+				{
+					...episodeFive,
+					kind: "dub",
+				},
+				season,
+			).text,
+		).toBe('Episode 5, "The Hero", is now dubbed in English.');
+		expect(
+			new Message(
+				{
+					...episodeFive,
+					first_episode: 1,
+					kind: "dub",
+				},
+				season,
+			).text,
+		).toBe("Episodes 1 to 5 are now dubbed in English.");
+	});
+
+	test("never numbers a film's episode", () => {
+		const release = {
+			episode_title: "The Movie",
+			first_episode: 1,
+			last_episode: 1,
+		};
+
+		expect(
+			new Message(
+				{
+					...release,
+					kind: "premiere",
+				},
+				film,
+			).text,
+		).toBe("The film is out.");
+		expect(
+			new Message(
+				{
+					...release,
+					kind: "dub",
+				},
+				film,
+			).text,
+		).toBe("The film is now dubbed in English.");
+	});
+
+	test("says when an announced title comes, if that is known", () => {
+		expect(
+			new Message(announced, {
+				...season,
+				startDate: "2027-04",
+			}).text,
+		).toBe("A new season is coming in April 2027.");
+		expect(new Message(announced, season).text).toBe("A new season has been announced.");
+		expect(
+			new Message(announced, {
+				...film,
+				startDate: "2027-04-04",
+			}).text,
+		).toBe("A new film is coming on April 4, 2027.");
+		expect(new Message(announced, film).text).toBe("A new film has been announced.");
 	});
 });
