@@ -733,6 +733,12 @@ export const titles = {
 		return new Title(row).describe(listed.get(id) ?? []);
 	},
 
+	async franchise(id: string): Promise<FranchisePart[]> {
+		const row = await Title.load(id);
+
+		return await new Title(row).franchise();
+	},
+
 	async get(id: string): Promise<Series> {
 		const [found] = await db
 			.select({
