@@ -20,6 +20,7 @@ import { storeImages, storeImagesTask } from "./jobs/featured-images";
 import { syncTmdb, syncTmdbTask } from "./jobs/hints";
 import { rematchOutdated, rematchOutdatedTask } from "./jobs/mappings";
 import { correctBroken, correctBrokenTask } from "./jobs/overviews";
+import { divideSeasons, divideSeasonsTask } from "./jobs/parts";
 import { pollAniKoto, watchAnikoto, watchAnikotoTask } from "./jobs/releases";
 import { backfillSeries, backfillSeriesTask, syncIndex, syncIndexTask } from "./jobs/search";
 import {
@@ -100,6 +101,7 @@ export const scheduler = {
 				`5 * * * * ${syncIndexTask} ?id=search-index-changes&fill=1h&priority=-1`,
 				`20 2 * * 1 ${syncIndexTask} ?id=search-index-full&fill=1w&priority=-1 {full:true}`,
 				`10,40 * * * * ${backfillSeriesTask} ?priority=-1`,
+				`35 * * * * ${divideSeasonsTask} ?priority=-1`,
 				`35 5 * * * ${syncTmdbTask} ?id=tmdb-hints&fill=1d&priority=-1`,
 				`55 * * * * ${storeMissingTask} ?fill=1h&priority=-1`,
 				`40 * * * * ${storeImagesTask} ?priority=-1`,
@@ -131,6 +133,7 @@ export const scheduler = {
 					[healthTask]: checkHealth,
 					[syncIndexTask]: syncIndex,
 					[backfillSeriesTask]: backfillSeries,
+					[divideSeasonsTask]: divideSeasons,
 					[syncTmdbTask]: syncTmdb,
 					[storeMissingTask]: storeMissing,
 					[storeImagesTask]: storeImages,
