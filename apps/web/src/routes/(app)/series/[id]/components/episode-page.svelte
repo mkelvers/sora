@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LoadFailed from "$lib/components/load-failed.svelte";
 	import Skeleton from "$lib/components/snippets/skeleton.svelte";
 	import { getEpisodes } from "$routes/(app)/series/[id]/series.remote";
 	import type { Progress, Series } from "@sora/sdk";
@@ -51,6 +52,8 @@
 			onoptions={() => onoptions(episode.number)}
 		/>
 	{/each}
+{:else if episodes.error && !episodes.loading}
+	<LoadFailed message="These episodes couldn’t be loaded." retry={() => episodes.refresh()} />
 {:else}
 	{#each { length: limit }, index (index)}
 		<li class="grid grid-cols-[43%_minmax(0,1fr)] content-start gap-x-3 sm:block">
