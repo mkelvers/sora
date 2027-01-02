@@ -11,6 +11,9 @@
 	import Notification from "./notification.svelte";
 
 	const notifications = getLatest();
+
+	void notifications.refresh();
+
 	const loaded = $derived(await notifications);
 	const items = $derived(loaded.items);
 	const unread = $derived(items?.filter((item) => item.unread) ?? []);

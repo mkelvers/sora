@@ -395,7 +395,14 @@ export const notifications = {
 			})
 			.toArray();
 
-		const groups = all.slice(0, options.limit ?? 30);
+		const unread = all.filter((group) => group.unread);
+
+		// Unread ones first, so that an unread count always has something listed to read.
+		const groups = [...unread, ...all.filter((group) => !group.unread)].slice(
+			0,
+			options.limit ?? 30,
+		);
+
 		const shownIds = new Set(groups.map((group) => group.seriesId));
 		const shownRows = rows.filter((row) => shownIds.has(row.id));
 		const startDates = new Map(shownRows.map((row) => [row.id, row.startDate]));
@@ -420,7 +427,7 @@ export const notifications = {
 
 				return [];
 			}),
-			unread: all.filter((group) => group.unread).length,
+			unread: unread.length,
 		};
 	},
 
