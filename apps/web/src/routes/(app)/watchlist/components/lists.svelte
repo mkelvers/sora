@@ -9,6 +9,7 @@
 	import { CaretDownIcon, PlusIcon } from "phosphor-svelte";
 
 	import * as commands from "../lists.remote";
+	import { getLists } from "../watchlist.remote";
 	import { opened } from "../watchlist.svelte";
 	import NameForm from "./name-form.svelte";
 
@@ -21,6 +22,7 @@
 	} = $props();
 
 	const library = getLibrary();
+	const saved = getLists();
 
 	let choosing = $state(false);
 	let naming = $state(false);
@@ -44,6 +46,19 @@
 </script>
 
 {#snippet options()}
+	{#if !saved.current && saved.error}
+		<p class="px-5 pt-3 text-sm text-muted">Your lists couldn’t be loaded.</p>
+		<Button
+			variant="item"
+			loading={saved.loading}
+			onclick={(event: MouseEvent) => {
+				event.stopPropagation();
+				void saved.refresh();
+			}}
+		>
+			Try Again
+		</Button>
+	{/if}
 	{#each library.lists as list (list.id)}
 		<Button
 			variant="item"
