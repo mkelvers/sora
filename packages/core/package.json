@@ -32,7 +32,7 @@
 	},
 	"dependencies": {
 		"@graphql-typed-document-node/core": "^3.3.0",
-		"@huggingface/transformers": "^4.3.2",
+		"@huggingface/transformers": "^4.4.0",
 		"@pgtyped/parser": "^2.6.0",
 		"@pgtyped/runtime": "^2.6.0",
 		"@sora/shared": "workspace:*",
